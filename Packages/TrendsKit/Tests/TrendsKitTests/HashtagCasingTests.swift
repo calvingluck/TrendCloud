@@ -48,3 +48,22 @@ private func post(_ id: String, _ spellings: [String]) -> Status {
     #expect(!casing.needsLookup("photography", now: now.addingTimeInterval(29 * 86_400)))
     #expect(casing.needsLookup("photography", now: now.addingTimeInterval(31 * 86_400)))
 }
+
+private struct Words: Lexicon {
+    func isWord(_ word: String, language: String) -> Bool { ["listening", "club"].contains(word) }
+    func isCommon(_ word: String, language: String) -> Bool? { true }
+}
+
+@Test func guessIsAFallbackUntilPostsShowCapitals() {
+    var casing = HashtagCasing()
+    casing.add([post("1", ["listeningclub"])])
+    casing.guessMissing(["listeningclub"], with: HashtagGuesser(lexicon: Words()))
+    #expect(casing.display("listeningclub") == "ListeningClub")
+    #expect(casing.isGuessed("listeningclub"))
+    casing.useGuesses = false
+    #expect(casing.display("listeningclub") == "listeningclub")
+    casing.useGuesses = true
+    casing.add([post("2", ["ListeningCLUB"])])               // a real spelling replaces the guess
+    #expect(casing.display("listeningclub") == "ListeningCLUB")
+    #expect(!casing.isGuessed("listeningclub"))
+}

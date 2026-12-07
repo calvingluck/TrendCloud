@@ -15,6 +15,13 @@ public struct HashtagCasing: Codable, Sendable, Equatable {
     public private(set) var counts: [String: [String: Int]] = [:]
     /// When each tag was last looked up with its own tag feed (cached 30 days).
     public private(set) var lookedUp: [String: Date] = [:]
+    /// Languages of the posts using each tag, for dictionary guesses.
+    public private(set) var languages: [String: [String: Int]] = [:]
+    /// Dictionary guesses (decision AC) for tags nobody capitalizes. Used only while no post
+    /// shows capitals; marked so the app can tell them apart.
+    public private(set) var guesses: [String: String] = [:]
+    /// Settings switch: show guessed capitals (on by default).
+    public var useGuesses = true
 
     public init() {}
 
@@ -25,8 +32,40 @@ public struct HashtagCasing: Codable, Sendable, Equatable {
     /// Counts each spelling once per post.
     public mutating func add(_ statuses: [Status]) {
         for status in statuses {
-            for spelling in Set(Self.spellings(in: status.content)) { add(spelling) }
+            for spelling in Set(Self.spellings(in: status.content)) {
+                add(spelling)
+                if let language = status.language?.prefix(2) {
+                    languages[spelling.lowercased(), default: [:]][String(language), default: 0] += 1
+                }
+            }
         }
+    }
+
+    /// The tag's post languages, most used first, then English (for guessing). With no posts
+    /// seen, the most common languages on the servers so far.
+    public func guessLanguages(_ key: String, unknown: [String] = ["en", "de", "fr", "es"]) -> [String] {
+        var out = (languages[key.lowercased()] ?? [:]).sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(2).map(\.key)
+        if out.isEmpty { return unknown }
+        if !out.contains("en") { out.append("en") }
+        return out
+    }
+
+    /// Guesses capitals for tags still without them (call after looking tags up).
+    public mutating func guessMissing(_ keys: [String], with guesser: HashtagGuesser) {
+        for key in keys.map({ $0.lowercased() }) where !hasCapitals(key) && guesses[key] == nil {
+            let guess = guesser.guess(key, languages: guessLanguages(key))
+            if guess.spelling != key { guesses[key] = guess.spelling }
+        }
+    }
+
+    /// Whether the shown spelling is a guess rather than what people wrote.
+    public func isGuessed(_ key: String) -> Bool {
+        useGuesses && !hasCapitals(key.lowercased()) && guesses[key.lowercased()] != nil
+    }
+
+    func hasCapitals(_ key: String) -> Bool {
+        counts[key]?.keys.contains { $0 != $0.lowercased() } ?? false
     }
 
     public mutating func markLookedUp(_ key: String, at date: Date = .now) {
@@ -44,6 +83,8 @@ public struct HashtagCasing: Codable, Sendable, Equatable {
     public func display(_ key: String, fallback: String? = nil) -> String {
         var variants = counts[key.lowercased()] ?? [:]
         if let fallback { variants[fallback, default: 0] += 0 }   // known, but no posts behind it
+        // Nobody writes it with capitals: a dictionary guess, if any.
+        if useGuesses, !hasCapitals(key.lowercased()), let guess = guesses[key.lowercased()] { return guess }
         guard !variants.isEmpty else { return fallback ?? key }
         func tier(_ s: String) -> Int {
             let upper = s.contains(where: \.isUppercase), lower = s.contains(where: \.isLowercase)

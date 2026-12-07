@@ -15,6 +15,7 @@ var top = 25
 var measureFile: String? = nil
 var check = false
 var renderDir: String? = nil
+var guessTrial = false
 var json = false
 var args = CommandLine.arguments.dropFirst()
 while let arg = args.popFirst() {
@@ -24,6 +25,7 @@ while let arg = args.popFirst() {
     case "--measure": measureFile = args.popFirst()
     case "--check": check = true
     case "--render": renderDir = args.popFirst()
+    case "--guess": guessTrial = true
     case "--json": json = true
     default: servers.append(arg)
     }
@@ -48,6 +50,11 @@ func measure(_ host: String) async -> FeedMeasurement {
     return FeedMeasurement(time: .now, host: host, local: local, federated: federated, trendTags: tags?.count,
                            topTags: (tags ?? []).prefix(5).map(\.name), trendError: trendError,
                            seconds: Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18)
+}
+
+if guessTrial {
+    await GuessTrial.run(servers: servers)
+    exit(0)
 }
 
 if check {
@@ -194,7 +201,12 @@ if let renderDir {
             break
         }
     }
-    print("casing: \(lookups) tag lookups")
+    // Dictionary guesses for cloud hashtags nobody capitalizes (decision AC).
+    let cloudTags = items.prefix(40).filter { $0.kind == .hashtag }.map(\.key)
+    let guessLanguages = Set(cloudTags.flatMap { casing.guessLanguages($0) })
+    casing.guessMissing(cloudTags, with: HashtagGuesser(lexicon: SpellCheckerLexicon(languages: Array(guessLanguages))))
+    let guessed = cloudTags.filter { casing.isGuessed($0) }.map { "#" + casing.display($0) }
+    print("casing: \(lookups) tag lookups; guessed: \(guessed.joined(separator: " "))")
 
     var directions: [String: TrendDirection] = [:]
     func cloudWords(_ n: Int) -> [CloudWord] {
