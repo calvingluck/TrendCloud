@@ -1,0 +1,153 @@
+import Foundation
+
+/// Everything VoiceOver, read aloud and the widgets say (decisions AD–AG, the user's wording).
+/// One place, tested word for word, so the app, widgets and Watch say the same thing.
+public struct CloudSpeech: Sendable {
+    public var locale: Locale
+    public var timeZone: TimeZone
+
+    public init(locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) {
+        self.locale = locale; self.timeZone = timeZone
+    }
+
+    // MARK: Names
+
+    /// A hashtag's words with spaces at the capitals: "SilentSunday" → "Silent Sunday",
+    /// "VolunteerATVShow" → "Volunteer ATV Show". Words and phrases are left as they are.
+    public static func spokenName(_ item: TrendSnapshot.Item) -> String {
+        guard item.kind == .hashtag else { return item.name }
+        let starts = HashtagGuesser.wordStarts(item.name)
+        var out = ""
+        for (i, c) in item.name.enumerated() {
+            if i > 0 && starts.contains(i) { out.append(" ") }
+            out.append(c)
+        }
+        return out
+    }
+
+    /// The short label of a word in the cloud or list (AD): "Hashtag Silent Sunday", "Chuck Schumer".
+    public func label(_ item: TrendSnapshot.Item) -> String {
+        item.kind == .hashtag ? "Hashtag " + Self.spokenName(item) : Self.spokenName(item)
+    }
+
+    /// Inside a sentence (widgets, AE): "hashtag Silent Sunday".
+    func inline(_ item: TrendSnapshot.Item) -> String {
+        item.kind == .hashtag ? "hashtag " + Self.spokenName(item) : Self.spokenName(item)
+    }
+
+    // MARK: The cloud (AD)
+
+    /// "Trending words and hashtags over the last 24 hours, as of 2:10 PM, from most mentioned to least."
+    public func intro(windowHours: Int, asOf: Date, now: Date = .now) -> String {
+        "Trending words and hashtags over \(window(windowHours)), as of \(time(asOf, now: now)), from most mentioned to least."
+    }
+
+    public static let readAllHint = "Swipe down with two fingers to hear all."
+
+    /// Spoken when a word's post list opens:
+    /// "Hashtag Silent Sunday, rising fast. 1,366 accounts on 4 servers. 2 headlines, 50 posts."
+    public func details(_ item: TrendSnapshot.Item, posts: Int? = nil) -> String {
+        var first = label(item)
+        switch item.direction {
+        case .rising: first += ", rising fast"
+        case .falling: first += ", falling"
+        case .steady: break
+        }
+        var parts = [first + ".", "\(count(item.accounts, "account")) on \(count(item.servers, "server"))."]
+        var listed: [String] = []
+        if !item.headlines.isEmpty { listed.append(count(item.headlines.count, "headline")) }
+        if let posts, posts > 0 { listed.append(count(posts, "post")) }
+        if !listed.isEmpty { parts.append(listed.joined(separator: ", ") + ".") }
+        return parts.joined(separator: " ")
+    }
+
+    // MARK: Actions (AF)
+
+    public static let showPosts = "Show posts"
+    public static func openIn(_ app: String) -> String { "Open in \(app)" }
+    public static let hide = "Hide this word"
+    /// Voice Control alternatives.
+    public static let showPostsInput = ["Posts"], openInput = ["Open"], hideInput = ["Hide"], undoInput = ["Undo"]
+
+    /// "Hidden. Hashtag Silent Sunday won't appear again." (followed by an Undo button)
+    public func hidden(_ item: TrendSnapshot.Item) -> String {
+        "Hidden. \(label(item)) won't appear again."
+    }
+
+    // MARK: Widgets (AE)
+
+    /// "Trending over the last 24 hours: hashtag Silent Sunday, hashtag Volunteer ATV Show, …"
+    /// `more` > 0 adds "and 16 more." (large widget).
+    public func widget(_ items: [TrendSnapshot.Item], windowHours: Int, more: Int = 0) -> String {
+        guard !items.isEmpty else { return noTrends(servers: []) }
+        var names = items.map(inline)
+        if more > 0 { names.append("and \(more) more") }
+        return "Trending over \(window(windowHours)): " + names.joined(separator: ", ") + "."
+    }
+
+    /// Lock Screen and Watch: "Trending: hashtag Silent Sunday."
+    public func glance(_ items: [TrendSnapshot.Item]) -> String {
+        guard !items.isEmpty else { return noTrends(servers: []) }
+        return "Trending: " + items.map(inline).joined(separator: ", ") + "."
+    }
+
+    // MARK: Thin or old data (AG)
+
+    /// "Only 5 trending words over the last 24 hours." (followed by a "Show the last 7 days" button)
+    public func onlyFew(_ n: Int, windowHours: Int) -> String {
+        "Only \(n) trending \(n == 1 ? "word" : "words") over \(window(windowHours))."
+    }
+    public static let showSevenDays = "Show the last 7 days"
+
+    /// Over 24 hours old: "As of yesterday, 6:40 PM. Not updated since then."
+    public func stale(since date: Date, now: Date = .now) -> String {
+        "As of \(time(date, now: now)). Not updated since then."
+    }
+
+    /// "Offline. Showing trends as of 2:10 PM."
+    public func offline(asOf date: Date, now: Date = .now) -> String {
+        "Offline. Showing trends as of \(time(date, now: now))."
+    }
+
+    /// "No trends yet. gluck.cc has no trends today." (followed by an "Add a server" button)
+    public func noTrends(servers: [String]) -> String {
+        servers.count == 1 ? "No trends yet. \(servers[0]) has no trends today." : "No trends yet."
+    }
+    public static let addServer = "Add a server"
+
+    /// Whether a snapshot counts as old (AG): more than 24 hours.
+    public static func isStale(_ date: Date, now: Date = .now) -> Bool { now.timeIntervalSince(date) > 86_400 }
+
+    // MARK: Pieces
+
+    /// "the last 24 hours", "the last 6 hours", "the last 7 days".
+    public func window(_ hours: Int) -> String {
+        hours % 24 == 0 && hours > 24 ? "the last \(hours / 24) days" : "the last \(hours) hours"
+    }
+
+    /// "2:10 PM" today, "yesterday, 6:40 PM", else "December 4, 6:40 PM"; follows the 12/24-hour setting.
+    public func time(_ date: Date, now: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var clock = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar)
+        clock.timeZone = timeZone
+        let t = date.formatted(clock)
+        let out: String
+        if calendar.isDate(date, inSameDayAs: now) {
+            out = t
+        } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            out = "yesterday, " + t
+        } else {
+            var day = Date.FormatStyle(locale: locale, calendar: calendar).month(.wide).day()
+            day.timeZone = timeZone
+            out = date.formatted(day) + ", " + t
+        }
+        // Formatted times contain narrow no-break spaces (U+202F); speech and tests want plain ones.
+        return out.replacingOccurrences(of: "\u{202F}", with: " ")
+    }
+
+    func count(_ n: Int, _ noun: String) -> String {
+        let number = n.formatted(.number.locale(locale))
+        return "\(number) \(noun)\(n == 1 ? "" : "s")"
+    }
+}

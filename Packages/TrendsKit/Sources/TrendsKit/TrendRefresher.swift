@@ -1,0 +1,82 @@
+import Foundation
+
+/// One refresh: trends from each server, merged into one ranked list with hashtag capitals
+/// (majority rule, then dictionary guesses). The app runs it and saves the snapshot; widgets
+/// and the Watch only read.
+public struct TrendRefresher: Sendable {
+    public var servers: [String]
+    public var counter: WordCounter
+    /// Tag-feed lookups per refresh for tags nobody has capitalized yet (cached 30 days).
+    public var lookupLimit = 15
+    /// How many words the snapshot keeps (the large cloud shows up to ~40).
+    public var keep = 60
+    /// Dictionary for capital guesses; nil = no guessing (e.g. on the Watch).
+    public var lexicon: (any Lexicon)?
+
+    public static let startingServers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"]
+
+    public init(servers: [String] = TrendRefresher.startingServers, counter: WordCounter = WordCounter(),
+                lexicon: (any Lexicon)? = nil) {
+        self.servers = servers; self.counter = counter; self.lexicon = lexicon
+    }
+
+    struct ServerResult: Sendable {
+        var tags: [TrendTag]?
+        var links: [TrendLink] = []
+        var posts: [Status] = []
+    }
+
+    public func refresh(casing: HashtagCasing, now: Date = .now) async -> (TrendSnapshot, HashtagCasing) {
+        let results: [String: ServerResult] = await withTaskGroup(of: (String, ServerResult).self) { group in
+            for host in servers {
+                group.addTask {
+                    let client = MastodonClient(host: host)
+                    var r = ServerResult()
+                    r.tags = try? await client.trendTags()
+                    r.links = (try? await client.trendLinks()) ?? []
+                    // One page of the local feed, only for the authors' hashtag capitals.
+                    r.posts = (try? await client.publicTimeline(local: true)) ?? []
+                    return (host, r)
+                }
+            }
+            var all: [String: ServerResult] = [:]
+            for await (host, r) in group { all[host] = r }
+            return all
+        }
+        let answered = servers.filter { results[$0]?.tags != nil }
+        let failed = servers.filter { results[$0]?.tags == nil }
+
+        let merger = TrendMerger()
+        let tags = merger.mergeTags(results.compactMapValues(\.tags), now: now)
+        let words = merger.mergeLinkWords(results.mapValues(\.links), counter: counter, now: now)
+        let items = Array(merger.combine(tags, words).prefix(keep))
+
+        var casing = casing
+        for host in servers { casing.add(results[host]?.posts ?? []) }
+        var lookups = 0
+        for item in items where item.kind == .hashtag && lookups < lookupLimit && casing.needsLookup(item.key, now: now) {
+            for host in answered {
+                guard let posts = try? await MastodonClient(host: host).tagTimeline(item.key) else { continue }
+                casing.add(posts)
+                casing.markLookedUp(item.key, at: now)
+                lookups += 1
+                break
+            }
+        }
+        if let lexicon {
+            casing.guessMissing(items.filter { $0.kind == .hashtag }.map(\.key), with: HashtagGuesser(lexicon: lexicon))
+        }
+
+        let growthDirections = TrendMerger.directions(items.map(\.growth))
+        let snapshotItems = items.enumerated().map { i, item in
+            let hashtag = item.kind == .hashtag
+            return TrendSnapshot.Item(
+                key: item.key, kind: item.kind,
+                name: hashtag ? casing.display(item.key, fallback: item.display) : item.display,
+                guessed: hashtag && casing.isGuessed(item.key), score: item.score, accounts: item.accounts,
+                servers: item.servers.count, direction: growthDirections[i], growth: item.growth,
+                headlines: item.linkTitles)
+        }
+        return (TrendSnapshot(date: now, servers: answered, failed: failed, items: snapshotItems), casing)
+    }
+}

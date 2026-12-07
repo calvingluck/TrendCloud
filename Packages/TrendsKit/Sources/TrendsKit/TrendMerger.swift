@@ -1,6 +1,6 @@
 import Foundation
 
-public enum TrendDirection: String, Sendable {
+public enum TrendDirection: String, Codable, Sendable {
     case rising = "↑"
     case steady = " "
     case falling = "↓"
@@ -8,7 +8,7 @@ public enum TrendDirection: String, Sendable {
 
 /// A merged entry for the cloud.
 public struct CloudItem: Sendable {
-    public enum Kind: String, Sendable { case hashtag, word }
+    public enum Kind: String, Codable, Sendable { case hashtag, word }
 
     public let key: String          // lowercased identity
     public var display: String      // most common casing seen
@@ -174,12 +174,18 @@ public struct TrendMerger {
     /// rising tags, so "up since last week" is true of almost all of them. ↑ = the top quarter of
     /// the cloud by growth (and at least 1.5×); ↓ = below 0.67×; everything else has no arrow.
     public static func assignDirections(_ items: inout [CloudItem]) {
-        let growths = items.compactMap(\.growth).sorted(by: >)
-        let cutoffIndex = max(0, Int((Double(items.count) / 4).rounded(.down)) - 1)
+        let directions = directions(items.map(\.growth))
+        for i in items.indices { items[i].direction = directions[i] }
+    }
+
+    /// The same rule for a list of growths (nil = no history), in order.
+    public static func directions(_ growth: [Double?]) -> [TrendDirection] {
+        let growths = growth.compactMap { $0 }.sorted(by: >)
+        let cutoffIndex = max(0, Int((Double(growth.count) / 4).rounded(.down)) - 1)
         let cutoff = growths.isEmpty ? .infinity : max(1.5, growths[min(cutoffIndex, growths.count - 1)])
-        for i in items.indices {
-            guard let g = items[i].growth else { items[i].direction = .steady; continue }
-            items[i].direction = g >= cutoff ? .rising : g < 0.67 ? .falling : .steady
+        return growth.map { g in
+            guard let g else { return .steady }
+            return g >= cutoff ? .rising : g < 0.67 ? .falling : .steady
         }
     }
 
