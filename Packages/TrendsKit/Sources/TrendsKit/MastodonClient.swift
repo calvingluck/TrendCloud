@@ -1,0 +1,81 @@
+import Foundation
+
+public enum ClientError: Error, CustomStringConvertible {
+    case http(Int)
+    case rateLimited(retryAfter: TimeInterval?)
+    case badURL
+
+    public var description: String {
+        switch self {
+        case .http(let code): "HTTP \(code)"
+        case .rateLimited(let after): "rate limited" + (after.map { ", retry after \(Int($0)) s" } ?? "")
+        case .badURL: "bad URL"
+        }
+    }
+}
+
+/// Read-only client for one Mastodon server.
+///
+/// Politeness (design decision O): an identifying User-Agent, at most one request per second,
+/// a 5 s timeout, stop on HTTP 429, and slow down when the remaining allowance runs low.
+public actor MastodonClient {
+    public static let userAgent = "TrendCloud/0.1 (prototype)"
+
+    public let host: String
+    private let session: URLSession
+    private var lastRequest: ContinuousClock.Instant?
+    private var minimumSpacing: Duration = .seconds(1)
+
+    public init(host: String) {
+        self.host = host
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 5
+        config.httpAdditionalHeaders = ["User-Agent": Self.userAgent, "Accept": "application/json"]
+        config.urlCache = nil
+        self.session = URLSession(configuration: config)
+    }
+
+    public func trendTags(limit: Int = 20) async throws -> [TrendTag] {
+        try await get("/api/v1/trends/tags", ["limit": "\(limit)"])
+    }
+
+    public func trendLinks(limit: Int = 20) async throws -> [TrendLink] {
+        try await get("/api/v1/trends/links", ["limit": "\(limit)"])
+    }
+
+    /// One page (up to 40 posts) of the public timeline, newest first.
+    public func publicTimeline(local: Bool, limit: Int = 40, minID: String? = nil) async throws -> [Status] {
+        var query = ["limit": "\(limit)"]
+        if local { query["local"] = "true" }
+        if let minID { query["min_id"] = minID }
+        return try await get("/api/v1/timelines/public", query)
+    }
+
+    private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
+        var parts = URLComponents()
+        parts.scheme = "https"
+        parts.host = host
+        parts.path = path
+        parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let url = parts.url else { throw ClientError.badURL }
+
+        if let lastRequest {
+            let wait = minimumSpacing - (ContinuousClock.now - lastRequest)
+            if wait > .zero { try await Task.sleep(for: wait) }
+        }
+        lastRequest = .now
+
+        let (data, response) = try await session.data(from: url)
+        let http = response as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
+        if status == 429 {
+            let after = (http?.value(forHTTPHeaderField: "Retry-After")).flatMap(TimeInterval.init)
+            throw ClientError.rateLimited(retryAfter: after)
+        }
+        guard (200..<300).contains(status) else { throw ClientError.http(status) }
+        if let remaining = http?.value(forHTTPHeaderField: "X-RateLimit-Remaining").flatMap(Int.init), remaining < 30 {
+            minimumSpacing = .seconds(5)
+        }
+        return try MastodonJSON.decoder().decode(T.self, from: data)
+    }
+}

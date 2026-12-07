@@ -1,0 +1,155 @@
+import Foundation
+
+public enum TrendDirection: String, Sendable {
+    case rising = "↑"
+    case steady = " "
+    case falling = "↓"
+}
+
+/// A merged entry for the cloud.
+public struct CloudItem: Sendable {
+    public enum Kind: String, Sendable { case hashtag, word }
+
+    public let key: String          // lowercased identity
+    public var display: String      // most common casing seen
+    public let kind: Kind
+    public var score: Double        // size in the cloud
+    public var accounts: Int        // blended accounts, summed over sources (may double count across servers)
+    public var servers: Set<String>
+    public var direction: TrendDirection
+    public var linkTitles: [String] // titles of trending links that contained this word
+}
+
+public enum Blend {
+    /// Accounts for "the last 24 hours" from UTC-day buckets: today's partial count plus the
+    /// part of yesterday that the window still covers (design decision M).
+    public static func accounts(_ history: [TrendDay], now: Date = .now) -> Double {
+        guard let today = history.first else { return 0 }
+        let elapsed = now.timeIntervalSince(today.day)
+        let fraction = min(max(elapsed / 86_400, 0), 1)
+        let yesterday = history.count > 1 ? Double(history[1].accounts) : 0
+        return Double(today.accounts) + (1 - fraction) * yesterday
+    }
+
+    /// Rising or falling compared with the average of the earlier days in the 7-day history.
+    public static func direction(_ history: [TrendDay], now: Date = .now) -> TrendDirection {
+        let current = accounts(history, now: now)
+        let earlier = history.dropFirst(2).map { Double($0.accounts) }
+        guard !earlier.isEmpty else { return .rising }   // new this week
+        let average = earlier.reduce(0, +) / Double(earlier.count)
+        if current > max(average * 1.5, average + 2) { return .rising }
+        if current < average * 0.67 { return .falling }
+        return .steady
+    }
+}
+
+/// Merges trends from several servers (decisions: score = number of servers it trends on +
+/// its count on each server ÷ that server's top count; capitals ignored).
+public struct TrendMerger {
+    public init() {}
+
+    public func mergeTags(_ perServer: [String: [TrendTag]], now: Date = .now) -> [CloudItem] {
+        var items: [String: CloudItem] = [:]
+        var casings: [String: [String: Int]] = [:]
+        for (server, tags) in perServer {
+            let counts = tags.map { Blend.accounts($0.history, now: now) }
+            let top = counts.max() ?? 0
+            for (tag, count) in zip(tags, counts) where count > 0 {
+                let key = tag.name.lowercased()
+                casings[key, default: [:]][tag.name, default: 0] += 1
+                let share = top > 0 ? count / top : 0
+                var item = items[key] ?? CloudItem(key: key, display: tag.name, kind: .hashtag, score: 0, accounts: 0,
+                                                   servers: [], direction: .steady, linkTitles: [])
+                item.score += 1 + share
+                item.accounts += Int(count.rounded())
+                item.servers.insert(server)
+                let dir = Blend.direction(tag.history, now: now)
+                if dir == .rising || item.servers.count == 1 { item.direction = dir }
+                items[key] = item
+            }
+        }
+        return finish(items, casings)
+    }
+
+    /// Words from trending link titles (decisions R and AA). Each word scores by the accounts
+    /// sharing that link, summed over links, then normalized per server like tags. Only names
+    /// ("Schumer", "SpaceX") and nouns found in 2 or more trending headlines are kept; verbs,
+    /// adjectives and labels like "Opinion" or "ANALYSIS" are left out.
+    public func mergeLinkWords(_ perServer: [String: [TrendLink]], counter: WordCounter, now: Date = .now) -> [CloudItem] {
+        // Which words qualify, judged over every server's headlines together.
+        var titlesPerKey: [String: Set<String>] = [:]
+        var nameKeys: Set<String> = []
+        var nounKeys: Set<String> = []
+        for links in perServer.values {
+            for link in links {
+                for word in counter.words(in: Self.headline(link), language: nil) where !Self.headlineLabels.contains(word.key) {
+                    titlesPerKey[word.key, default: []].insert(link.title)
+                    if word.isName { nameKeys.insert(word.key) }
+                    if word.isNoun { nounKeys.insert(word.key) }
+                }
+            }
+        }
+        let keep = nameKeys.union(nounKeys.filter { (titlesPerKey[$0]?.count ?? 0) >= 2 })
+
+        var items: [String: CloudItem] = [:]
+        var casings: [String: [String: Int]] = [:]
+        for (server, links) in perServer {
+            var serverWords: [String: (count: Double, display: String, titles: [String])] = [:]
+            for link in links {
+                let count = Blend.accounts(link.history, now: now)
+                guard count > 0 else { continue }
+                var seen: Set<String> = []
+                for word in counter.words(in: Self.headline(link), language: nil) where keep.contains(word.key) {
+                    casings[word.key, default: [:]][word.display, default: 0] += 1
+                    guard seen.insert(word.key).inserted else { continue }   // once per headline
+                    var entry = serverWords[word.key] ?? (0, word.display, [])
+                    entry.count += count
+                    if !entry.titles.contains(link.title) { entry.titles.append(link.title) }
+                    serverWords[word.key] = entry
+                }
+            }
+            let top = serverWords.values.map(\.count).max() ?? 0
+            for (key, entry) in serverWords {
+                var item = items[key] ?? CloudItem(key: key, display: entry.display, kind: .word, score: 0, accounts: 0,
+                                                   servers: [], direction: .steady, linkTitles: [])
+                item.score += 1 + (top > 0 ? entry.count / top : 0)
+                item.accounts += Int(entry.count.rounded())
+                item.servers.insert(server)
+                for t in entry.titles where !item.linkTitles.contains(t) { item.linkTitles.append(t) }
+                items[key] = item
+            }
+        }
+        return finish(items, casings)
+    }
+
+    /// The headline without the publisher's name ("… | CBC News", "… - The Guardian").
+    static func headline(_ link: TrendLink) -> String {
+        var title = link.title
+        for separator in [" | ", " - ", " — ", " – "] {
+            if let r = title.range(of: separator, options: .backwards) {
+                let tail = title[r.upperBound...]
+                if tail.split(separator: " ").count <= 4 { title = String(title[..<r.lowerBound]) }
+            }
+        }
+        if let provider = link.providerName, !provider.isEmpty {
+            title = title.replacingOccurrences(of: provider, with: " ")
+        }
+        return title
+    }
+
+    /// Labels news sites put before a headline ("Opinion | …", "ANALYSIS | …").
+    static let headlineLabels: Set<String> = ["opinion", "analysis", "editorial", "exclusive", "breaking", "live",
+                                              "update", "updates", "explainer", "review", "podcast", "video", "watch",
+                                              "commentary", "column", "letter", "letters", "interview", "photos"]
+
+    private func finish(_ items: [String: CloudItem], _ casings: [String: [String: Int]]) -> [CloudItem] {
+        items.values.map { item in
+            var item = item
+            if let best = casings[item.key]?.max(by: { a, b in
+                a.value != b.value ? a.value < b.value : a.key > b.key
+            }) { item.display = best.key }
+            return item
+        }
+        .sorted { $0.score != $1.score ? $0.score > $1.score : $0.key < $1.key }
+    }
+}

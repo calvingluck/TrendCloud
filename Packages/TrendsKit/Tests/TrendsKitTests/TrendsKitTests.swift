@@ -1,0 +1,107 @@
+import Foundation
+import Testing
+@testable import TrendsKit
+
+private let midnight = Date(timeIntervalSince1970: 1_796_515_200) // 2026-12-06 00:00 UTC
+
+private func history(_ accounts: [Int]) -> [TrendDay] {
+    accounts.enumerated().map { i, a in TrendDay(day: midnight.addingTimeInterval(-86_400 * Double(i)), uses: a, accounts: a) }
+}
+
+@Test func blendCountsPartOfYesterday() {
+    let h = history([10, 20])
+    #expect(Blend.accounts(h, now: midnight) == 30)                              // whole of yesterday
+    #expect(Blend.accounts(h, now: midnight.addingTimeInterval(43_200)) == 20)   // half of yesterday
+    #expect(Blend.accounts(h, now: midnight.addingTimeInterval(86_400)) == 10)
+}
+
+@Test func directionComparesWithEarlierDays() {
+    let noon = midnight.addingTimeInterval(43_200)
+    #expect(Blend.direction(history([20, 20, 2, 2, 2]), now: noon) == .rising)
+    #expect(Blend.direction(history([1, 2, 20, 20, 20]), now: noon) == .falling)
+    #expect(Blend.direction(history([5, 10, 10, 10]), now: noon) == .steady)
+}
+
+@Test func mergeScoresServersPlusShareAndIgnoresCase() {
+    let now = midnight.addingTimeInterval(86_400)   // today only
+    let a = [TrendTag(name: "Election", url: "", history: history([10])),
+             TrendTag(name: "cats", url: "", history: history([5]))]
+    let b = [TrendTag(name: "election", url: "", history: history([4])),
+             TrendTag(name: "Election", url: "", history: history([0]))]
+    let items = TrendMerger().mergeTags(["a": a, "b": b], now: now)
+    #expect(items.map(\.key) == ["election", "cats"])
+    #expect(items[0].score == 4)          // (1 + 10/10) + (1 + 4/4)
+    #expect(items[0].servers == ["a", "b"])
+    #expect(items[1].score == 1.5)        // 1 + 5/10
+}
+
+@Test func linkTitleWordsCollectBothSchumerHeadlines() {
+    let now = midnight.addingTimeInterval(86_400)
+    let links = [
+        TrendLink(url: "1", title: "Chuck Schumer won't seek reelection in 2028", history: history([8])),
+        TrendLink(url: "2", title: "New York Senator Chuck Schumer says he will retire in 2028", history: history([4])),
+    ]
+    let items = TrendMerger().mergeLinkWords(["s": links], counter: WordCounter(languages: ["en"]), now: now)
+    let schumer = items.first { $0.key == "schumer" }
+    #expect(schumer?.linkTitles.count == 2)
+    #expect(schumer?.accounts == 12)
+    #expect(schumer?.display == "Schumer")
+    #expect(!items.contains { $0.key == "2028" || $0.key == "will" || $0.key == "in" })
+}
+
+@Test func plainTextDropsLinksMentionsAndHashtags() {
+    let html = #"<p>Big <a href="https://x.y/tags/storm" class="mention hashtag">#<span>storm</span></a> &amp; waves <span class="h-card"><a href="https://x.y/@bob" class="u-url mention">@<span>bob</span></a></span><br>see <a href="https://news.example/a">news.example/a</a></p>"#
+    let text = WordCounter.plainText(html)
+    #expect(!text.contains("storm"))
+    #expect(!text.contains("bob"))
+    #expect(!text.contains("news"))
+    #expect(text.contains("Big") && text.contains("& waves"))
+}
+
+@Test func countsEachWordOncePerAccountAndSkipsByRules() {
+    let alice = Account(id: "1", acct: "alice")
+    let posts = [
+        Status(id: "1", createdAt: midnight, language: "en", content: "<p>Waves waves everywhere</p>", account: alice),
+        Status(id: "2", createdAt: midnight, language: "en", content: "<p>More waves today</p>", account: alice),
+        Status(id: "3", createdAt: midnight, language: "en", content: "<p>Big wave</p>", account: Account(id: "2", acct: "bob")),
+        Status(id: "4", createdAt: midnight, language: "en", content: "<p>Hidden waves</p>", spoilerText: "cw", account: alice),
+        Status(id: "5", createdAt: midnight, language: "de", content: "<p>Wellen</p>", account: alice),
+        Status(id: "6", createdAt: midnight, language: "en", content: "<p>Bot waves</p>", account: Account(id: "3", acct: "b", bot: true)),
+    ]
+    let r = WordCounter(languages: ["en"]).count(posts)
+    #expect(r.accounts["wave"]?.count == 2)
+    #expect(r.skipped == ["content warning": 1, "other language": 1, "bot": 1])
+}
+
+@Test func decodesMastodonTrendJSON() throws {
+    let json = #"[{"name":"Storm","url":"https://x/tags/storm","history":[{"day":"1796515200","uses":"12","accounts":"9"}]}]"#
+    let tags = try MastodonJSON.decoder().decode([TrendTag].self, from: Data(json.utf8))
+    #expect(tags[0].history[0].accounts == 9)
+    #expect(tags[0].history[0].day == midnight)
+}
+
+@Test func notIndexableCountsButIsNotListedByDefault() {
+    let quiet = Account(id: "9", acct: "q", indexable: false)
+    let post = Status(id: "1", createdAt: midnight, language: "en", content: "<p>Storm surge</p>",
+                      url: "https://x/@q/1", account: quiet)
+    let hidden = WordCounter(languages: ["en"]).count([post])
+    #expect(hidden.accounts["storm"]?.count == 1)
+    #expect(hidden.statusesPerWord["storm"] == nil)
+    #expect(hidden.notListed == 1)
+    let listed = WordCounter(languages: ["en"], listNonIndexable: true).count([post])
+    #expect(listed.statusesPerWord["storm"] == ["https://x/@q/1"])
+}
+
+@Test func headlineWordsKeepNamesAndRepeatedNounsOnly() {
+    let now = midnight.addingTimeInterval(86_400)
+    let links = [
+        TrendLink(url: "1", title: "ANALYSIS | Allowing SpaceX to put 1 million satellites in orbit | CBC News", history: history([20])),
+        TrendLink(url: "2", title: "Astronomers fear the satellite plan", providerName: "Example Times", history: history([5])),
+        TrendLink(url: "3", title: "Schumer will retire at the end of a half century", history: history([30])),
+    ]
+    let keys = Set(TrendMerger().mergeLinkWords(["s": links], counter: WordCounter(languages: ["en"]), now: now).map(\.key))
+    #expect(keys.contains("satellite"))      // noun in 2 headlines
+    #expect(keys.contains("spacex") && keys.contains("schumer"))
+    #expect(!keys.contains("century") && !keys.contains("retire") && !keys.contains("analysis"))
+    #expect(!keys.contains("cbc") && !keys.contains("news"))
+}
