@@ -11,6 +11,6 @@ let package = Package(
     targets: [
         .target(name: "TrendsKit"),
         .executableTarget(name: "trendcloud-cli", dependencies: ["TrendsKit"]),
-        .testTarget(name: "TrendsKitTests", dependencies: ["TrendsKit"]),
+        .testTarget(name: "TrendsKitTests", dependencies: ["TrendsKit"], resources: [.copy("Fixtures")]),
     ]
 )

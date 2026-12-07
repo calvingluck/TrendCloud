@@ -6,17 +6,22 @@ import TrendsKit
 //
 // Usage: trendcloud-cli [server …] [--lang en,de] [--top 25]
 //        trendcloud-cli --measure <file.jsonl> [server …]   (appends one JSON line per server)
+//        trendcloud-cli --check [--json] [server …]         (feasibility test)
 
 var servers: [String] = []
 var languages: Set<String>? = nil
 var top = 25
 var measureFile: String? = nil
+var check = false
+var json = false
 var args = CommandLine.arguments.dropFirst()
 while let arg = args.popFirst() {
     switch arg {
     case "--lang": languages = Set((args.popFirst() ?? "en").split(separator: ",").map(String.init))
     case "--top": top = Int(args.popFirst() ?? "") ?? top
     case "--measure": measureFile = args.popFirst()
+    case "--check": check = true
+    case "--json": json = true
     default: servers.append(arg)
     }
 }
@@ -40,6 +45,37 @@ func measure(_ host: String) async -> FeedMeasurement {
     return FeedMeasurement(time: .now, host: host, local: local, federated: federated, trendTags: tags?.count,
                            topTags: (tags ?? []).prefix(5).map(\.name), trendError: trendError,
                            seconds: Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18)
+}
+
+if check {
+    let tester = FeasibilityTester(counter: counter)
+    let reports: [FeasibilityReport] = await withTaskGroup(of: FeasibilityReport.self) { group in
+        for host in servers { group.addTask { await tester.check(host) } }
+        var all: [FeasibilityReport] = []
+        for await r in group { all.append(r) }
+        return all.sorted { $0.host < $1.host }
+    }
+    if json {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        print(String(decoding: try encoder.encode(reports), as: UTF8.self))
+        exit(0)
+    }
+    func feed(_ f: FeedReport) -> String {
+        let pace = f.rate?.postsPerHour.map { String(format: "%.0f/h", $0) } ?? f.rate?.error ?? f.access.rawValue
+        return "\(f.badge.rawValue) \(f.badge.label) (\(pace))"
+    }
+    func on(_ b: Bool?) -> String { b.map { $0 ? "yes" : "none (off or empty)" } ?? "?" }
+    for r in reports {
+        print("\(r.badge.rawValue) \(r.host): \(r.badge.label)")
+        print("   \(r.software) \(r.version ?? "?"), \(r.monthlyActive.map { "\($0) monthly active" } ?? "users ?"), registrations \(r.registrations)")
+        print("   local feed \(feed(r.local)); federated \(feed(r.federated))")
+        print("   trends: tags \(on(r.tagTrends)), links \(on(r.linkTrends)); hashtag feeds \(r.hashtagFeeds.rawValue), link feeds \(r.linkFeeds.rawValue)")
+        print("   cost \(r.bytes / 1024) KB")
+        for p in r.problems { print("   ! \(p)") }
+    }
+    exit(0)
 }
 
 if let measureFile {

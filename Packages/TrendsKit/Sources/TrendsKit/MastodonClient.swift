@@ -25,6 +25,8 @@ public actor MastodonClient {
     private let session: URLSession
     private var lastRequest: ContinuousClock.Instant?
     private var minimumSpacing: Duration = .seconds(1)
+    /// Bytes of response bodies received, for the feasibility test's cost.
+    public private(set) var bytesReceived = 0
 
     public init(host: String) {
         self.host = host
@@ -51,13 +53,31 @@ public actor MastodonClient {
         return try await get("/api/v1/timelines/public", query)
     }
 
+    public func instance() async throws -> InstanceInfo {
+        try await get("/api/v2/instance", [:])
+    }
+
+    /// NodeInfo via `/.well-known/nodeinfo`; only links on this same host are followed.
+    public func nodeInfo() async throws -> NodeInfo {
+        let index: NodeInfoLinks = try await get("/.well-known/nodeinfo", [:])
+        guard let href = index.links.last(where: { $0.rel.contains("nodeinfo.diaspora.software/ns/schema/2") })?.href,
+              let url = URL(string: href), url.host == host, url.scheme == "https" else { throw ClientError.badURL }
+        return try await fetch(url)
+    }
+
     private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = host
         parts.path = path
-        parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        if !query.isEmpty {
+            parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
         guard let url = parts.url else { throw ClientError.badURL }
+        return try await fetch(url)
+    }
+
+    private func fetch<T: Decodable>(_ url: URL) async throws -> T {
 
         if let lastRequest {
             let wait = minimumSpacing - (ContinuousClock.now - lastRequest)
@@ -66,6 +86,7 @@ public actor MastodonClient {
         lastRequest = .now
 
         let (data, response) = try await session.data(from: url)
+        bytesReceived += data.count
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
         if status == 429 {
