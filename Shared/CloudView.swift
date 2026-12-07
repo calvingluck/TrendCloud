@@ -71,7 +71,8 @@ enum CloudText {
     }
 }
 
-/// The word cloud: horizontal words, biggest in the middle (decision K). Each word is its own
+/// The word cloud: horizontal words, in rank order like text by default (decision AI) or
+/// biggest in the middle (decision K). Each word is its own
 /// VoiceOver element with a short label, in rank order (AD), so Read All goes from most
 /// mentioned to least; the intro comes first.
 struct CloudView: View {
@@ -79,13 +80,18 @@ struct CloudView: View {
     var intro: String?
     var minFont: CGFloat = 12
     var maxFont: CGFloat = 36
+    var style: CloudLayoutEngine.Style = TrendStore.cloudStyle
     var onSelect: ((TrendSnapshot.Item) -> Void)? = nil
 
     private let speech = CloudSpeech()
 
     var body: some View {
         GeometryReader { geometry in
-            let engine = CloudLayoutEngine(minFont: minFont, maxFont: maxFont, measure: CloudText.measure)
+            let engine = {
+                var e = CloudLayoutEngine(minFont: minFont, maxFont: maxFont, measure: CloudText.measure)
+                e.style = style
+                return e
+            }()
             let words = items.map { CloudWord(key: $0.id, text: CloudText.drawn($0), weight: $0.score) }
             let layout = engine.layout(words, in: geometry.size)
             let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })

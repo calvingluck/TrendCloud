@@ -15,9 +15,22 @@ struct Provider: TimelineProvider {
         completion(Entry(date: .now, snapshot: TrendStore.shared().snapshot() ?? Self.sample))
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let entry = Entry(date: .now, snapshot: TrendStore.shared().snapshot())
-        completion(Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(30 * 60))))
+    /// Fetches the trend lists itself (decision AJ) when the saved snapshot is over 30 minutes
+    /// old: no posts, no lookups, no guessing; the capitals the app saved are reused.
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<Entry>) -> Void) {
+        Task {
+            let store = TrendStore.shared()
+            var snapshot = store.snapshot()
+            if snapshot == nil || Date.now.timeIntervalSince(snapshot!.date) >= 30 * 60 {
+                let (fresh, _) = await TrendRefresher(readPosts: false).refresh(casing: store.casing())
+                if !fresh.servers.isEmpty {
+                    snapshot = fresh
+                    _ = try? store.save(fresh)
+                }
+            }
+            let entry = Entry(date: .now, snapshot: snapshot)
+            completion(Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(30 * 60))))
+        }
     }
 
     static let sample = TrendSnapshot(date: .now, servers: ["gluck.cc"], items: [

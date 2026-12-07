@@ -10,14 +10,17 @@ public struct TrendRefresher: Sendable {
     public var lookupLimit = 15
     /// How many words the snapshot keeps (the large cloud shows up to ~40).
     public var keep = 60
-    /// Dictionary for capital guesses; nil = no guessing (e.g. on the Watch).
+    /// Dictionary for capital guesses; nil = no guessing (widgets, the Watch).
     public var lexicon: (any Lexicon)?
+    /// Read one page of each local feed for the authors' capitals. Off in widgets, which fetch
+    /// trend lists only (decision AJ) and reuse the capitals the app saved.
+    public var readPosts = true
 
     public static let startingServers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"]
 
     public init(servers: [String] = TrendRefresher.startingServers, counter: WordCounter = WordCounter(),
-                lexicon: (any Lexicon)? = nil) {
-        self.servers = servers; self.counter = counter; self.lexicon = lexicon
+                lexicon: (any Lexicon)? = nil, readPosts: Bool = true) {
+        self.servers = servers; self.counter = counter; self.lexicon = lexicon; self.readPosts = readPosts
     }
 
     struct ServerResult: Sendable {
@@ -35,7 +38,7 @@ public struct TrendRefresher: Sendable {
                     r.tags = try? await client.trendTags()
                     r.links = (try? await client.trendLinks()) ?? []
                     // One page of the local feed, only for the authors' hashtag capitals.
-                    r.posts = (try? await client.publicTimeline(local: true)) ?? []
+                    if readPosts { r.posts = (try? await client.publicTimeline(local: true)) ?? [] }
                     return (host, r)
                 }
             }
@@ -54,7 +57,7 @@ public struct TrendRefresher: Sendable {
         var casing = casing
         for host in servers { casing.add(results[host]?.posts ?? []) }
         var lookups = 0
-        for item in items where item.kind == .hashtag && lookups < lookupLimit && casing.needsLookup(item.key, now: now) {
+        for item in items where readPosts && item.kind == .hashtag && lookups < lookupLimit && casing.needsLookup(item.key, now: now) {
             for host in answered {
                 guard let posts = try? await MastodonClient(host: host).tagTimeline(item.key) else { continue }
                 casing.add(posts)

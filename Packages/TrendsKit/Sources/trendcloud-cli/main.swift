@@ -235,6 +235,13 @@ if let renderDir {
         let inner = CGSize(width: spec.size.width - 24, height: spec.size.height - 24)
         let layout = engine.layout(cloudWords(spec.words), in: inner)
         if spec.name == "large" { largeLayout = layout }
+        var rankedEngine = engine
+        rankedEngine.style = .ranked
+        let ranked = rankedEngine.layout(cloudWords(spec.words), in: inner)
+        for theme in [CloudRenderer.light, CloudRenderer.dark] {
+            try CloudRenderer.png(ranked, directions: directions, theme: theme, margin: 12, title: nil,
+                                  to: dir.appendingPathComponent("\(spec.name)-ranked-\(theme.name).png"))
+        }
         for theme in [CloudRenderer.light, CloudRenderer.dark] {
             try CloudRenderer.png(layout, directions: directions, theme: theme, margin: 12, title: nil,
                                   to: dir.appendingPathComponent("\(spec.name)-\(theme.name).png"))

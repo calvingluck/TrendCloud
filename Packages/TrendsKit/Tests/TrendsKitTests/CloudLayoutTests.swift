@@ -80,3 +80,19 @@ private let large = CGSize(width: 338, height: 356)
         }
     }
 }
+
+@Test func rankedFlowsInRankOrder() {
+    var ranked = engine
+    ranked.style = .ranked
+    let result = ranked.layout(words(20), in: large)
+    #expect(result.dropped.isEmpty)
+    #expect(result.words.map(\.key) == (0..<20).map { "word\($0)" })
+    // Reading order: each word is right of the one before on its row, or on a lower row.
+    for (a, b) in zip(result.words, result.words.dropFirst()) {
+        #expect(b.frame.minX > a.frame.maxX || b.frame.minY >= a.frame.maxY - 0.5, "\(b.key) before \(a.key)")
+    }
+    for (i, a) in result.words.enumerated() {
+        #expect(CGRect(origin: .zero, size: large).insetBy(dx: -0.5, dy: -0.5).contains(a.frame))
+        for b in result.words[(i + 1)...] { #expect(!a.frame.intersects(b.frame)) }
+    }
+}

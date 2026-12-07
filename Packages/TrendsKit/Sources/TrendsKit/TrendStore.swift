@@ -20,6 +20,12 @@ public struct TrendStore: Sendable {
     var casingURL: URL { directory.appendingPathComponent("casing.json") }
 
     public func snapshot() -> TrendSnapshot? { read(snapshotURL) }
+
+    /// Cloud style (decision AI): Ranked by default, Centered as an option. Shared with widgets.
+    public static var cloudStyle: CloudLayoutEngine.Style {
+        get { (UserDefaults(suiteName: appGroup)?.string(forKey: "cloudStyle")).flatMap(CloudLayoutEngine.Style.init) ?? .ranked }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue.rawValue, forKey: "cloudStyle") }
+    }
     public func casing() -> HashtagCasing { read(casingURL) ?? HashtagCasing() }
 
     /// Returns whether the file changed. Unchanged data is not rewritten (widget reloads

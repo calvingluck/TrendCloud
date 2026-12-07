@@ -60,6 +60,10 @@ public struct CloudLayoutEngine: Sendable {
     public var smallestFont: CGFloat = 10
     /// Start over when more than this share of words have no saved position.
     public var relayoutShare = 0.5
+    /// Centered (default): biggest in the middle, positions kept between refreshes.
+    /// Ranked: words flow in rank order like text, rows centered; positions follow the ranks.
+    public enum Style: String, Codable, Sendable { case centered, ranked }
+    public var style: Style = .centered
     public var measure: Measure
 
     public init(minFont: CGFloat, maxFont: CGFloat, measure: @escaping Measure) {
@@ -83,6 +87,7 @@ public struct CloudLayoutEngine: Sendable {
         let sorted = unique.sorted { $0.weight != $1.weight ? $0.weight > $1.weight : $0.key < $1.key }
         let lowest = sorted.last?.weight ?? 0
         var highest = sorted.first?.weight ?? 0
+        if style == .ranked { return ranked(sorted, size: size, lowest: lowest, highest: highest) }
 
         // Keep old positions only if most words had one.
         var anchors = previous?.anchors ?? [:]
@@ -110,6 +115,56 @@ public struct CloudLayoutEngine: Sendable {
             scale = next
         }
         return best!
+    }
+
+    /// Rank order, like text: fill a row left to right, center it, start the next; shrink to fit.
+    private func ranked(_ sorted: [CloudWord], size: CGSize, lowest: Double, highest: Double) -> CloudLayout {
+        var scale: CGFloat = 1
+        while true {
+            var rows: [[(word: CloudWord, font: CGFloat, box: CGSize)]] = [[]]
+            var rowWidth: CGFloat = 0
+            for word in sorted {
+                let font = max(smallestFont, fontSize(word.weight, lowest: lowest, highest: highest) * scale)
+                let box = measure(word.text, font)
+                let gap = rows[rows.count - 1].isEmpty ? 0 : horizontalGap * max(font, rows[rows.count - 1].last!.font)
+                if !rows[rows.count - 1].isEmpty && rowWidth + gap + box.width > size.width {
+                    rows.append([]); rowWidth = 0
+                    rows[rows.count - 1].append((word, font, box)); rowWidth = box.width
+                } else {
+                    rows[rows.count - 1].append((word, font, box)); rowWidth += gap + box.width
+                }
+            }
+            let heights = rows.map { $0.map(\.box.height).max() ?? 0 }
+            let fonts = rows.map { $0.map(\.font).max() ?? 0 }
+            let total = heights.reduce(0, +) + zip(fonts.dropFirst(), fonts).map { verticalGap * max($0, $1) }.reduce(0, +)
+            let fits = total <= size.height && rows.allSatisfy { row in
+                row.map(\.box.width).reduce(0, +) <= size.width
+            }
+            if fits || scale * 0.9 < 0.5 {
+                var placed: [PlacedWord] = []
+                var dropped: [String] = []
+                var y = max(0, (size.height - total) / 2)
+                for (r, row) in rows.enumerated() {
+                    if r > 0 { y += verticalGap * max(fonts[r], fonts[r - 1]) }
+                    let width = row.enumerated().map { i, e in e.box.width + (i == 0 ? 0 : horizontalGap * max(e.font, row[i - 1].font)) }.reduce(0, +)
+                    var x = max(0, (size.width - width) / 2)
+                    for (i, e) in row.enumerated() {
+                        if i > 0 { x += horizontalGap * max(e.font, row[i - 1].font) }
+                        // Bottom-aligned in the row, so words of different sizes share a line.
+                        let frame = CGRect(x: x, y: y + heights[r] - e.box.height, width: e.box.width, height: e.box.height)
+                        if frame.maxY <= size.height + 0.5 && frame.maxX <= size.width + 0.5 {
+                            placed.append(PlacedWord(key: e.word.key, text: e.word.text, fontSize: e.font, frame: frame))
+                        } else { dropped.append(e.word.key) }
+                        x += e.box.width
+                    }
+                    y += heights[r]
+                }
+                var result = CloudLayout(size: size, words: placed, dropped: dropped, kept: 0, scale: scale)
+                result.referenceWeight = highest
+                return result
+            }
+            scale *= 0.9
+        }
     }
 
     private func place(_ order: [CloudWord], size: CGSize, anchors: [String: CGPoint], scale: CGFloat,
