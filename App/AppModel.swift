@@ -47,7 +47,7 @@ final class AppModel {
         refreshing = true
         defer { refreshing = false }
         let casing = store.casing()
-        let refresher = TrendRefresher(lexicon: lexicon)
+        let refresher = TrendRefresher(counter: TrendStore.counter(), lexicon: lexicon)
         await lexicon.warmUp(Array(refresher.counter.languages) + ["en", "de", "fr", "es"])
         let (fresh, newCasing) = await refresher.refresh(casing: casing)
         _ = try? store.save(newCasing)

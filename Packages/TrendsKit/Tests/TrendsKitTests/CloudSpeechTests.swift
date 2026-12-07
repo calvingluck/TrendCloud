@@ -114,3 +114,29 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(post(["image", "image"]).mediaNote == "2 photos")
     #expect(post(["image", "gifv"]).mediaNote == "1 photo, 1 video")
 }
+
+@Test func repliesAndQuotes() throws {
+    let json = #"""
+    [{"id":"1","created_at":"2026-12-06T20:00:00Z","content":"<p>Same here</p>","account":{"id":"7","acct":"anna"},
+      "in_reply_to_account_id":"9","mentions":[{"id":"9","acct":"ben@mastodon.social"}]},
+     {"id":"2","created_at":"2026-12-06T20:00:00Z","content":"<p>Look</p>","account":{"id":"8","acct":"carl"},
+      "quote":{"state":"accepted","quoted_status":{"id":"5","account":{"id":"3","acct":"dana@mastodon.art"}}}},
+     {"id":"3","created_at":"2026-12-06T20:00:00Z","content":"<p>Plain</p>","account":{"id":"8","acct":"carl"}}]
+    """#
+    let posts = try MastodonJSON.decoder().decode([Status].self, from: Data(json.utf8)).map { ListedPost(status: $0, server: "journa.host") }
+    #expect(posts[0].repliedTo == "@ben@mastodon.social" && posts[0].quoted == nil)
+    #expect(posts[1].quoted == "@dana@mastodon.art" && !posts[1].status.isReply)
+    #expect(CloudSpeech.replyLine(posts[0].repliedTo) == "Reply to @ben@mastodon.social")
+    #expect(CloudSpeech.spokenReplyLine(posts[0].repliedTo) == "Reply to ben at mastodon.social")
+    #expect(CloudSpeech.spokenQuoteLine(posts[1].quoted) == "Quoting dana at mastodon.art")
+    // Off by default: only the plain post is listed; switched on, all three.
+    var counter = WordCounter(languages: ["en"])
+    let english = posts.map { p in ListedPost(status: Status(id: p.status.id, createdAt: p.status.createdAt, language: "en",
+        content: p.status.content, account: p.status.account, inReplyToAccountID: p.status.inReplyToAccountID,
+        mentions: p.status.mentions, quote: p.status.quote), server: p.server) }
+    #expect(WordPosts.filter(english, counter: counter).map(\.status.id) == ["3"])
+    counter.includeReplies = true
+    counter.includeQuotes = true
+    #expect(WordPosts.filter(english, counter: counter).count == 3)
+    #expect(speech.sharedBy(42) == "Shared by 42 accounts")
+}

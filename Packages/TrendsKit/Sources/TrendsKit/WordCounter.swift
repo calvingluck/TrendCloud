@@ -44,10 +44,16 @@ public struct WordCounter: Sendable {
     /// List posts from `indexable: false` accounts under a word (off by default, decision Z).
     /// Their words are counted either way.
     public let listNonIndexable: Bool
+    /// Count and list replies and quote posts (decision AL: both off by default).
+    public var includeReplies = false
+    public var includeQuotes = false
 
-    public init(languages: Set<String> = WordCounter.deviceLanguages(), listNonIndexable: Bool = false) {
+    public init(languages: Set<String> = WordCounter.deviceLanguages(), listNonIndexable: Bool = false,
+                includeReplies: Bool = false, includeQuotes: Bool = false) {
         self.languages = languages
         self.listNonIndexable = listNonIndexable
+        self.includeReplies = includeReplies
+        self.includeQuotes = includeQuotes
     }
 
     public static func deviceLanguages() -> Set<String> {
@@ -101,6 +107,8 @@ public struct WordCounter: Sendable {
         if status.sensitive { return "sensitive" }
         if status.account.note?.lowercased().contains("#nobot") == true { return "#nobot" }
         if status.account.bot == true { return "bot" }
+        if status.isReply && !includeReplies { return "reply" }
+        if status.isQuote && !includeQuotes { return "quote" }
         let language = status.language ?? Self.detectLanguage(Self.plainText(status.content))
         guard let language, languages.contains(language) else { return "other language" }
         return nil

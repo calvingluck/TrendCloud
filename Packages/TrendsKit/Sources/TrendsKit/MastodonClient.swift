@@ -59,6 +59,11 @@ public actor MastodonClient {
         return try await get("/api/v1/timelines/tag/\(name)", ["limit": "\(limit)"])
     }
 
+    /// Public posts linking to a currently trending article (Mastodon 4.3+), newest first.
+    public func linkTimeline(_ url: String, limit: Int = 40) async throws -> [Status] {
+        try await get("/api/v1/timelines/link", ["url": url, "limit": "\(limit)"])
+    }
+
     public func instance() async throws -> InstanceInfo {
         try await get("/api/v2/instance", [:])
     }

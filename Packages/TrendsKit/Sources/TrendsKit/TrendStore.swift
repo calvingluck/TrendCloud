@@ -32,6 +32,20 @@ public struct TrendStore: Sendable {
         set { UserDefaults(suiteName: appGroup)?.set(newValue.sorted(), forKey: "hiddenWords") }
     }
 
+    /// Settings › Posts (decision AL): replies and quote posts, both off by default.
+    public static var includeReplies: Bool {
+        get { UserDefaults(suiteName: appGroup)?.bool(forKey: "includeReplies") ?? false }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "includeReplies") }
+    }
+    public static var includeQuotes: Bool {
+        get { UserDefaults(suiteName: appGroup)?.bool(forKey: "includeQuotes") ?? false }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "includeQuotes") }
+    }
+    /// The word counter with the user's post settings.
+    public static func counter() -> WordCounter {
+        WordCounter(includeReplies: includeReplies, includeQuotes: includeQuotes)
+    }
+
     public func casing() -> HashtagCasing { read(casingURL) ?? HashtagCasing() }
 
     /// Returns whether the file changed. Unchanged data is not rewritten (widget reloads

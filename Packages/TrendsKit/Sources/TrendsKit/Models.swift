@@ -90,6 +90,26 @@ public struct MediaAttachment: Decodable, Sendable {
     enum CodingKeys: String, CodingKey { case type, description, url, previewURL = "preview_url" }
 }
 
+public struct Mention: Decodable, Sendable {
+    public let id: String
+    public let acct: String
+    public init(id: String, acct: String) { self.id = id; self.acct = acct }
+}
+
+/// The account a quote post quotes (Mastodon 4.5+). Only the quoted post's author is kept.
+public struct QuoteInfo: Decodable, Sendable {
+    public let quotedAcct: String?
+    public init(quotedAcct: String?) { self.quotedAcct = quotedAcct }
+
+    enum Keys: String, CodingKey { case quotedStatus = "quoted_status", account, acct }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        let status = try? c.nestedContainer(keyedBy: Keys.self, forKey: .quotedStatus)
+        let account = try? status?.nestedContainer(keyedBy: Keys.self, forKey: .account)
+        quotedAcct = try? account?.decodeIfPresent(String.self, forKey: .acct)
+    }
+}
+
 public struct StatusTag: Decodable, Sendable {
     public let name: String
 }
@@ -105,18 +125,35 @@ public struct Status: Decodable, Sendable {
     public let account: Account
     public let tags: [StatusTag]
     public let media: [MediaAttachment]
+    /// Set on replies: the account replied to.
+    public let inReplyToAccountID: String?
+    public let mentions: [Mention]
+    /// Set on quote posts.
+    public let quote: QuoteInfo?
 
     public init(id: String, createdAt: Date, language: String?, content: String, url: String? = nil,
                 sensitive: Bool = false, spoilerText: String = "", account: Account, tags: [StatusTag] = [],
-                media: [MediaAttachment] = []) {
+                media: [MediaAttachment] = [], inReplyToAccountID: String? = nil, mentions: [Mention] = [],
+                quote: QuoteInfo? = nil) {
         self.id = id; self.createdAt = createdAt; self.language = language; self.content = content; self.url = url
         self.sensitive = sensitive; self.spoilerText = spoilerText; self.account = account; self.tags = tags
-        self.media = media
+        self.media = media; self.inReplyToAccountID = inReplyToAccountID; self.mentions = mentions; self.quote = quote
     }
 
     enum CodingKeys: String, CodingKey {
         case id, createdAt = "created_at", language, content, url, sensitive, spoilerText = "spoiler_text", account, tags
-        case media = "media_attachments"
+        case media = "media_attachments", inReplyToAccountID = "in_reply_to_account_id", mentions, quote
+    }
+
+    public var isReply: Bool { inReplyToAccountID != nil }
+    public var isQuote: Bool { quote != nil }
+
+    /// The account replied to, as Mastodon writes it ("ben@mastodon.social", or "ben" on the
+    /// same server); nil when unknown.
+    public var repliedTo: String? {
+        guard let id = inReplyToAccountID else { return nil }
+        if id == account.id { return account.acct }
+        return mentions.first { $0.id == id }?.acct
     }
 
     public init(from decoder: Decoder) throws {
@@ -131,6 +168,9 @@ public struct Status: Decodable, Sendable {
         account = try c.decode(Account.self, forKey: .account)
         tags = try c.decodeIfPresent([StatusTag].self, forKey: .tags) ?? []
         media = (try? c.decodeIfPresent([MediaAttachment].self, forKey: .media)) ?? []
+        inReplyToAccountID = try? c.decodeIfPresent(String.self, forKey: .inReplyToAccountID)
+        mentions = (try? c.decodeIfPresent([Mention].self, forKey: .mentions)) ?? []
+        quote = try? c.decodeIfPresent(QuoteInfo.self, forKey: .quote)
     }
 
     /// "2 photos", "1 video", "1 photo, 1 video"; nil without attachments.

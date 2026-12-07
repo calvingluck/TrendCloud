@@ -6,6 +6,11 @@ struct TrendCloudApp: App {
     @State private var model = AppModel()
 
     init() {
+        #if DEBUG
+        // `-includeReplies YES` / `-includeQuotes YES` set the Posts settings (simulator tests).
+        if let v = UserDefaults.standard.object(forKey: "includeReplies") as? String { TrendStore.includeReplies = v == "YES" }
+        if let v = UserDefaults.standard.object(forKey: "includeQuotes") as? String { TrendStore.includeQuotes = v == "YES" }
+        #endif
         #if os(iOS)
         WatchLink.shared.activate()
         #endif

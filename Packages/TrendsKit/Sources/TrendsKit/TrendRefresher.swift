@@ -76,7 +76,8 @@ public struct TrendRefresher: Sendable {
             guard let link = links[title] else { return nil }
             let site = URL(string: link.url)?.host()?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
             let source = (link.providerName?.isEmpty == false ? link.providerName : site) ?? ""
-            return TrendSnapshot.Headline(title: title, url: link.url, source: source, published: link.publishedAt)
+            return TrendSnapshot.Headline(title: title, url: link.url, source: source, published: link.publishedAt,
+                                          accounts: Int(Blend.accounts(link.history, now: now).rounded()))
         }
         let growthDirections = TrendMerger.directions(items.map(\.growth))
         let snapshotItems = items.enumerated().map { i, item in

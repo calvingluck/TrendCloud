@@ -46,9 +46,11 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         /// The publisher ("The Guardian"), else the site ("theguardian.com").
         public var source: String
         public var published: Date?
+        /// Accounts that shared it over the window (the server's count).
+        public var accounts: Int
 
-        public init(title: String, url: String, source: String, published: Date? = nil) {
-            self.title = title; self.url = url; self.source = source; self.published = published
+        public init(title: String, url: String, source: String, published: Date? = nil, accounts: Int = 0) {
+            self.title = title; self.url = url; self.source = source; self.published = published; self.accounts = accounts
         }
     }
 

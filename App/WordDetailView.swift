@@ -8,6 +8,9 @@ struct WordDetailView: View {
     var onHide: (TrendSnapshot.Item) -> Void
 
     @State private var posts: [ListedPost]? = nil
+    /// Headlines unfolded, and who shared each (loaded on unfolding).
+    @State private var unfolded: Set<String> = []
+    @State private var sharers: [String: [ListedPost]] = [:]
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     private let speech = CloudSpeech()
@@ -47,6 +50,7 @@ struct WordDetailView: View {
                             }
                         }
                         .buttonStyle(.plain)   // text colors, not the tint
+                        if headline.accounts > 0 { sharedBy(headline) }
                     }
                 }
             }
@@ -65,6 +69,18 @@ struct WordDetailView: View {
                                     Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
+                                    if post.status.isReply {
+                                        Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityLabel(CloudSpeech.spokenReplyLine(post.repliedTo))
+                                    }
+                                    if post.status.isQuote {
+                                        Label(CloudSpeech.quoteLine(post.quoted), systemImage: "quote.opening")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
+                                    }
                                     Text(post.status.previewText)
                                         .foregroundStyle(.primary)
                                         .lineLimit(6)
@@ -104,8 +120,51 @@ struct WordDetailView: View {
             }
         }
         .task {
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "unfoldHeadlines") { unfolded = Set(item.headlines.map(\.url)) }
+            #endif
             guard item.kind == .hashtag, posts == nil else { return }
-            posts = await WordPosts.load(hashtag: item.key, servers: servers, counter: WordCounter())
+            posts = await WordPosts.load(hashtag: item.key, servers: servers, counter: TrendStore.counter())
+        }
+    }
+
+    /// "Shared by 42 accounts", folded; unfolding lists up to 10 sharers, each opening their post (AL).
+    @ViewBuilder private func sharedBy(_ headline: TrendSnapshot.Headline) -> some View {
+        let open = Binding(
+            get: { unfolded.contains(headline.url) },
+            set: { if $0 { unfolded.insert(headline.url) } else { unfolded.remove(headline.url) } })
+        DisclosureGroup(isExpanded: open) {
+            if let list = sharers[headline.url] {
+                ForEach(list) { post in
+                    Button {
+                        if let s = post.status.url, let url = URL(string: s) { openURL(url) }
+                    } label: {
+                        HStack {
+                            // Wraps rather than cutting the name.
+                            Text("\(post.author) \(Text("· " + post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))).foregroundStyle(.secondary))")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                        }
+                        .font(.subheadline)
+                    }
+                    .buttonStyle(.plain)
+                }
+                let more = headline.accounts - list.count
+                if list.isEmpty {
+                    Text("This server doesn't list who shared it.").font(.subheadline).foregroundStyle(.secondary)
+                } else if more > 0 {
+                    Text("and \(more) more").font(.subheadline).foregroundStyle(.secondary)
+                }
+            } else {
+                ProgressView()
+            }
+        } label: {
+            Text(speech.sharedBy(headline.accounts)).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .task(id: open.wrappedValue) {
+            guard open.wrappedValue, sharers[headline.url] == nil else { return }
+            let list = await WordPosts.sharers(of: headline.url, servers: servers, counter: TrendStore.counter())
+            if !Task.isCancelled { sharers[headline.url] = list }
         }
     }
 

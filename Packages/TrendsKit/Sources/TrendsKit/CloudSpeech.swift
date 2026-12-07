@@ -74,6 +74,22 @@ public struct CloudSpeech: Sendable {
         "Hidden. \(label(item)) won't appear again."
     }
 
+    // MARK: Replies and quotes (AL)
+
+    /// Shown: "Reply to @ben@mastodon.social"; spoken: "Reply to ben at mastodon.social".
+    public static func replyLine(_ acct: String?) -> String { acct.map { "Reply to \($0)" } ?? "Reply" }
+    public static func quoteLine(_ acct: String?) -> String { acct.map { "Quoting \($0)" } ?? "Quote post" }
+    /// "@ben@mastodon.social" → "ben at mastodon.social".
+    public static func spokenAccount(_ acct: String) -> String {
+        let parts = acct.drop { $0 == "@" }.split(separator: "@", maxSplits: 1)
+        return parts.count == 2 ? "\(parts[0]) at \(parts[1])" : String(parts.first ?? "")
+    }
+    public static func spokenReplyLine(_ acct: String?) -> String { replyLine(acct.map(spokenAccount)) }
+    public static func spokenQuoteLine(_ acct: String?) -> String { quoteLine(acct.map(spokenAccount)) }
+
+    /// "Shared by 42 accounts" (a headline's sharers, folded).
+    public func sharedBy(_ n: Int) -> String { "Shared by \(count(n, "account"))" }
+
     // MARK: Widgets (AE)
 
     /// "Trending over the last 24 hours: hashtag Silent Sunday, hashtag Volunteer ATV Show, …"

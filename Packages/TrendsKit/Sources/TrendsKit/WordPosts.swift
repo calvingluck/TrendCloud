@@ -7,7 +7,12 @@ public struct ListedPost: Sendable, Identifiable {
     public var id: String { status.url ?? server + "/" + status.id }
 
     /// "@anna@journa.host": local accounts get the server's name added.
-    public var author: String { "@" + (status.account.acct.contains("@") ? status.account.acct : status.account.acct + "@" + server) }
+    public var author: String { full(status.account.acct) }
+    /// "@ben@mastodon.social" for a reply, nil otherwise or when the account is unknown.
+    public var repliedTo: String? { status.repliedTo.map(full) }
+    public var quoted: String? { status.quote?.quotedAcct.map(full) }
+
+    func full(_ acct: String) -> String { "@" + (acct.contains("@") ? acct : acct + "@" + server) }
 }
 
 /// The posts behind a hashtag, loaded when its page opens (one page of the tag's feed on each
@@ -32,11 +37,26 @@ public enum WordPosts {
         return filter(pages.flatMap { $0 }, counter: counter)
     }
 
+    /// Who shared a trending headline (AL): posts linking to it, newest first, up to `limit`.
+    /// Tries the servers in turn; only servers whose link feeds are public answer.
+    public static func sharers(of url: String, servers: [String], counter: WordCounter, limit: Int = 10) async -> [ListedPost] {
+        for host in servers {
+            guard let posts = try? await MastodonClient(host: host).linkTimeline(url), !posts.isEmpty else { continue }
+            // Language doesn't matter here: anyone who shared the link counts.
+            let listed = posts.map { ListedPost(status: $0, server: host) }.filter { post in
+                let reason = counter.skipReason(post.status)
+                return reason == nil || reason == "other language"
+            }
+            return Array(filter(listed, counter: counter, skipCheck: false).prefix(limit))
+        }
+        return []
+    }
+
     /// Filtered, one copy of each post (the same post arrives from several servers), newest first.
-    public static func filter(_ posts: [ListedPost], counter: WordCounter) -> [ListedPost] {
+    public static func filter(_ posts: [ListedPost], counter: WordCounter, skipCheck: Bool = true) -> [ListedPost] {
         var seen: Set<String> = []
         return posts
-            .filter { counter.skipReason($0.status) == nil }
+            .filter { !skipCheck || counter.skipReason($0.status) == nil }
             .filter { counter.listNonIndexable || $0.status.account.indexable != false }
             .sorted { $0.status.createdAt > $1.status.createdAt }
             .filter { seen.insert($0.status.url ?? $0.id).inserted }
