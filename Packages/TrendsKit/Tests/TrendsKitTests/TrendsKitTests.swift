@@ -40,13 +40,34 @@ private func history(_ accounts: [Int]) -> [TrendDay] {
     let links = [
         TrendLink(url: "1", title: "Chuck Schumer won't seek reelection in 2028", history: history([8])),
         TrendLink(url: "2", title: "New York Senator Chuck Schumer says he will retire in 2028", history: history([4])),
+        TrendLink(url: "3", title: "Schumer allies react", history: history([2])),
     ]
     let items = TrendMerger().mergeLinkWords(["s": links], counter: WordCounter(languages: ["en"]), now: now)
-    let schumer = items.first { $0.key == "schumer" }
-    #expect(schumer?.linkTitles.count == 2)
-    #expect(schumer?.accounts == 12)
-    #expect(schumer?.display == "Schumer")
+    let phrase = items.first { $0.key == "chuck schumer" }
+    #expect(phrase?.display == "Chuck Schumer")
+    #expect(phrase?.linkTitles.count == 2)
+    #expect(!items.contains { $0.key == "chuck" })          // folded into the phrase
+    let schumer = items.first { $0.key == "schumer" }       // 1 of 3 uses outside the phrase: stays
+    #expect(schumer?.linkTitles.count == 3)
     #expect(!items.contains { $0.key == "2028" || $0.key == "will" || $0.key == "in" })
+}
+
+@Test func phrasesFromPostsNeedThreeAccountsAndAbsorbWords() {
+    func post(_ id: String, _ account: String, _ text: String) -> Status {
+        Status(id: id, createdAt: midnight, language: "en", content: "<p>\(text)</p>", account: Account(id: account, acct: account))
+    }
+    let posts = [
+        post("1", "a", "Climate change hits farms"), post("2", "b", "More climate change news"),
+        post("3", "c", "Climate change again"), post("4", "d", "Change of plans"),
+        post("5", "e", "Garden party, rain"),
+    ]
+    let ranked = WordCounter(languages: ["en"]).count(posts).ranked()
+    let keys = ranked.map(\.key)
+    #expect(keys.contains("climate change"))
+    #expect(!keys.contains("climate"))                      // 3 of 3 inside the phrase
+    #expect(keys.contains("change"))                        // 3 of 4: stays
+    #expect(!keys.contains("party rain"))                   // the comma breaks the pair
+    #expect(ranked.first { $0.key == "climate change" }?.absorbs == ["climate"])
 }
 
 @Test func plainTextDropsLinksMentionsAndHashtags() {

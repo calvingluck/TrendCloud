@@ -71,25 +71,43 @@ public struct TrendMerger {
         return finish(items, casings)
     }
 
-    /// Words from trending link titles (decisions R and AA). Each word scores by the accounts
+    /// Words and two-word phrases from trending link titles (decisions R and AA, phrases). Each word scores by the accounts
     /// sharing that link, summed over links, then normalized per server like tags. Only names
     /// ("Schumer", "SpaceX") and nouns found in 2 or more trending headlines are kept; verbs,
     /// adjectives and labels like "Opinion" or "ANALYSIS" are left out.
     public func mergeLinkWords(_ perServer: [String: [TrendLink]], counter: WordCounter, now: Date = .now) -> [CloudItem] {
-        // Which words qualify, judged over every server's headlines together.
+        // Which words and phrases qualify, judged over every server's headlines together.
+        func terms(_ link: TrendLink) -> [CountedWord] {
+            let words = counter.words(in: Self.headline(link), language: nil)
+            return (words + Phrases.pairs(words)).filter { !$0.parts.contains(where: Self.headlineLabels.contains) }
+        }
         var titlesPerKey: [String: Set<String>] = [:]
         var nameKeys: Set<String> = []
         var nounKeys: Set<String> = []
         for links in perServer.values {
             for link in links {
-                for word in counter.words(in: Self.headline(link), language: nil) where !Self.headlineLabels.contains(word.key) {
+                for word in terms(link) {
                     titlesPerKey[word.key, default: []].insert(link.title)
                     if word.isName { nameKeys.insert(word.key) }
                     if word.isNoun { nounKeys.insert(word.key) }
                 }
             }
         }
-        let keep = nameKeys.union(nounKeys.filter { (titlesPerKey[$0]?.count ?? 0) >= 2 })
+        var keep = nameKeys.union(nounKeys.filter { (titlesPerKey[$0]?.count ?? 0) >= 2 })
+
+        // A single word used mostly inside a kept phrase folds into it ("Chuck" → "Chuck Schumer");
+        // its headlines then count toward and are listed under the phrase.
+        var absorbedInto: [String: String] = [:]
+        for phrase in keep.filter({ $0.contains(" ") }).sorted() {
+            let phraseTitles = titlesPerKey[phrase]?.count ?? 0
+            for part in phrase.split(separator: " ").map(String.init) where keep.contains(part) {
+                let total = titlesPerKey[part]?.count ?? 0
+                guard total > 0, Double(phraseTitles) >= Phrases.absorbShare * Double(total) else { continue }
+                if let current = absorbedInto[part], (titlesPerKey[current]?.count ?? 0) >= phraseTitles { continue }
+                absorbedInto[part] = phrase
+            }
+        }
+        keep.subtract(absorbedInto.keys)
 
         var items: [String: CloudItem] = [:]
         var casings: [String: [String: Int]] = [:]
@@ -99,13 +117,15 @@ public struct TrendMerger {
                 let count = Blend.accounts(link.history, now: now)
                 guard count > 0 else { continue }
                 var seen: Set<String> = []
-                for word in counter.words(in: Self.headline(link), language: nil) where keep.contains(word.key) {
-                    casings[word.key, default: [:]][word.display, default: 0] += 1
-                    guard seen.insert(word.key).inserted else { continue }   // once per headline
-                    var entry = serverWords[word.key] ?? (0, word.display, [])
+                for word in terms(link) {
+                    let key = absorbedInto[word.key] ?? word.key
+                    guard keep.contains(key) else { continue }
+                    if key == word.key { casings[key, default: [:]][word.display, default: 0] += 1 }
+                    guard seen.insert(key).inserted else { continue }   // once per headline
+                    var entry = serverWords[key] ?? (0, key == word.key ? word.display : key, [])
                     entry.count += count
                     if !entry.titles.contains(link.title) { entry.titles.append(link.title) }
-                    serverWords[word.key] = entry
+                    serverWords[key] = entry
                 }
             }
             let top = serverWords.values.map(\.count).max() ?? 0

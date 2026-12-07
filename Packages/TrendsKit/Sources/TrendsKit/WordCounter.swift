@@ -6,6 +6,34 @@ public struct CountedWord: Sendable, Equatable {
     public let display: String
     public var isName = false   // person, place or organization ("Schumer", "SpaceX")
     public var isNoun = false
+    public var index = 0        // token position in the text; adjacent words differ by 1
+
+    public var isPhrase: Bool { key.contains(" ") }
+    /// The single-word keys of a phrase ("chuck schumer" → ["chuck", "schumer"]).
+    public var parts: [String] { key.split(separator: " ").map(String.init) }
+}
+
+/// Two-word phrase rules (decided 2026-12-06).
+public enum Phrases {
+    /// Adjacent pairs that can be phrases: two names ("White House", "Chuck Schumer"),
+    /// or two content words ending in a noun ("press secretary"). Stop words between two
+    /// words break the pair, because they take a token position.
+    public static func pairs(_ words: [CountedWord]) -> [CountedWord] {
+        zip(words, words.dropFirst()).compactMap { a, b in
+            guard b.index == a.index + 1, a.key != b.key else { return nil }
+            let names = a.isName && b.isName
+            guard names || b.isNoun else { return nil }
+            return CountedWord(key: a.key + " " + b.key,
+                               display: names ? a.display + " " + b.display : a.key + " " + b.key,
+                               isName: names, isNoun: true, index: a.index)
+        }
+    }
+
+    /// A single word folds into a phrase when at least this share of its uses are inside it.
+    public static let absorbShare = 0.8
+    /// Posts: a phrase needs this many accounts, and must cover at least half the uses of its rarer word.
+    public static let minimumAccounts = 3
+    public static let minimumTogether = 0.5
 }
 
 /// Counts words in posts (design decision L): each word once per account per window,
@@ -36,10 +64,32 @@ public struct WordCounter: Sendable {
         public var notListed = 0                               // counted, but posts not listed (not indexable)
         public var skipped: [String: Int] = [:]                 // reason → posts
 
-        public func ranked() -> [(display: String, key: String, accounts: Int)] {
-            accounts.map { key, set in
+        /// Words and phrases by accounts. Phrases that pass the rules absorb single words
+        /// used mostly inside them (`absorbs` lists those words; their posts belong to the phrase).
+        public func ranked() -> [(display: String, key: String, accounts: Int, absorbs: [String])] {
+            var phrases: [String: Set<String>] = [:]
+            for (key, set) in accounts where key.contains(" ") {
+                let parts = key.split(separator: " ").map(String.init)
+                let rarer = parts.map { accounts[$0]?.count ?? 0 }.min() ?? 0
+                if set.count >= Phrases.minimumAccounts, Double(set.count) >= Phrases.minimumTogether * Double(rarer) {
+                    phrases[key] = set
+                }
+            }
+            var absorbed: [String: [String]] = [:]   // phrase → words
+            var gone: Set<String> = []
+            for (phrase, set) in phrases {
+                for part in phrase.split(separator: " ").map(String.init) {
+                    let total = accounts[part]?.count ?? 0
+                    if total > 0, Double(set.count) >= Phrases.absorbShare * Double(total) {
+                        absorbed[phrase, default: []].append(part)
+                        gone.insert(part)
+                    }
+                }
+            }
+            return accounts.compactMap { key, set in
+                if key.contains(" ") ? phrases[key] == nil : gone.contains(key) { return nil }
                 let display = displays[key]?.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }?.key ?? key
-                return (display, key, set.count)
+                return (display, key, set.count, absorbed[key] ?? [])
             }
             .sorted { $0.accounts != $1.accounts ? $0.accounts > $1.accounts : $0.key < $1.key }
         }
@@ -65,13 +115,15 @@ public struct WordCounter: Sendable {
             if !listable { result.notListed += 1 }
             let text = Self.plainText(status.content)
             let language = status.language ?? Self.detectLanguage(text)
-            for word in Set(words(in: text, language: language).map(\.key)) {
+            let found = words(in: text, language: language)
+            let terms = found + Phrases.pairs(found)
+            for word in Set(terms.map(\.key)) {
                 result.accounts[word, default: []].insert(status.account.id)
                 if listable, let url = status.url, (result.statusesPerWord[word]?.count ?? 0) < 50 {
                     result.statusesPerWord[word, default: []].append(url)
                 }
             }
-            for word in words(in: text, language: language) {
+            for word in terms {
                 result.displays[word.key, default: [:]][word.display, default: 0] += 1
             }
         }
@@ -87,9 +139,11 @@ public struct WordCounter: Sendable {
         tagger.setLanguage(nlLanguage, range: text.startIndex..<text.endIndex)
         let names: Set<NLTag> = [.personalName, .placeName, .organizationName]
         var out: [CountedWord] = []
+        var index = -1
         tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lemma,
-                             options: [.omitWhitespace, .omitPunctuation, .omitOther]) { tag, range in
+                             options: [.omitWhitespace]) { tag, range in  // punctuation takes a position, so it breaks phrases
             let word = String(text[range])
+            index += 1
             guard word.count >= 3, word.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { return true }
             let lemma = tag?.rawValue ?? word
             let key = lemma.lowercased()
@@ -101,7 +155,7 @@ public struct WordCounter: Sendable {
                 || (word.dropFirst().contains(where: \.isUppercase) && word.contains(where: \.isLowercase))
             let display = isName ? word : key
             let (lexical, _) = tagger.tag(at: range.lowerBound, unit: .word, scheme: .lexicalClass)
-            out.append(CountedWord(key: key, display: display, isName: isName, isNoun: lexical == .noun))
+            out.append(CountedWord(key: key, display: display, isName: isName, isNoun: lexical == .noun, index: index))
             return true
         }
         return out
