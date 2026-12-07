@@ -5,20 +5,70 @@ import TrendsKit
 // of each local feed, measure the feed rate, and print the results.
 //
 // Usage: trendcloud-cli [server …] [--lang en,de] [--top 25]
+//        trendcloud-cli --measure <file.jsonl> [server …]   (appends one JSON line per server)
 
 var servers: [String] = []
 var languages: Set<String>? = nil
 var top = 25
+var measureFile: String? = nil
 var args = CommandLine.arguments.dropFirst()
 while let arg = args.popFirst() {
     switch arg {
     case "--lang": languages = Set((args.popFirst() ?? "en").split(separator: ",").map(String.init))
     case "--top": top = Int(args.popFirst() ?? "") ?? top
+    case "--measure": measureFile = args.popFirst()
     default: servers.append(arg)
     }
 }
 if servers.isEmpty { servers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"] }
 let counter = languages.map { WordCounter(languages: $0) } ?? WordCounter()
+
+func measure(_ host: String) async -> FeedMeasurement {
+    let client = MastodonClient(host: host)
+    let start = ContinuousClock.now
+    func rate(local: Bool) async -> FeedRate {
+        do { return FeedRate(posts: try await client.publicTimeline(local: local), counter: counter) }
+        catch { return FeedRate(error: "\(error)") }
+    }
+    let local = await rate(local: true)
+    // The federated feed includes local posts too; that is what a user picking it would see.
+    let federated = await rate(local: false)
+    var tags: [TrendTag]? = nil
+    var trendError: String? = nil
+    do { tags = try await client.trendTags(limit: 10) } catch { trendError = "\(error)" }
+    let d = ContinuousClock.now - start
+    return FeedMeasurement(time: .now, host: host, local: local, federated: federated, trendTags: tags?.count,
+                           topTags: (tags ?? []).prefix(5).map(\.name), trendError: trendError,
+                           seconds: Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18)
+}
+
+if let measureFile {
+    let lines: [FeedMeasurement] = await withTaskGroup(of: FeedMeasurement.self) { group in
+        for host in servers { group.addTask { await measure(host) } }
+        var all: [FeedMeasurement] = []
+        for await m in group { all.append(m) }
+        return all.sorted { $0.host < $1.host }
+    }
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    encoder.outputFormatting = [.sortedKeys]
+    var text = ""
+    for m in lines { text += String(decoding: try encoder.encode(m), as: UTF8.self) + "\n" }
+    let url = URL(fileURLWithPath: measureFile)
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    if let handle = try? FileHandle(forWritingTo: url) {
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(text.utf8))
+        try handle.close()
+    } else {
+        try Data(text.utf8).write(to: url)
+    }
+    for m in lines {
+        func f(_ r: FeedRate) -> String { r.error ?? r.postsPerHour.map { String(format: "%.0f/h", $0) } ?? "—" }
+        print("\(m.host): local \(f(m.local)), federated \(f(m.federated)), tags \(m.trendTags.map(String.init) ?? m.trendError ?? "—")")
+    }
+    exit(0)
+}
 
 struct ServerResult: Sendable {
     var tags: [TrendTag] = []

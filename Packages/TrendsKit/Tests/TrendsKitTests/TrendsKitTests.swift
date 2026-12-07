@@ -126,3 +126,23 @@ private func history(_ accounts: [Int]) -> [TrendDay] {
     #expect(!keys.contains("century") && !keys.contains("retire") && !keys.contains("analysis"))
     #expect(!keys.contains("cbc") && !keys.contains("news"))
 }
+
+@Test func feedRateFromOnePage() {
+    let a = Account(id: "1", acct: "a")
+    let posts = (0..<5).map { i in
+        Status(id: "\(i)", createdAt: midnight.addingTimeInterval(-900 * Double(i)), language: "en", content: "<p>x</p>", account: a)
+    }
+    let rate = FeedRate(posts: posts, now: midnight.addingTimeInterval(1800), counter: WordCounter(languages: ["en"]))
+    #expect(rate.spanHours == 1)
+    #expect(rate.postsPerHour == 4)          // 4 gaps of 15 min in 1 h
+    #expect(rate.newestAgeHours == 0.5)
+}
+
+@Test func arrivalComesFromSnowflakeID() {
+    let ms = UInt64(midnight.timeIntervalSince1970 * 1000)
+    let late = Status(id: "\(ms << 16 | 7)", createdAt: midnight.addingTimeInterval(-86_400 * 4), language: "en",
+                      content: "", account: Account(id: "1", acct: "a"))
+    #expect(FeedRate.arrival(late) == midnight)
+    let plain = Status(id: "42", createdAt: midnight, language: "en", content: "", account: Account(id: "1", acct: "a"))
+    #expect(FeedRate.arrival(plain) == midnight)
+}
