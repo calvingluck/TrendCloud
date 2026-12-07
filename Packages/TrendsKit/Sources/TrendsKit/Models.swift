@@ -41,13 +41,25 @@ public struct TrendLink: Decodable, Sendable {
     public let url: String
     public let title: String
     public let providerName: String?
+    /// When the article was published, if the server says (newer Mastodon versions).
+    public let publishedAt: Date?
     public let history: [TrendDay]
 
-    public init(url: String, title: String, providerName: String? = nil, history: [TrendDay]) {
-        self.url = url; self.title = title; self.providerName = providerName; self.history = history
+    public init(url: String, title: String, providerName: String? = nil, publishedAt: Date? = nil, history: [TrendDay]) {
+        self.url = url; self.title = title; self.providerName = providerName; self.publishedAt = publishedAt
+        self.history = history
     }
 
-    enum CodingKeys: String, CodingKey { case url, title, providerName = "provider_name", history }
+    enum CodingKeys: String, CodingKey { case url, title, providerName = "provider_name", publishedAt = "published_at", history }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decode(String.self, forKey: .url)
+        title = try c.decode(String.self, forKey: .title)
+        providerName = try c.decodeIfPresent(String.self, forKey: .providerName)
+        publishedAt = try? c.decodeIfPresent(Date.self, forKey: .publishedAt)
+        history = try c.decode([TrendDay].self, forKey: .history)
+    }
 }
 
 public struct Account: Decodable, Sendable {
@@ -56,10 +68,26 @@ public struct Account: Decodable, Sendable {
     public let bot: Bool?
     public let indexable: Bool?
     public let note: String?
+    /// The profile page ("https://journa.host/@anna").
+    public let url: String?
 
-    public init(id: String, acct: String, bot: Bool? = nil, indexable: Bool? = nil, note: String? = nil) {
-        self.id = id; self.acct = acct; self.bot = bot; self.indexable = indexable; self.note = note
+    public init(id: String, acct: String, bot: Bool? = nil, indexable: Bool? = nil, note: String? = nil, url: String? = nil) {
+        self.id = id; self.acct = acct; self.bot = bot; self.indexable = indexable; self.note = note; self.url = url
     }
+}
+
+/// A photo, video or sound attached to a post. The alt text is kept for the later viewer.
+public struct MediaAttachment: Decodable, Sendable {
+    public let type: String          // image, gifv, video, audio, unknown
+    public let description: String?  // alt text
+    public let url: String?
+    public let previewURL: String?
+
+    public init(type: String, description: String? = nil, url: String? = nil, previewURL: String? = nil) {
+        self.type = type; self.description = description; self.url = url; self.previewURL = previewURL
+    }
+
+    enum CodingKeys: String, CodingKey { case type, description, url, previewURL = "preview_url" }
 }
 
 public struct StatusTag: Decodable, Sendable {
@@ -76,15 +104,65 @@ public struct Status: Decodable, Sendable {
     public let spoilerText: String
     public let account: Account
     public let tags: [StatusTag]
+    public let media: [MediaAttachment]
 
     public init(id: String, createdAt: Date, language: String?, content: String, url: String? = nil,
-                sensitive: Bool = false, spoilerText: String = "", account: Account, tags: [StatusTag] = []) {
+                sensitive: Bool = false, spoilerText: String = "", account: Account, tags: [StatusTag] = [],
+                media: [MediaAttachment] = []) {
         self.id = id; self.createdAt = createdAt; self.language = language; self.content = content; self.url = url
         self.sensitive = sensitive; self.spoilerText = spoilerText; self.account = account; self.tags = tags
+        self.media = media
     }
 
     enum CodingKeys: String, CodingKey {
         case id, createdAt = "created_at", language, content, url, sensitive, spoilerText = "spoiler_text", account, tags
+        case media = "media_attachments"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        language = try c.decodeIfPresent(String.self, forKey: .language)
+        content = try c.decode(String.self, forKey: .content)
+        url = try c.decodeIfPresent(String.self, forKey: .url)
+        sensitive = try c.decodeIfPresent(Bool.self, forKey: .sensitive) ?? false
+        spoilerText = try c.decodeIfPresent(String.self, forKey: .spoilerText) ?? ""
+        account = try c.decode(Account.self, forKey: .account)
+        tags = try c.decodeIfPresent([StatusTag].self, forKey: .tags) ?? []
+        media = (try? c.decodeIfPresent([MediaAttachment].self, forKey: .media)) ?? []
+    }
+
+    /// "2 photos", "1 video", "1 photo, 1 video"; nil without attachments.
+    public var mediaNote: String? {
+        var counts: [(String, Int)] = []
+        func add(_ noun: String) {
+            if let i = counts.firstIndex(where: { $0.0 == noun }) { counts[i].1 += 1 } else { counts.append((noun, 1)) }
+        }
+        for m in media {
+            switch m.type {
+            case "image": add("photo")
+            case "video", "gifv": add("video")
+            case "audio": add("sound")
+            default: add("attachment")
+            }
+        }
+        guard !counts.isEmpty else { return nil }
+        return counts.map { "\($0.1) \($0.0)\($0.1 == 1 ? "" : "s")" }.joined(separator: ", ")
+    }
+
+    /// The post as plain text for a preview: paragraphs and line breaks kept, links and
+    /// hashtags kept as their visible text ("#SilentSunday", "@anna").
+    public var previewText: String {
+        var s = content
+        s = s.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
+        s = s.replacingOccurrences(of: "</p>\\s*<p[^>]*>", with: "\n\n", options: [.regularExpression, .caseInsensitive])
+        // Mastodon hides the middle of long links in <span class="invisible">.
+        s = s.replacingOccurrences(of: "<span class=\"invisible\">[^<]*</span>", with: "", options: [.regularExpression, .caseInsensitive])
+        s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        let entities = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&nbsp;": " "]
+        for (k, v) in entities { s = s.replacingOccurrences(of: k, with: v) }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

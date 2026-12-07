@@ -28,7 +28,7 @@ struct Provider: TimelineProvider {
                     _ = try? store.save(fresh)
                 }
             }
-            let entry = Entry(date: .now, snapshot: snapshot)
+            let entry = Entry(date: .now, snapshot: snapshot?.visible(hiding: TrendStore.hiddenWords))
             completion(Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(30 * 60))))
         }
     }

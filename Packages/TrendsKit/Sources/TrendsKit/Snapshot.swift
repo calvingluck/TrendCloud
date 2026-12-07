@@ -11,7 +11,7 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
     public var failed: [String]
     public var items: [Item]
 
-    public struct Item: Codable, Sendable, Equatable, Identifiable {
+    public struct Item: Codable, Sendable, Hashable, Identifiable {
         public var key: String          // lowercased identity
         public var kind: CloudItem.Kind
         /// The spelling to show, without "#" ("SilentSunday", "Chuck Schumer").
@@ -24,7 +24,7 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         public var direction: TrendDirection
         /// The last 24 h against the earlier days; nil without history.
         public var growth: Double?
-        public var headlines: [String]
+        public var headlines: [Headline]
 
         public var id: String { kind.rawValue + ":" + key }
         /// As drawn: "#SilentSunday" or "Chuck Schumer".
@@ -32,11 +32,32 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
 
         public init(key: String, kind: CloudItem.Kind, name: String, guessed: Bool = false, score: Double,
                     accounts: Int, servers: Int, direction: TrendDirection = .steady, growth: Double? = nil,
-                    headlines: [String] = []) {
+                    headlines: [Headline] = []) {
             self.key = key; self.kind = kind; self.name = name; self.guessed = guessed; self.score = score
             self.accounts = accounts; self.servers = servers; self.direction = direction; self.growth = growth
             self.headlines = headlines
         }
+    }
+
+    /// A trending link whose title contains the word.
+    public struct Headline: Codable, Sendable, Equatable, Hashable {
+        public var title: String
+        public var url: String
+        /// The publisher ("The Guardian"), else the site ("theguardian.com").
+        public var source: String
+        public var published: Date?
+
+        public init(title: String, url: String, source: String, published: Date? = nil) {
+            self.title = title; self.url = url; self.source = source; self.published = published
+        }
+    }
+
+    /// Without hidden words (decision F): matched case-insensitively, hashtag and word together.
+    public func visible(hiding hidden: Set<String>) -> TrendSnapshot {
+        guard !hidden.isEmpty else { return self }
+        var copy = self
+        copy.items = items.filter { !hidden.contains(TrendMerger.matchKey($0.key)) }
+        return copy
     }
 
     public init(date: Date, windowHours: Int = 24, servers: [String], failed: [String] = [], items: [Item]) {

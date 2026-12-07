@@ -12,7 +12,8 @@ private let now = at("2026-12-06T14:30:00")
 
 private let silent = TrendSnapshot.Item(key: "silentsunday", kind: .hashtag, name: "SilentSunday", score: 3.9,
                                         accounts: 1366, servers: 4, direction: .rising,
-                                        headlines: ["One", "Two"])
+                                        headlines: [.init(title: "One", url: "https://a.example/1", source: "a.example"),
+                                                    .init(title: "Two", url: "https://b.example/2", source: "b.example")])
 private let atv = TrendSnapshot.Item(key: "volunteeratvshow", kind: .hashtag, name: "VolunteerATVShow", score: 3,
                                      accounts: 85, servers: 3, direction: .rising)
 private let schumer = TrendSnapshot.Item(key: "chuck schumer", kind: .word, name: "Chuck Schumer", score: 2,
@@ -90,4 +91,26 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     // Among the top 4 nobody grew 1.5×, so no arrows; the big growers are lower down.
     #expect(snapshot.top(4).allSatisfy { $0.direction == .steady })
     #expect(snapshot.top(8).filter { $0.direction == .rising }.map(\.key) == ["t6", "t7"])
+}
+
+@Test func hiddenWordsAreLeftOut() {
+    let snapshot = TrendSnapshot(date: now, servers: [], items: [silent, schumer, photo])
+    // "Chuck Schumer" hides "#ChuckSchumer" too: one match key, no spaces.
+    #expect(snapshot.visible(hiding: ["chuckschumer", "photography"]).items.map(\.key) == ["silentsunday"])
+}
+
+@Test func postPreviewKeepsHashtagsAndLineBreaks() {
+    let html = #"<p>Tea and quiet.<br>Back tomorrow.</p><p><a href="https://x/tags/silentsunday" class="mention hashtag" rel="tag">#<span>SilentSunday</span></a> &amp; <a href="https://example.com/very/long"><span class="invisible">https://</span><span class="ellipsis">example.com/very</span><span class="invisible">/long</span></a></p>"#
+    let post = Status(id: "1", createdAt: now, language: "en", content: html, account: Account(id: "1", acct: "anna"))
+    #expect(post.previewText == "Tea and quiet.\nBack tomorrow.\n\n#SilentSunday & example.com/very")
+}
+
+@Test func mediaNote() {
+    func post(_ types: [String]) -> Status {
+        Status(id: "1", createdAt: now, language: nil, content: "", account: Account(id: "1", acct: "a"),
+               media: types.map { MediaAttachment(type: $0) })
+    }
+    #expect(post([]).mediaNote == nil)
+    #expect(post(["image", "image"]).mediaNote == "2 photos")
+    #expect(post(["image", "gifv"]).mediaNote == "1 photo, 1 video")
 }

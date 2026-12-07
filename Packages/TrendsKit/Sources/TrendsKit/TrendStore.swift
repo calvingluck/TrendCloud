@@ -26,6 +26,12 @@ public struct TrendStore: Sendable {
         get { (UserDefaults(suiteName: appGroup)?.string(forKey: "cloudStyle")).flatMap(CloudLayoutEngine.Style.init) ?? .ranked }
         set { UserDefaults(suiteName: appGroup)?.set(newValue.rawValue, forKey: "cloudStyle") }
     }
+    /// Hidden words ("Hide this word", decision F), as match keys: lowercased, no spaces, no "#".
+    public static var hiddenWords: Set<String> {
+        get { Set(UserDefaults(suiteName: appGroup)?.stringArray(forKey: "hiddenWords") ?? []) }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue.sorted(), forKey: "hiddenWords") }
+    }
+
     public func casing() -> HashtagCasing { read(casingURL) ?? HashtagCasing() }
 
     /// Returns whether the file changed. Unchanged data is not rewritten (widget reloads

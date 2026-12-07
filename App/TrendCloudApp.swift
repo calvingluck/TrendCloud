@@ -23,12 +23,15 @@ struct TrendCloudApp: App {
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @State private var path: [TrendSnapshot.Item] = []
+    /// The word just hidden, for the Undo banner.
+    @State private var justHidden: TrendSnapshot.Item?
     private let speech = CloudSpeech()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
-                if let snapshot = model.snapshot, !snapshot.items.isEmpty {
+                if let snapshot = model.visible, !snapshot.items.isEmpty {
                     cloud(snapshot)
                 } else if model.refreshing {
                     ProgressView()
@@ -39,6 +42,12 @@ struct ContentView: View {
             }
             .padding()
             .navigationTitle("Trend Cloud")
+            .navigationDestination(for: TrendSnapshot.Item.self) { item in
+                WordDetailView(item: item, servers: model.snapshot?.servers ?? []) { hide($0) }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let item = justHidden { undoBanner(item) }
+            }
             .toolbar {
                 Button {
                     Task { await model.refresh() }
@@ -48,7 +57,16 @@ struct ContentView: View {
                 .disabled(model.refreshing)
             }
         }
-        .task { await model.refreshIfDue() }
+        .task {
+            await model.refreshIfDue()
+            #if DEBUG
+            // Debug builds: `-openWord <rank>` opens that word's page (simulator screenshots).
+            if let i = UserDefaults.standard.object(forKey: "openWord") as? Int ?? Int(UserDefaults.standard.string(forKey: "openWord") ?? ""),
+               let items = model.visible?.top(40), items.indices.contains(i) {
+                path = [items[i]]
+            }
+            #endif
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshIfDue() } }
         }
@@ -57,7 +75,7 @@ struct ContentView: View {
     @ViewBuilder private func cloud(_ snapshot: TrendSnapshot) -> some View {
         let items = snapshot.top(40)
         VStack(spacing: 12) {
-            CloudView(items: items, intro: intro(snapshot))
+            CloudView(items: items, intro: intro(snapshot)) { path.append($0) }
             ForEach(notes(snapshot), id: \.self) { note in
                 Text(note)
                     .font(.footnote)
@@ -66,6 +84,35 @@ struct ContentView: View {
                     .accessibilityHidden(true)   // already in the intro
             }
         }
+    }
+
+    private func hide(_ item: TrendSnapshot.Item) {
+        model.hide(item)
+        withAnimation { justHidden = item }
+        AccessibilityNotification.Announcement(speech.hidden(item)).post()
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            if justHidden == item { withAnimation { justHidden = nil } }
+        }
+    }
+
+    /// "Hidden. Hashtag Silent Sunday won't appear again. Undo, button." (AF)
+    private func undoBanner(_ item: TrendSnapshot.Item) -> some View {
+        HStack {
+            Text(speech.hidden(item))
+                .font(.subheadline)
+            Spacer()
+            Button("Undo") {
+                model.unhide(item)
+                withAnimation { justHidden = nil }
+            }
+            .accessibilityInputLabels(CloudSpeech.undoInput)
+            .fontWeight(.semibold)
+        }
+        .padding()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal)
+        .accessibilityElement(children: .contain)
     }
 
     /// The intro VoiceOver reads on arriving (AD), with any thin or old data note first (AG).

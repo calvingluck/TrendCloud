@@ -12,11 +12,28 @@ final class AppModel {
     /// The last refresh reached no server (shows "Offline. Showing trends as of …").
     private(set) var offline = false
 
+    /// Hidden words (decision F), kept in the App Group so widgets leave them out too.
+    private(set) var hidden = TrendStore.hiddenWords
+    /// The snapshot without hidden words: what the cloud and list show.
+    var visible: TrendSnapshot? { snapshot?.visible(hiding: hidden) }
+
     private let store = TrendStore.shared()
     private let lexicon = SystemLexicon()
 
     init() {
         snapshot = store.snapshot()
+    }
+
+    func hide(_ item: TrendSnapshot.Item) {
+        hidden.insert(TrendMerger.matchKey(item.key))
+        TrendStore.hiddenWords = hidden
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func unhide(_ item: TrendSnapshot.Item) {
+        hidden.remove(TrendMerger.matchKey(item.key))
+        TrendStore.hiddenWords = hidden
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Trends are refreshed at most every 30 minutes unless asked (polite to servers).

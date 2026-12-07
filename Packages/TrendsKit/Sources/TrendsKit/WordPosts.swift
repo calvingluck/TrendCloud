@@ -1,0 +1,46 @@
+import Foundation
+
+/// A post listed under a word, with the server it was read from (for "@anna@journa.host").
+public struct ListedPost: Sendable, Identifiable {
+    public var status: Status
+    public var server: String
+    public var id: String { status.url ?? server + "/" + status.id }
+
+    /// "@anna@journa.host": local accounts get the server's name added.
+    public var author: String { "@" + (status.account.acct.contains("@") ? status.account.acct : status.account.acct + "@" + server) }
+}
+
+/// The posts behind a hashtag, loaded when its page opens (one page of the tag's feed on each
+/// server that allows it). Filtered like the counting (decisions F, Z): no content warnings,
+/// sensitive posts, bots or #nobot accounts; `indexable: false` accounts are not listed unless
+/// the user turned that on.
+public enum WordPosts {
+    public static let limit = 50
+
+    public static func load(hashtag: String, servers: [String], counter: WordCounter) async -> [ListedPost] {
+        let pages: [[ListedPost]] = await withTaskGroup(of: [ListedPost].self) { group in
+            for host in servers {
+                group.addTask {
+                    let posts = (try? await MastodonClient(host: host).tagTimeline(hashtag)) ?? []
+                    return posts.map { ListedPost(status: $0, server: host) }
+                }
+            }
+            var all: [[ListedPost]] = []
+            for await page in group { all.append(page) }
+            return all
+        }
+        return filter(pages.flatMap { $0 }, counter: counter)
+    }
+
+    /// Filtered, one copy of each post (the same post arrives from several servers), newest first.
+    public static func filter(_ posts: [ListedPost], counter: WordCounter) -> [ListedPost] {
+        var seen: Set<String> = []
+        return posts
+            .filter { counter.skipReason($0.status) == nil }
+            .filter { counter.listNonIndexable || $0.status.account.indexable != false }
+            .sorted { $0.status.createdAt > $1.status.createdAt }
+            .filter { seen.insert($0.status.url ?? $0.id).inserted }
+            .prefix(limit)
+            .map { $0 }
+    }
+}

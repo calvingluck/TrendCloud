@@ -70,6 +70,14 @@ public struct TrendRefresher: Sendable {
             casing.guessMissing(items.filter { $0.kind == .hashtag }.map(\.key), with: HashtagGuesser(lexicon: lexicon))
         }
 
+        var links: [String: TrendLink] = [:]
+        for host in servers { for link in results[host]?.links ?? [] where links[link.title] == nil { links[link.title] = link } }
+        func headline(_ title: String) -> TrendSnapshot.Headline? {
+            guard let link = links[title] else { return nil }
+            let site = URL(string: link.url)?.host()?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
+            let source = (link.providerName?.isEmpty == false ? link.providerName : site) ?? ""
+            return TrendSnapshot.Headline(title: title, url: link.url, source: source, published: link.publishedAt)
+        }
         let growthDirections = TrendMerger.directions(items.map(\.growth))
         let snapshotItems = items.enumerated().map { i, item in
             let hashtag = item.kind == .hashtag
@@ -78,7 +86,7 @@ public struct TrendRefresher: Sendable {
                 name: hashtag ? casing.display(item.key, fallback: item.display) : item.display,
                 guessed: hashtag && casing.isGuessed(item.key), score: item.score, accounts: item.accounts,
                 servers: item.servers.count, direction: growthDirections[i], growth: item.growth,
-                headlines: item.linkTitles)
+                headlines: item.linkTitles.compactMap(headline))
         }
         return (TrendSnapshot(date: now, servers: answered, failed: failed, items: snapshotItems), casing)
     }

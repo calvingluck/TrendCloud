@@ -1,6 +1,6 @@
 import Foundation
 
-public enum TrendDirection: String, Codable, Sendable {
+public enum TrendDirection: String, Codable, Sendable, Hashable {
     case rising = "↑"
     case steady = " "
     case falling = "↓"
