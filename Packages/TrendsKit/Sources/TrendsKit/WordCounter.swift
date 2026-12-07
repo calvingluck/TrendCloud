@@ -24,7 +24,7 @@ public enum Phrases {
             let names = a.isName && b.isName
             guard names || b.isNoun else { return nil }
             return CountedWord(key: a.key + " " + b.key,
-                               display: names ? a.display + " " + b.display : a.key + " " + b.key,
+                               display: a.display + " " + b.display,   // names keep capitals ("TikTok settlement")
                                isName: names, isNoun: true, index: a.index)
         }
     }

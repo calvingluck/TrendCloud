@@ -17,6 +17,8 @@ public struct CloudItem: Sendable {
     public var accounts: Int        // blended accounts, summed over sources (may double count across servers)
     public var servers: Set<String>
     public var direction: TrendDirection
+    /// The last 24 h compared with the earlier days of the week (highest over servers); nil without history.
+    public var growth: Double? = nil
     public var linkTitles: [String] // titles of trending links that contained this word
 }
 
@@ -29,6 +31,13 @@ public enum Blend {
         let fraction = min(max(elapsed / 86_400, 0), 1)
         let yesterday = history.count > 1 ? Double(history[1].accounts) : 0
         return Double(today.accounts) + (1 - fraction) * yesterday
+    }
+
+    /// The last 24 h ÷ the average day earlier in the week (nil without earlier days; at least 1 account).
+    public static func growth(_ history: [TrendDay], now: Date = .now) -> Double? {
+        let earlier = history.dropFirst(2).map { Double($0.accounts) }
+        guard !earlier.isEmpty else { return nil }
+        return accounts(history, now: now) / max(1, earlier.reduce(0, +) / Double(earlier.count))
     }
 
     /// Rising or falling compared with the average of the earlier days in the 7-day history.
@@ -63,8 +72,7 @@ public struct TrendMerger {
                 item.score += 1 + share
                 item.accounts += Int(count.rounded())
                 item.servers.insert(server)
-                let dir = Blend.direction(tag.history, now: now)
-                if dir == .rising || item.servers.count == 1 { item.direction = dir }
+                if let g = Blend.growth(tag.history, now: now) { item.growth = max(item.growth ?? 0, g) }
                 items[key] = item
             }
         }
@@ -161,6 +169,40 @@ public struct TrendMerger {
     static let headlineLabels: Set<String> = ["opinion", "analysis", "editorial", "exclusive", "breaking", "live",
                                               "update", "updates", "explainer", "review", "podcast", "video", "watch",
                                               "commentary", "column", "letter", "letters", "interview", "photos"]
+
+    /// Arrows and colors compared with the rest of the cloud (decision AB): trend lists only hold
+    /// rising tags, so "up since last week" is true of almost all of them. ↑ = the top quarter of
+    /// the cloud by growth (and at least 1.5×); ↓ = below 0.67×; everything else has no arrow.
+    public static func assignDirections(_ items: inout [CloudItem]) {
+        let growths = items.compactMap(\.growth).sorted(by: >)
+        let cutoffIndex = max(0, Int((Double(items.count) / 4).rounded(.down)) - 1)
+        let cutoff = growths.isEmpty ? .infinity : max(1.5, growths[min(cutoffIndex, growths.count - 1)])
+        for i in items.indices {
+            guard let g = items[i].growth else { items[i].direction = .steady; continue }
+            items[i].direction = g >= cutoff ? .rising : g < 0.67 ? .falling : .steady
+        }
+    }
+
+    /// One list for the cloud: a hashtag and a word that match ("#Netanyahu", "Netanyahu") are
+    /// one entry, shown as the hashtag, with their scores, accounts and headlines added together.
+    public func combine(_ tags: [CloudItem], _ words: [CloudItem]) -> [CloudItem] {
+        // A phrase matches a hashtag without its space ("Chuck Schumer" = "#ChuckSchumer").
+        var byKey: [String: CloudItem] = [:]
+        for item in tags + words {
+            let match = Self.matchKey(item.key)
+            guard var existing = byKey[match] else { byKey[match] = item; continue }
+            existing.score += item.score
+            existing.accounts += item.accounts
+            existing.servers.formUnion(item.servers)
+            for t in item.linkTitles where !existing.linkTitles.contains(t) { existing.linkTitles.append(t) }
+            if let g = item.growth { existing.growth = max(existing.growth ?? 0, g) }
+            byKey[match] = existing
+        }
+        return byKey.values.sorted { $0.score != $1.score ? $0.score > $1.score : $0.key < $1.key }
+    }
+
+    /// The key used to match hashtags, words and phrases (also for hidden words): no spaces.
+    public static func matchKey(_ key: String) -> String { key.replacingOccurrences(of: " ", with: "") }
 
     private func finish(_ items: [String: CloudItem], _ casings: [String: [String: Int]]) -> [CloudItem] {
         items.values.map { item in

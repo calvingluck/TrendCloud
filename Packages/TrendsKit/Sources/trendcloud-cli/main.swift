@@ -7,12 +7,14 @@ import TrendsKit
 // Usage: trendcloud-cli [server …] [--lang en,de] [--top 25]
 //        trendcloud-cli --measure <file.jsonl> [server …]   (appends one JSON line per server)
 //        trendcloud-cli --check [--json] [server …]         (feasibility test)
+//        trendcloud-cli --render <dir> [server …]           (sample word clouds as PNGs)
 
 var servers: [String] = []
 var languages: Set<String>? = nil
 var top = 25
 var measureFile: String? = nil
 var check = false
+var renderDir: String? = nil
 var json = false
 var args = CommandLine.arguments.dropFirst()
 while let arg = args.popFirst() {
@@ -21,6 +23,7 @@ while let arg = args.popFirst() {
     case "--top": top = Int(args.popFirst() ?? "") ?? top
     case "--measure": measureFile = args.popFirst()
     case "--check": check = true
+    case "--render": renderDir = args.popFirst()
     case "--json": json = true
     default: servers.append(arg)
     }
@@ -170,4 +173,77 @@ let skipped = counted.skipped.sorted { $0.key < $1.key }.map { "\($0.key) \($0.v
 print("  counted \(counted.counted) of \(allPosts.count) posts (\(counted.notListed) not indexable: counted, not listed); skipped: \(skipped.isEmpty ? "none" : skipped)")
 for (i, w) in counted.ranked().prefix(top).enumerated() {
     print("  \(pad("\(i + 1).", 4)) \(pad(w.display, 20)) \(w.accounts) acc")
+}
+
+if let renderDir {
+    // Today's merged hashtags and headline words, one list by score (decisions C, D, R).
+    let items = merger.combine(tags, linkWords)
+
+    // Capitals from posts (majority rule): the local-feed posts we already have, then one page of
+    // a tag's own feed for each cloud hashtag still without capitals (up to 15 lookups).
+    var casing = HashtagCasing()
+    for host in servers { casing.add(results[host]!.posts) }
+    let clients = Dictionary(uniqueKeysWithValues: servers.map { ($0, MastodonClient(host: $0)) })
+    var lookups = 0
+    for item in items.prefix(40) where item.kind == .hashtag && casing.needsLookup(item.key) && lookups < 15 {
+        for host in servers {
+            guard let posts = try? await clients[host]!.tagTimeline(item.key) else { continue }
+            casing.add(posts)
+            casing.markLookedUp(item.key)
+            lookups += 1
+            break
+        }
+    }
+    print("casing: \(lookups) tag lookups")
+
+    var directions: [String: TrendDirection] = [:]
+    func cloudWords(_ n: Int) -> [CloudWord] {
+        var cloud = Array(items.prefix(n))
+        TrendMerger.assignDirections(&cloud)   // arrows compared with this cloud (decision AB)
+        return cloud.map { item in
+            let arrow = item.direction == .rising ? " ↑" : item.direction == .falling ? " ↓" : ""
+            let shown = item.kind == .hashtag ? "#" + casing.display(item.key, fallback: item.display) : item.display
+            let text = shown + arrow
+            directions[item.key] = item.direction
+            return CloudWord(key: item.key, text: text, weight: item.score)
+        }
+    }
+    let dir = URL(fileURLWithPath: renderDir)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    // iPhone 15 Pro Max widget sizes (pt), with a 12 pt margin; plus an app-screen cloud.
+    let sizes: [(name: String, size: CGSize, words: Int, min: CGFloat, max: CGFloat)] = [
+        ("small", CGSize(width: 170, height: 170), 7, 11, 22),
+        ("medium", CGSize(width: 364, height: 170), 14, 11, 26),
+        ("large", CGSize(width: 364, height: 382), 28, 11, 32),
+        ("app", CGSize(width: 390, height: 480), 40, 12, 36),
+    ]
+    var largeLayout: CloudLayout? = nil
+    for spec in sizes {
+        let engine = CloudLayoutEngine(minFont: spec.min, maxFont: spec.max, measure: CloudRenderer.measure)
+        let inner = CGSize(width: spec.size.width - 24, height: spec.size.height - 24)
+        let layout = engine.layout(cloudWords(spec.words), in: inner)
+        if spec.name == "large" { largeLayout = layout }
+        for theme in [CloudRenderer.light, CloudRenderer.dark] {
+            try CloudRenderer.png(layout, directions: directions, theme: theme, margin: 12, title: nil,
+                                  to: dir.appendingPathComponent("\(spec.name)-\(theme.name).png"))
+        }
+        print("\(spec.name): \(layout.words.count) words, scale \(String(format: "%.2f", layout.scale)), dropped \(layout.dropped)")
+    }
+    // Stability: an hour later, three words changed size, one left and one arrived.
+    let before = cloudWords(28)
+    var after = before
+    after[2].weight *= 0.6; after[9].weight *= 1.8; after[15].weight *= 1.5
+    after.remove(at: 20)
+    after.append(CloudWord(key: "newcomer", text: "#Newcomer ↑", weight: after[12].weight))
+    directions["newcomer"] = .rising
+    let engine = CloudLayoutEngine(minFont: 11, maxFont: 32, measure: CloudRenderer.measure)
+    let inner = CGSize(width: 340, height: 358)
+    let first = engine.layout(before, in: inner, previous: largeLayout)
+    let second = engine.layout(after, in: inner, previous: first)
+    try CloudRenderer.png(first, directions: directions, theme: CloudRenderer.light, margin: 12, title: "Before",
+                          to: dir.appendingPathComponent("stable-1-before.png"))
+    try CloudRenderer.png(second, directions: directions, theme: CloudRenderer.light, margin: 12,
+                          title: "1 hour later: \(second.kept) of \(second.words.count) words kept their place",
+                          to: dir.appendingPathComponent("stable-2-after.png"))
+    print("stability: kept \(second.kept) of \(second.words.count)")
 }

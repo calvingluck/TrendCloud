@@ -146,3 +146,38 @@ private func history(_ accounts: [Int]) -> [TrendDay] {
     let plain = Status(id: "42", createdAt: midnight, language: "en", content: "", account: Account(id: "1", acct: "a"))
     #expect(FeedRate.arrival(plain) == midnight)
 }
+
+@Test func hashtagAndMatchingWordBecomeOneEntry() {
+    let tag = CloudItem(key: "netanyahu", display: "Netanyahu", kind: .hashtag, score: 2, accounts: 19,
+                        servers: ["a"], direction: .rising, linkTitles: [])
+    let word = CloudItem(key: "netanyahu", display: "Netanyahu", kind: .word, score: 1.2, accounts: 9,
+                         servers: ["b"], direction: .steady, linkTitles: ["Eisenkot says…"])
+    let merged = TrendMerger().combine([tag], [word])
+    #expect(merged.count == 1)
+    #expect(merged[0].kind == .hashtag && merged[0].score == 3.2 && merged[0].accounts == 28)
+    #expect(merged[0].servers == ["a", "b"] && merged[0].linkTitles == ["Eisenkot says…"])
+}
+
+@Test func phraseMatchesHashtagWithoutSpace() {
+    let tag = CloudItem(key: "chuckschumer", display: "ChuckSchumer", kind: .hashtag, score: 2, accounts: 27,
+                        servers: ["a"], direction: .rising, linkTitles: [])
+    let phrase = CloudItem(key: "chuck schumer", display: "Chuck Schumer", kind: .word, score: 1.8, accounts: 33,
+                           servers: ["a"], direction: .steady, linkTitles: ["Chuck Schumer… Will Retire in 2028"])
+    let merged = TrendMerger().combine([tag], [phrase])
+    #expect(merged.count == 1 && merged[0].display == "ChuckSchumer" && merged[0].linkTitles.count == 1)
+}
+
+@Test func onlyTheFastestQuarterRises() {
+    func item(_ key: String, _ growth: Double?) -> CloudItem {
+        CloudItem(key: key, display: key, kind: .hashtag, score: 1, accounts: 1, servers: [], direction: .steady,
+                  growth: growth, linkTitles: [])
+    }
+    var items = [item("a", 20), item("b", 9), item("c", 4), item("d", 3), item("e", 2.5), item("f", 2),
+                 item("g", 1.2), item("h", 0.5), item("i", nil)]
+    TrendMerger.assignDirections(&items)
+    let rising = items.filter { $0.direction == .rising }.map(\.key)
+    #expect(rising == ["a", "b"])                     // 9 items → top 2
+    #expect(items.first { $0.key == "h" }?.direction == .falling)
+    #expect(items.first { $0.key == "i" }?.direction == .steady)
+    #expect(items.first { $0.key == "c" }?.direction == .steady)
+}

@@ -53,6 +53,12 @@ public actor MastodonClient {
         return try await get("/api/v1/timelines/public", query)
     }
 
+    /// One page of a hashtag's feed (needs the server's hashtag feeds to be public).
+    public func tagTimeline(_ tag: String, limit: Int = 40) async throws -> [Status] {
+        let name = tag.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? tag
+        return try await get("/api/v1/timelines/tag/\(name)", ["limit": "\(limit)"])
+    }
+
     public func instance() async throws -> InstanceInfo {
         try await get("/api/v2/instance", [:])
     }
