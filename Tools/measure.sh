@@ -10,4 +10,4 @@ if [ "$(date +%s)" -ge "$END" ]; then
   exit 0
 fi
 echo "$(date '+%F %T') run" >> "$LOG"
-"$HOME/Developer/TrendCloud/bin/trendcloud-cli" --lang en --measure "$OUT" >> "$LOG" 2>&1
+"$HOME/Development/TrendCloud/bin/trendcloud-cli" --lang en --measure "$OUT" >> "$LOG" 2>&1
