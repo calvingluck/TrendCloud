@@ -84,7 +84,10 @@ struct WordDetailView: View {
                                     Text(post.status.previewText)
                                         .foregroundStyle(.primary)
                                         .lineLimit(6)
-                                    if let note = post.status.mediaNote {
+                                    if !post.status.images.isEmpty {
+                                        PostImages(images: post.status.images).padding(.top, 4)
+                                    }
+                                    if let note = post.status.otherMediaNote {
                                         Label(note, systemImage: "photo.on.rectangle")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)

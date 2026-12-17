@@ -1,0 +1,91 @@
+import ImageIO
+import SwiftUI
+import TrendsKit
+
+/// A post's images under its text: one at its own shape, several as a grid of up to four.
+struct PostImages: View {
+    let images: [PostImage]
+
+    var body: some View {
+        if images.count == 1, let image = images.first {
+            // Whole image, never cropped (except extreme panoramas and strips).
+            RemoteImage(image: image)
+                .aspectRatio(min(max(image.aspect ?? 4 / 3, 0.4), 3), contentMode: .fit)
+                .frame(maxWidth: 560, maxHeight: 360, alignment: .leading)
+        } else {
+            let shown = Array(images.prefix(4))
+            VStack(spacing: 4) {
+                ForEach(Array(stride(from: 0, to: shown.count, by: 2)), id: \.self) { start in
+                    let row = Array(shown[start..<min(start + 2, shown.count)])
+                    HStack(spacing: 4) {
+                        ForEach(Array(row.enumerated()), id: \.offset) { offset, image in
+                            RemoteImage(image: image)
+                                .aspectRatio(row.count == 1 ? 8 / 3 : 4 / 3, contentMode: .fit)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if start + offset == 3, images.count > 4 { more(images.count - 4) }
+                                }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 560)
+        }
+    }
+
+    private func more(_ count: Int) -> some View {
+        Text("+\(count)")
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.regularMaterial, in: Capsule())
+            .padding(6)
+            .accessibilityLabel("and \(count) more photos")
+    }
+}
+
+/// One image, loaded when its row appears. Its space is kept while loading, so rows don't jump.
+private struct RemoteImage: View {
+    let image: PostImage
+    @State private var loaded: CGImage?
+    @State private var failed = false
+
+    var body: some View {
+        Rectangle()
+            .fill(.quaternary)
+            .overlay {
+                if let loaded {
+                    Image(decorative: loaded, scale: 1).resizable().scaledToFill()
+                } else if failed {
+                    Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(image.spoken)
+            .accessibilityAddTraits(.isImage)
+            .task(id: image.url) {
+                guard loaded == nil else { return }
+                failed = false
+                let result = await Self.load(image.url)
+                // Scrolled away: try again when the row comes back.
+                guard !Task.isCancelled else { return }
+                loaded = result
+                failed = result == nil
+            }
+    }
+
+    /// Decoded off the main thread, at most 1,200 pixels on the long side.
+    @concurrent nonisolated private static func load(_ url: URL) async -> CGImage? {
+        guard let (data, response) = try? await URLSession.shared.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1200,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+}

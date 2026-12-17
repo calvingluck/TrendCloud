@@ -115,6 +115,22 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(post(["image", "gifv"]).mediaNote == "1 photo, 1 video")
 }
 
+@Test func postImages() throws {
+    let json = #"""
+    [{"id":"1","created_at":"2026-12-06T20:00:00Z","content":"","account":{"id":"7","acct":"anna"},"media_attachments":[
+      {"type":"image","url":"https://x/full.jpg","preview_url":"https://x/small.jpg","description":"A cat","meta":{"small":{"aspect":1.5}}},
+      {"type":"image","url":"https://x/b.jpg","preview_url":null,"description":" ","meta":[]},
+      {"type":"image","url":"http://x/c.jpg","preview_url":null,"description":null,"meta":null},
+      {"type":"video","url":"https://x/d.mp4","preview_url":"https://x/d.jpg","meta":{"original":{"duration":3}}}]}]
+    """#
+    let post = try #require(try MastodonJSON.decoder().decode([Status].self, from: Data(json.utf8)).first)
+    #expect(post.media.count == 4)
+    #expect(post.images.map(\.url.absoluteString) == ["https://x/small.jpg", "https://x/b.jpg"])
+    #expect(post.images.map(\.aspect) == [1.5, nil])
+    #expect(post.images.map(\.spoken) == ["Photo: A cat", "Photo, no description"])
+    #expect(post.otherMediaNote == "1 photo, 1 video")
+}
+
 @Test func repliesAndQuotes() throws {
     let json = #"""
     [{"id":"1","created_at":"2026-12-06T20:00:00Z","content":"<p>Same here</p>","account":{"id":"7","acct":"anna"},

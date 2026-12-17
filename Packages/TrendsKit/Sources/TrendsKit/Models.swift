@@ -76,18 +76,56 @@ public struct Account: Decodable, Sendable {
     }
 }
 
-/// A photo, video or sound attached to a post. The alt text is kept for the later viewer.
+/// A photo, video or sound attached to a post.
 public struct MediaAttachment: Decodable, Sendable {
     public let type: String          // image, gifv, video, audio, unknown
     public let description: String?  // alt text
     public let url: String?
     public let previewURL: String?
+    /// Width ÷ height, when the server gives it.
+    public let aspect: Double?
 
-    public init(type: String, description: String? = nil, url: String? = nil, previewURL: String? = nil) {
-        self.type = type; self.description = description; self.url = url; self.previewURL = previewURL
+    public init(type: String, description: String? = nil, url: String? = nil, previewURL: String? = nil, aspect: Double? = nil) {
+        self.type = type; self.description = description; self.url = url; self.previewURL = previewURL; self.aspect = aspect
     }
 
-    enum CodingKeys: String, CodingKey { case type, description, url, previewURL = "preview_url" }
+    enum CodingKeys: String, CodingKey { case type, description, url, previewURL = "preview_url", meta }
+    private struct Meta: Decodable {
+        struct Size: Decodable { let aspect: Double? }
+        let small: Size?
+        let original: Size?
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = try c.decode(String.self, forKey: .type)
+        description = try c.decodeIfPresent(String.self, forKey: .description)
+        url = try c.decodeIfPresent(String.self, forKey: .url)
+        previewURL = try c.decodeIfPresent(String.self, forKey: .previewURL)
+        // Optional extra: odd metadata must not lose the attachment.
+        let meta = try? c.decodeIfPresent(Meta.self, forKey: .meta)
+        aspect = (meta?.small?.aspect ?? meta?.original?.aspect).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// The image to show in a list (the server's small preview when there is one);
+    /// nil for other media and for addresses that aren't https.
+    public var image: PostImage? {
+        guard type == "image", let s = previewURL ?? url, let link = URL(string: s), link.scheme == "https" else { return nil }
+        return PostImage(url: link, alt: description, aspect: aspect)
+    }
+}
+
+/// An image shown with a post.
+public struct PostImage: Sendable, Equatable {
+    public let url: URL
+    public let alt: String?
+    public let aspect: Double?
+
+    /// For VoiceOver: the author's alt text, or a plain note that there is none.
+    public var spoken: String {
+        let text = alt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return text.isEmpty ? "Photo, no description" : "Photo: " + text
+    }
 }
 
 public struct Mention: Decodable, Sendable {
@@ -174,7 +212,14 @@ public struct Status: Decodable, Sendable {
     }
 
     /// "2 photos", "1 video", "1 photo, 1 video"; nil without attachments.
-    public var mediaNote: String? {
+    public var mediaNote: String? { Self.note(media) }
+
+    /// The images to show with the post.
+    public var images: [PostImage] { media.compactMap(\.image) }
+    /// `mediaNote` for what `images` leaves out (videos, sounds).
+    public var otherMediaNote: String? { Self.note(media.filter { $0.image == nil }) }
+
+    private static func note(_ media: [MediaAttachment]) -> String? {
         var counts: [(String, Int)] = []
         func add(_ noun: String) {
             if let i = counts.firstIndex(where: { $0.0 == noun }) { counts[i].1 += 1 } else { counts.append((noun, 1)) }
