@@ -60,6 +60,12 @@ private struct RemoteImage: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                // Images without alt text stand out (user, 2026-12-17).
+                if image.altText == nil {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(.red, lineWidth: 3)
+                }
+            }
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(image.spoken)

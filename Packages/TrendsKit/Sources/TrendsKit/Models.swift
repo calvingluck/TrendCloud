@@ -121,11 +121,14 @@ public struct PostImage: Sendable, Equatable {
     public let alt: String?
     public let aspect: Double?
 
-    /// For VoiceOver: the author's alt text, or a plain note that there is none.
-    public var spoken: String {
+    /// The author's alt text; nil when missing or blank.
+    public var altText: String? {
         let text = alt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return text.isEmpty ? "Photo, no description" : "Photo: " + text
+        return text.isEmpty ? nil : text
     }
+
+    /// For VoiceOver: the author's alt text, or a plain note that there is none.
+    public var spoken: String { altText.map { "Photo: " + $0 } ?? "Photo, no description" }
 }
 
 public struct Mention: Decodable, Sendable {

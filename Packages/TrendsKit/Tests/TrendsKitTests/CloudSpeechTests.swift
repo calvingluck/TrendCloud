@@ -127,6 +127,7 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(post.media.count == 4)
     #expect(post.images.map(\.url.absoluteString) == ["https://x/small.jpg", "https://x/b.jpg"])
     #expect(post.images.map(\.aspect) == [1.5, nil])
+    #expect(post.images.map(\.altText) == ["A cat", nil])
     #expect(post.images.map(\.spoken) == ["Photo: A cat", "Photo, no description"])
     #expect(post.otherMediaNote == "1 photo, 1 video")
 }
