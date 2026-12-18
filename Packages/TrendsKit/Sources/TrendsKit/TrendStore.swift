@@ -31,6 +31,12 @@ public struct TrendStore: Sendable {
         get { Set(UserDefaults(suiteName: appGroup)?.stringArray(forKey: "hiddenWords") ?? []) }
         set { UserDefaults(suiteName: appGroup)?.set(newValue.sorted(), forKey: "hiddenWords") }
     }
+    /// How each hidden word was drawn when it was hidden ("#SilentSunday", "Chuck Schumer"), by key,
+    /// so Settings › Hidden words shows it the same way. Older entries have none and show their key.
+    public static var hiddenNames: [String: String] {
+        get { UserDefaults(suiteName: appGroup)?.dictionary(forKey: "hiddenNames") as? [String: String] ?? [:] }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "hiddenNames") }
+    }
 
     /// Settings › Posts (decision AL): replies and quote posts, both off by default.
     public static var includeReplies: Bool {

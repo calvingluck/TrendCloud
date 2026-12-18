@@ -27,6 +27,8 @@ struct SettingsView: View {
     @AppStorage(TrendStore.missingAltKey(.mastodon), store: group) private var outlineFediverse = false
     @AppStorage(TrendStore.missingAltKey(.bluesky), store: group) private var outlineBluesky = false
     @State private var openFediverse = OpenApp.chosen(for: .mastodon)
+    /// Debug builds: `-openHiddenWords YES` (with `-openSettings YES`) opens Hidden words (screenshots).
+    @State private var showingHiddenWords = UserDefaults.standard.string(forKey: "openHiddenWords") == "YES"
     #if os(macOS)
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     #endif
@@ -107,6 +109,7 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Settings")
+            .navigationDestination(isPresented: $showingHiddenWords) { HiddenWordsView() }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -234,24 +237,44 @@ struct HiddenWordsView: View {
                 Text("No hidden words. Hide a word from its page or with a swipe in the list.")
                     .foregroundStyle(.secondary)
             }
-            ForEach(model.hidden.sorted(), id: \.self) { key in
+            ForEach(keys, id: \.self) { key in
                 HStack {
-                    Text(key)
+                    Text(shown(key))
+                        .accessibilityLabel(spoken(key))
                     Spacer()
                     Button("Show") { model.unhide(key: key) }
-                        .accessibilityLabel("Show \(key) again")
+                        .accessibilityLabel("Show \(spoken(key)) again")
                 }
             }
             .onDelete { offsets in
-                let keys = model.hidden.sorted()
+                let keys = keys
                 for i in offsets { model.unhide(key: keys[i]) }
             }
         }
         .navigationTitle("Hidden Words")
     }
+
+    /// Sorted as shown, ignoring case and "#".
+    private var keys: [String] {
+        model.hidden.sorted {
+            let a = shown($0).trimmingCharacters(in: ["#"]), b = shown($1).trimmingCharacters(in: ["#"])
+            return a.localizedCaseInsensitiveCompare(b) == .orderedAscending
+        }
+    }
+
+    /// As drawn when it was hidden ("#SilentSunday", "Chuck Schumer"); older entries show their key.
+    private func shown(_ key: String) -> String { model.hiddenName(key) }
+
+    /// "Hashtag Silent Sunday", "Chuck Schumer" (AD).
+    private func spoken(_ key: String) -> String {
+        let text = shown(key)
+        guard text.hasPrefix("#") else { return text }
+        let name = String(text.dropFirst())
+        return CloudSpeech().label(TrendSnapshot.Item(key: key, kind: .hashtag, name: name, score: 0, accounts: 0, servers: 0))
+    }
 }
 
-/// Add a server: runs the feasibility test (one ~200–400 KB check) and adds it if trends are public.
+/// Add a server: runs the feasibility test (Mastodon ~200–400 KB; Misskey family trends only, ~2 KB) and adds it if trends are public.
 struct AddServerView: View {
     var onAdd: (String, ServerPlatform) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -320,7 +343,7 @@ struct AddServerView: View {
             if let node = try? await MastodonClient(host: target).nodeInfo(),
                MisskeyClient.family.contains(node.software.name.lowercased()) {
                 let result = await MisskeyTester().check(target, software: node.software.name, version: node.software.version,
-                                                          registrations: "unknown")
+                                                          registrations: "unknown", timelines: false)
                 misskey = result
                 checking = false
                 AccessibilityNotification.Announcement(summary(result)).post()

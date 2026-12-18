@@ -73,8 +73,10 @@ public struct MisskeyReport: Codable, Sendable {
 public struct MisskeyTester: Sendable {
     public init() {}
 
+    /// `timelines: false` checks only the trends (~1–2 KB): enough for "Add a server", which
+    /// doesn't use the timeline samples (~350 KB). The CLI keeps them for measuring.
     public func check(_ host: String, software: String, version: String?, registrations: String,
-                      now: Date = .now) async -> MisskeyReport {
+                      timelines: Bool = true, now: Date = .now) async -> MisskeyReport {
         let client = MisskeyClient(host: host)
         var problems: [String] = []
 
@@ -93,8 +95,12 @@ public struct MisskeyTester: Sendable {
             do { return (.everyone, MisskeySample(notes: try await load())) }
             catch { problems.append("\(name): \(error)"); return (Self.access(error), nil) }
         }
-        let (local, localSample) = await sample({ try await client.localTimeline() }, "local timeline")
-        let (global, globalSample) = await sample({ try await client.globalTimeline() }, "global timeline")
+        var (local, localSample): (FeedAccess, MisskeySample?) = (.unknown, nil)
+        var (global, globalSample): (FeedAccess, MisskeySample?) = (.unknown, nil)
+        if timelines {
+            (local, localSample) = await sample({ try await client.localTimeline() }, "local timeline")
+            (global, globalSample) = await sample({ try await client.globalTimeline() }, "global timeline")
+        }
 
         // Trends public = usable; a public local timeline adds words from posts (✅).
         let badge: Badge = trends != .everyone ? .login : (local == .everyone ? .full : .trendsOnly)

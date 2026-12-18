@@ -14,6 +14,8 @@ final class AppModel {
 
     /// Hidden words (decision F), kept in the App Group so widgets leave them out too.
     private(set) var hidden = TrendStore.hiddenWords
+    /// How each hidden word was drawn ("#SilentSunday"), for Settings › Hidden words.
+    private(set) var hiddenNames = TrendStore.hiddenNames
     /// The snapshot without hidden words: what the cloud and list show.
     var visible: TrendSnapshot? { snapshot?.visible(hiding: hidden) }
 
@@ -25,16 +27,29 @@ final class AppModel {
     }
 
     func hide(_ item: TrendSnapshot.Item) {
-        hidden.insert(TrendMerger.matchKey(item.key))
+        let key = TrendMerger.matchKey(item.key)
+        hidden.insert(key)
+        hiddenNames[key] = item.shown
         TrendStore.hiddenWords = hidden
+        TrendStore.hiddenNames = hiddenNames
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// How a hidden word is shown in Settings: as drawn when hidden, else as the current trends draw
+    /// it (words hidden before names were saved), else its key.
+    func hiddenName(_ key: String) -> String {
+        if let name = hiddenNames[key] { return name }
+        let all = (snapshot?.items ?? []) + (snapshot?.week ?? [])
+        return all.first { TrendMerger.matchKey($0.key) == key }?.shown ?? key
     }
 
     func unhide(_ item: TrendSnapshot.Item) { unhide(key: TrendMerger.matchKey(item.key)) }
 
     func unhide(key: String) {
         hidden.remove(key)
+        hiddenNames[key] = nil
         TrendStore.hiddenWords = hidden
+        TrendStore.hiddenNames = hiddenNames
         WidgetCenter.shared.reloadAllTimelines()
     }
 
