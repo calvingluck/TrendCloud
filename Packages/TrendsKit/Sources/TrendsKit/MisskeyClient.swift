@@ -46,7 +46,13 @@ public actor MisskeyClient {
         try await post("notes/global-timeline", ["limit": limit])
     }
 
-    private func post<T: Decodable>(_ endpoint: String, _ body: [String: Int]) async throws -> T {
+    /// Notes with a hashtag, newest first (`notes/search-by-tag`; public on Misskey and Sharkey, ~3 KB a note).
+    /// Includes notes from other servers that this one received.
+    public func notes(tag: String, limit: Int = 20) async throws -> [MisskeyNote] {
+        try await post("notes/search-by-tag", ["tag": tag, "limit": limit])
+    }
+
+    private func post<T: Decodable>(_ endpoint: String, _ body: [String: any Sendable]) async throws -> T {
         guard let url = URL(string: "https://\(host)/api/\(endpoint)") else { throw ClientError.badURL }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -96,15 +102,24 @@ public struct MisskeyTrendTag: Decodable, Sendable, Equatable {
 
 public struct MisskeyNote: Decodable, Sendable {
     public struct User: Decodable, Sendable {
+        public let id: String?
         public let username: String
         public let host: String?
         public let isBot: Bool?
+        /// Sharkey: the account opted out of search (like Mastodon's `indexable: false`).
+        public let noindex: Bool?
+        /// The profile text (Sharkey sends it; it may hold "#nobot").
+        public let description: String?
     }
     public struct File: Decodable, Sendable {
+        public struct Properties: Decodable, Sendable { public let width: Double?; public let height: Double? }
         public let type: String?
         public let isSensitive: Bool?
         /// Misskey's alt text.
         public let comment: String?
+        public let url: String?
+        public let thumbnailUrl: String?
+        public let properties: Properties?
         public var hasAlt: Bool { !(comment ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
@@ -120,6 +135,9 @@ public struct MisskeyNote: Decodable, Sendable {
     public let tags: [String]?
     public let files: [File]?
     public let visibility: String?
+    /// For notes from other servers: the original's ActivityPub id and web page.
+    public let uri: String?
+    public let url: String?
 
     /// A renote without text of its own: a boost, not a quote.
     public var isBoost: Bool { renoteId != nil && (text ?? "").isEmpty }
@@ -131,5 +149,50 @@ public struct MisskeyNote: Decodable, Sendable {
         guard let text else { return [] }
         let regex = /#([\p{L}\p{N}_]+)/
         return text.matches(of: regex).map { String($0.output.1) }
+    }
+}
+
+extension MisskeyNote {
+    /// The note as a post for the word page, read from `server`; nil for boosts and notes that
+    /// aren't public (Mastodon's tag feeds list only public posts too). The text becomes simple
+    /// HTML; MFM effects ("$[spin …]") keep only their text.
+    public func status(server: String) -> Status? {
+        guard !isBoost, visibility == nil || visibility == "public" else { return nil }
+        let account = Account(id: (user.id ?? user.username) + "@" + (user.host ?? server),
+                              acct: user.host.map { user.username + "@" + $0 } ?? user.username,
+                              bot: user.isBot, indexable: user.noindex.map { !$0 }, note: user.description)
+        let media = (files ?? []).map { file -> MediaAttachment in
+            let mime = file.type ?? ""
+            let kind = mime.hasPrefix("image/") ? (mime == "image/gif" ? "gifv" : "image")
+                : mime.hasPrefix("video/") ? "video" : mime.hasPrefix("audio/") ? "audio" : "unknown"
+            let aspect = file.properties.flatMap { p in p.width.flatMap { w in p.height.map { h in h > 0 ? w / h : 0 } } }
+            return MediaAttachment(type: kind, description: file.comment, url: file.url, previewURL: file.thumbnailUrl,
+                                   aspect: aspect.flatMap { $0 > 0 ? $0 : nil })
+        }
+        return Status(id: id, createdAt: createdAt, language: nil, content: Self.html(text ?? ""),
+                      url: url ?? uri.flatMap { $0.hasPrefix("https://") ? $0 : nil } ?? "https://\(server)/notes/\(id)",
+                      sensitive: (files ?? []).contains { $0.isSensitive == true }, spoilerText: cw ?? "",
+                      account: account, media: media,
+                      inReplyToAccountID: isReply ? "misskey:reply" : nil,
+                      quote: isQuote ? QuoteInfo(quotedAcct: nil) : nil)
+    }
+
+    /// Plain note text (with MFM) → the simple HTML posts are shown from.
+    static func html(_ text: String) -> String {
+        var t = text
+        // MFM functions: "$[x2 big]" → "big", repeated for nesting.
+        while let r = t.range(of: #"\$\[[^\s\[\]]+ ([^\[\]]*)\]"#, options: .regularExpression) {
+            let inner = t[r].drop(while: { $0 != " " }).dropFirst().dropLast()
+            t.replaceSubrange(r, with: inner)
+        }
+        t = t.replacingOccurrences(of: #"</?(center|small|i|b|s|plain)>"#, with: "", options: .regularExpression)
+        let escaped = t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+        // Links: "[label](url)" or "[label](<url>)" → a link showing the label; "<url>" → the url.
+        let linked = escaped
+            .replacingOccurrences(of: #"\[([^\]\n]*)\]\((?:&lt;)?(https?://[^\s)]+?)(?:&gt;)?\)"#,
+                                  with: "<a href=\"$2\">$1</a>", options: .regularExpression)
+            .replacingOccurrences(of: #"&lt;(https?://[^\s]+?)&gt;"#, with: "$1", options: .regularExpression)
+        return "<p>" + linked.replacingOccurrences(of: "\n", with: "<br>") + "</p>"
     }
 }

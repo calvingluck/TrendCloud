@@ -23,10 +23,16 @@ public struct ListedPost: Sendable, Identifiable {
 public enum WordPosts {
     public static let limit = 50
 
-    public static func load(hashtag: String, servers: [String], counter: WordCounter) async -> [ListedPost] {
+    /// Misskey-family servers (`platforms`) are read with their tag search (one request of ~20 notes).
+    public static func load(hashtag: String, servers: [String], platforms: [String: ServerPlatform] = [:],
+                            counter: WordCounter) async -> [ListedPost] {
         let pages: [[ListedPost]] = await withTaskGroup(of: [ListedPost].self) { group in
             for host in servers {
                 group.addTask {
+                    if platforms[host] == .misskey {
+                        let notes = (try? await MisskeyClient(host: host).notes(tag: hashtag)) ?? []
+                        return notes.compactMap { $0.status(server: host) }.map { ListedPost(status: $0, server: host) }
+                    }
                     let posts = (try? await MastodonClient(host: host).tagTimeline(hashtag)) ?? []
                     return posts.map { ListedPost(status: $0, server: host) }
                 }

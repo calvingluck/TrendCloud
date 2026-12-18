@@ -57,8 +57,11 @@ enum OpenApp: String, CaseIterable, Identifiable {
     }
 
     /// A post's web link as this app opens it.
+    /// Only Mastodon-style post links ("/@anna/1157…") are given to apps; others (Misskey's
+    /// "/notes/abc") open in the browser.
     func url(forPost web: URL) -> URL {
-        guard let scheme, var parts = URLComponents(url: web, resolvingAgainstBaseURL: false) else { return web }
+        guard let scheme, web.path.range(of: #"^/@[^/]+/[0-9]+$"#, options: .regularExpression) != nil,
+              var parts = URLComponents(url: web, resolvingAgainstBaseURL: false) else { return web }
         parts.scheme = scheme
         return parts.url ?? web
     }

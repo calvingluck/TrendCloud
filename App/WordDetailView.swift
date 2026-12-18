@@ -153,7 +153,8 @@ struct WordDetailView: View {
             if UserDefaults.standard.bool(forKey: "unfoldHeadlines") { unfolded = Set(item.headlines.map(\.url)) }
             #endif
             guard item.kind == .hashtag, posts == nil else { return }
-            posts = await WordPosts.load(hashtag: item.key, servers: servers, counter: TrendStore.counter())
+            posts = await WordPosts.load(hashtag: item.key, servers: servers, platforms: TrendStore.serverPlatforms,
+                                         counter: TrendStore.counter())
         }
     }
 
