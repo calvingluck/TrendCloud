@@ -85,6 +85,49 @@ if check, servers.contains(where: { ["bluesky", "bsky.app"].contains($0) }) {
     exit(0)
 }
 
+// Misskey family (decision AT): picked from NodeInfo; the other servers get the Mastodon test.
+if check {
+    var misskey: [MisskeyReport] = []
+    var rest: [String] = []
+    for host in servers {
+        if let node = try? await MastodonClient(host: host).nodeInfo(), MisskeyClient.family.contains(node.software.name.lowercased()) {
+            let registrations = node.openRegistrations.map { $0 ? "open" : "closed" } ?? "unknown"
+            misskey.append(await MisskeyTester().check(host, software: node.software.name, version: node.software.version,
+                                                       registrations: registrations))
+        } else {
+            rest.append(host)
+        }
+    }
+    func pct(_ n: Int, _ of: Int) -> String { of == 0 ? "\(n)" : "\(n) (\(n * 100 / of)%)" }
+    func show(_ name: String, _ access: FeedAccess, _ s: MisskeySample?) {
+        guard let s else { print("   \(name) \(access.rawValue)"); return }
+        let pace = s.perHour.map { String(format: "%.0f notes/h", $0) } ?? "?"
+        print("   \(name) public: \(s.notes) notes over \(s.spanHours.map { String(format: "%.1f h", $0) } ?? "?") (\(pace) without boosts)")
+        print("     boosts \(pct(s.boosts, s.notes)), quotes \(pct(s.quotes, s.notes)), replies \(pct(s.replies, s.notes)), CW \(pct(s.contentWarnings, s.notes)), bots \(pct(s.bots, s.notes)), remote \(pct(s.remote, s.notes))")
+        print("     notes with files \(pct(s.withFiles, s.notes)); images with alt text \(pct(s.imagesWithAlt, s.images)); sensitive files \(s.sensitiveFiles)")
+        print("     hashtags \(s.hashtags), written with capitals \(pct(s.capitalizedHashtags, s.hashtags))")
+    }
+    if json, !misskey.isEmpty {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        print(String(decoding: try encoder.encode(misskey), as: UTF8.self))
+    } else {
+        for r in misskey {
+            print("\(r.badge.rawValue) \(r.host): \(r.badge.label)")
+            print("   \(r.software) \(r.version ?? "?"), registrations \(r.registrations)")
+            print("   trends \(r.trends.rawValue): \(r.topTags.count) tags (peak = most accounts in one 10-minute bucket)")
+            for t in r.topTags { print("     · \(t)") }
+            show("local timeline", r.local, r.localSample)
+            show("global timeline", r.global, r.globalSample)
+            print("   cost \(r.bytes / 1024) KB")
+            for p in r.problems { print("   ! \(p)") }
+        }
+    }
+    servers = rest
+    if servers.isEmpty { exit(0) }
+}
+
 if check {
     let tester = FeasibilityTester(counter: counter)
     let reports: [FeasibilityReport] = await withTaskGroup(of: FeasibilityReport.self) { group in
