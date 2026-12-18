@@ -51,9 +51,42 @@ public struct TrendStore: Sendable {
         get { UserDefaults(suiteName: appGroup)?.bool(forKey: "includeQuotes") ?? false }
         set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "includeQuotes") }
     }
-    /// The word counter with the user's post settings.
+    /// The word counter with the user's word and post settings.
     public static func counter() -> WordCounter {
-        WordCounter(includeReplies: includeReplies, includeQuotes: includeQuotes)
+        WordCounter(languages: languages ?? WordCounter.deviceLanguages(), listNonIndexable: listNonIndexable,
+                    includeReplies: includeReplies, includeQuotes: includeQuotes)
+    }
+
+    // MARK: Settings (decision AS: one page)
+
+    /// Every server in the list (the starting four plus any added), in order; switches turn them off.
+    public static var servers: [String] {
+        get { UserDefaults(suiteName: appGroup)?.stringArray(forKey: "servers") ?? TrendRefresher.startingServers }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "servers") }
+    }
+    public static var disabledServers: Set<String> {
+        get { Set(UserDefaults(suiteName: appGroup)?.stringArray(forKey: "disabledServers") ?? []) }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue.sorted(), forKey: "disabledServers") }
+    }
+    /// The servers trends are read from.
+    public static var enabledServers: [String] { servers.filter { !disabledServers.contains($0) } }
+
+    /// Word languages (language codes); nil = the device's language (default).
+    public static var languages: Set<String>? {
+        get { (UserDefaults(suiteName: appGroup)?.stringArray(forKey: "languages")).map(Set.init) }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue?.sorted(), forKey: "languages") }
+    }
+
+    /// List posts from accounts that opted out of search (`indexable: false`, decision Z); off by default.
+    public static var listNonIndexable: Bool {
+        get { UserDefaults(suiteName: appGroup)?.bool(forKey: "listNonIndexable") ?? false }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "listNonIndexable") }
+    }
+
+    /// Guess capitals for hashtags nobody capitalizes (decision AC); on by default.
+    public static var guessCapitals: Bool {
+        get { UserDefaults(suiteName: appGroup)?.object(forKey: "guessCapitals") as? Bool ?? true }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "guessCapitals") }
     }
 
     public func casing() -> HashtagCasing { read(casingURL) ?? HashtagCasing() }

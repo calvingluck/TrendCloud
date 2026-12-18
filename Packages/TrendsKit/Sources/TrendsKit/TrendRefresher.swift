@@ -15,6 +15,8 @@ public struct TrendRefresher: Sendable {
     /// Read one page of each local feed for the authors' capitals. Off in widgets, which fetch
     /// trend lists only (decision AJ) and reuse the capitals the app saved.
     public var readPosts = true
+    /// Show dictionary guesses for hashtag capitals (Settings, decision AC). Off: the server's spelling.
+    public var showGuesses = true
 
     public static let startingServers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"]
 
@@ -84,8 +86,10 @@ public struct TrendRefresher: Sendable {
             let hashtag = item.kind == .hashtag
             return TrendSnapshot.Item(
                 key: item.key, kind: item.kind,
-                name: hashtag ? casing.display(item.key, fallback: item.display) : item.display,
-                guessed: hashtag && casing.isGuessed(item.key), score: item.score, accounts: item.accounts,
+                name: !hashtag ? item.display
+                    : !showGuesses && casing.isGuessed(item.key) ? item.display
+                    : casing.display(item.key, fallback: item.display),
+                guessed: hashtag && showGuesses && casing.isGuessed(item.key), score: item.score, accounts: item.accounts,
                 servers: item.servers.count, direction: growthDirections[i], growth: item.growth,
                 headlines: item.linkTitles.compactMap(headline))
         }

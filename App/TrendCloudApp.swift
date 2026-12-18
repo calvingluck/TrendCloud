@@ -27,6 +27,13 @@ struct TrendCloudApp: App {
             ContentView()
                 .environment(model)
         }
+        #if os(macOS)
+        Settings {
+            SettingsView()
+                .environment(model)
+                .frame(minWidth: 460, minHeight: 560)
+        }
+        #endif
     }
 }
 
@@ -42,6 +49,9 @@ struct ContentView: View {
     /// Picked while the list is automatic (large text, few words): kept for this launch only.
     @State private var autoOverride: MainView?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("cloudStyle", store: UserDefaults(suiteName: TrendStore.appGroup))
+    private var cloudStyle: CloudLayoutEngine.Style = .ranked
+    @State private var showingSettings = false
     private let speech = CloudSpeech()
 
     var body: some View {
@@ -71,11 +81,21 @@ struct ContentView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { viewPicker }
                 ToolbarItem(placement: .primaryAction) { refreshButton }
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showingSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                }
+                #endif
+            }
+            .sheet(isPresented: $showingSettings) {
+                SettingsView().environment(model)
             }
         }
         .task {
             await model.refreshIfDue()
             #if DEBUG
+            // Debug builds: `-openSettings YES` opens Settings (simulator screenshots).
+            if UserDefaults.standard.string(forKey: "openSettings") == "YES" { showingSettings = true }
             // Debug builds: `-openWord <rank>` opens that word's page (simulator screenshots).
             if let i = UserDefaults.standard.object(forKey: "openWord") as? Int ?? Int(UserDefaults.standard.string(forKey: "openWord") ?? ""),
                let items = model.visible?.top(40), items.indices.contains(i) {
@@ -129,7 +149,7 @@ struct ContentView: View {
     @ViewBuilder private func cloud(_ snapshot: TrendSnapshot) -> some View {
         let items = snapshot.top(40)
         VStack(spacing: 12) {
-            CloudView(items: items, intro: intro(snapshot)) { path.append($0) }
+            CloudView(items: items, intro: intro(snapshot), style: cloudStyle) { path.append($0) }
             ForEach(notes(snapshot), id: \.self) { note in
                 Text(note)
                     .font(.footnote)

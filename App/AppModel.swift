@@ -30,10 +30,27 @@ final class AppModel {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    func unhide(_ item: TrendSnapshot.Item) {
-        hidden.remove(TrendMerger.matchKey(item.key))
+    func unhide(_ item: TrendSnapshot.Item) { unhide(key: TrendMerger.matchKey(item.key)) }
+
+    func unhide(key: String) {
+        hidden.remove(key)
         TrendStore.hiddenWords = hidden
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// The settings the last refresh used; Settings closing refreshes only if they changed.
+    private var usedSettings = AppModel.settingsKey()
+
+    private static func settingsKey() -> String {
+        [TrendStore.enabledServers.joined(separator: ","), (TrendStore.languages ?? []).sorted().joined(separator: ","),
+         "\(TrendStore.guessCapitals)", "\(TrendStore.includeReplies)", "\(TrendStore.includeQuotes)",
+         "\(TrendStore.listNonIndexable)"].joined(separator: "|")
+    }
+
+    func refreshIfSettingsChanged() async {
+        WidgetCenter.shared.reloadAllTimelines()   // cloud style and other shared settings
+        guard Self.settingsKey() != usedSettings else { return }
+        await refresh()
     }
 
     /// Trends are refreshed at most every 30 minutes unless asked (polite to servers).
@@ -47,8 +64,13 @@ final class AppModel {
         refreshing = true
         defer { refreshing = false }
         let casing = store.casing()
-        let refresher = TrendRefresher(counter: TrendStore.counter(), lexicon: lexicon)
-        await lexicon.warmUp(Array(refresher.counter.languages) + ["en", "de", "fr", "es"])
+        usedSettings = Self.settingsKey()
+        var refresher = TrendRefresher(servers: TrendStore.enabledServers, counter: TrendStore.counter(),
+                                       lexicon: TrendStore.guessCapitals ? lexicon : nil)
+        refresher.showGuesses = TrendStore.guessCapitals
+        if TrendStore.guessCapitals {
+            await lexicon.warmUp(Array(refresher.counter.languages) + ["en", "de", "fr", "es"])
+        }
         let (fresh, newCasing) = await refresher.refresh(casing: casing)
         _ = try? store.save(newCasing)
         guard !fresh.servers.isEmpty else { offline = true; return }
