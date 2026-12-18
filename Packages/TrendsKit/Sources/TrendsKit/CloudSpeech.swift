@@ -61,6 +61,33 @@ public struct CloudSpeech: Sendable {
         return parts.joined(separator: " ")
     }
 
+    /// The line under a word on its page and in the list (AK): "1,366 accounts on 4 servers · rising fast".
+    public func summary(_ item: TrendSnapshot.Item) -> String {
+        var s = "\(count(item.accounts, "account")) on \(count(item.servers, "server"))"
+        switch item.direction {
+        case .rising: s += " · rising fast"
+        case .falling: s += " · falling"
+        case .steady: break
+        }
+        return s
+    }
+
+    /// A list row's VoiceOver value, after its short label: "rising fast, 1,366 accounts on 4 servers".
+    /// The list shows this line, so VoiceOver hears it too (the cloud keeps short labels only).
+    public func listValue(_ item: TrendSnapshot.Item) -> String {
+        let accounts = "\(count(item.accounts, "account")) on \(count(item.servers, "server"))"
+        switch item.direction {
+        case .rising: return "rising fast, " + accounts
+        case .falling: return "falling, " + accounts
+        case .steady: return accounts
+        }
+    }
+
+    /// The list's visible heading: "Last 24 hours, most mentioned first".
+    public func listHeading(windowHours: Int) -> String {
+        "Last " + window(windowHours).dropFirst("the last ".count) + ", most mentioned first"
+    }
+
     // MARK: Actions (AF)
 
     public static let showPosts = "Show posts"

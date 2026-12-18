@@ -22,7 +22,7 @@ struct WordDetailView: View {
                     Text(CloudText.drawn(item))
                         .font(.title.weight(.semibold))
                         .foregroundStyle(CloudColors.color(item.direction))
-                    Text(summary)
+                    Text(speech.summary(item))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -172,16 +172,6 @@ struct WordDetailView: View {
     }
 
     /// "1,366 accounts on 4 servers · rising fast"
-    private var summary: String {
-        var s = "\(item.accounts.formatted()) \(item.accounts == 1 ? "account" : "accounts") on \(item.servers) \(item.servers == 1 ? "server" : "servers")"
-        switch item.direction {
-        case .rising: s += " · rising fast"
-        case .falling: s += " · falling"
-        case .steady: break
-        }
-        return s
-    }
-
     private func byline(_ headline: TrendSnapshot.Headline) -> String {
         guard let published = headline.published else { return headline.source }
         return headline.source + " · " + published.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))

@@ -157,3 +157,12 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(WordPosts.filter(english, counter: counter).count == 3)
     #expect(speech.sharedBy(42) == "Shared by 42 accounts")
 }
+
+@Test func listWording() {
+    #expect(speech.summary(silent) == "1,366 accounts on 4 servers · rising fast")
+    #expect(speech.summary(schumer) == "34 accounts on 1 server")
+    #expect(speech.listValue(silent) == "rising fast, 1,366 accounts on 4 servers")
+    #expect(speech.listValue(photo) == "412 accounts on 2 servers")
+    #expect(speech.listHeading(windowHours: 24) == "Last 24 hours, most mentioned first")
+    #expect(speech.listHeading(windowHours: 168) == "Last 7 days, most mentioned first")
+}

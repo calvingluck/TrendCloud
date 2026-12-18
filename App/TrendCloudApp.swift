@@ -30,28 +30,37 @@ struct TrendCloudApp: App {
     }
 }
 
-/// The cloud screen (skeleton). The list view, word details and settings come next.
+/// The main screen: the cloud or the list (decision R), word pages; settings come next.
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @State private var path: [TrendSnapshot.Item] = []
     /// The word just hidden, for the Undo banner.
     @State private var justHidden: TrendSnapshot.Item?
+    /// Cloud or List, kept per device.
+    @AppStorage("mainView") private var savedView: MainView = .cloud
+    /// Picked while the list is automatic (large text, few words): kept for this launch only.
+    @State private var autoOverride: MainView?
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let speech = CloudSpeech()
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 if let snapshot = model.visible, !snapshot.items.isEmpty {
-                    cloud(snapshot)
+                    if shownView(snapshot) == .list {
+                        list(snapshot)
+                    } else {
+                        cloud(snapshot).padding()
+                    }
                 } else if model.refreshing {
                     ProgressView()
                 } else {
                     Text(speech.noTrends(servers: model.snapshot?.servers ?? []))
                         .foregroundStyle(.secondary)
+                        .padding()
                 }
             }
-            .padding()
             .navigationTitle("Trend Cloud")
             .navigationDestination(for: TrendSnapshot.Item.self) { item in
                 WordDetailView(item: item, servers: model.snapshot?.servers ?? []) { hide($0) }
@@ -60,12 +69,8 @@ struct ContentView: View {
                 if let item = justHidden { undoBanner(item) }
             }
             .toolbar {
-                Button {
-                    Task { await model.refresh() }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .disabled(model.refreshing)
+                ToolbarItem(placement: .principal) { viewPicker }
+                ToolbarItem(placement: .primaryAction) { refreshButton }
             }
         }
         .task {
@@ -81,6 +86,44 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshIfDue() } }
         }
+    }
+
+    private var refreshButton: some View {
+        Button {
+            Task { await model.refresh() }
+        } label: {
+            Label("Refresh", systemImage: "arrow.clockwise")
+        }
+        .disabled(model.refreshing)
+    }
+
+    /// The Cloud/List switch (AH).
+    private var viewPicker: some View {
+        Picker("View", selection: Binding(
+            get: { model.visible.map(shownView) ?? savedView },
+            set: { view in
+                if let snapshot = model.visible, listIsAutomatic(snapshot) { autoOverride = view } else { savedView = view }
+            })) {
+            ForEach(MainView.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    /// The list comes automatically at accessibility text sizes and with only a few words (R, AG),
+    /// unless Cloud is picked then.
+    private func shownView(_ snapshot: TrendSnapshot) -> MainView {
+        listIsAutomatic(snapshot) ? autoOverride ?? .list : savedView
+    }
+
+    private func listIsAutomatic(_ snapshot: TrendSnapshot) -> Bool {
+        typeSize.isAccessibilitySize || snapshot.items.count < 10
+    }
+
+    private func list(_ snapshot: TrendSnapshot) -> some View {
+        TrendListView(items: snapshot.top(40), windowHours: snapshot.windowHours,
+                      intro: intro(snapshot), notes: notes(snapshot),
+                      onHide: { hide($0) }, onRefresh: { await model.refresh() })
     }
 
     @ViewBuilder private func cloud(_ snapshot: TrendSnapshot) -> some View {

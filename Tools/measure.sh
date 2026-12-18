@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run by the LaunchAgent cc.gluck.trendcloud.measure every 3 hours; removes itself after the end date.
-END=1797206403   # 2026-12-13 16:00 local
-OUT="$HOME/Library/Mobile Documents/com~apple~CloudDocs/llm/trends/measurements/feed_rates.jsonl"
+END=1798178400   # 2026-12-24 22:00 local
+OUT="$HOME/Development/trends/measurements/feed_rates.jsonl"   # not iCloud: writes there failed ("Resource deadlock avoided")
 LOG="$HOME/Library/Logs/TrendCloud/measure.log"
 if [ "$(date +%s)" -ge "$END" ]; then
   echo "$(date '+%F %T') measurement week over; removing the LaunchAgent" >> "$LOG"
