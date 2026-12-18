@@ -5,11 +5,13 @@ import TrendsKit
 /// A post's images under its text: one at its own shape, several as a grid of up to four.
 struct PostImages: View {
     let images: [PostImage]
+    /// Red outline on images without alt text: a setting per source (decision AP).
+    var outlineMissingAlt = true
 
     var body: some View {
         if images.count == 1, let image = images.first {
             // Whole image, never cropped (except extreme panoramas and strips).
-            RemoteImage(image: image)
+            RemoteImage(image: image, outlineMissingAlt: outlineMissingAlt)
                 .aspectRatio(min(max(image.aspect ?? 4 / 3, 0.4), 3), contentMode: .fit)
                 .frame(maxWidth: 560, maxHeight: 360, alignment: .leading)
         } else {
@@ -19,7 +21,7 @@ struct PostImages: View {
                     let row = Array(shown[start..<min(start + 2, shown.count)])
                     HStack(spacing: 4) {
                         ForEach(Array(row.enumerated()), id: \.offset) { offset, image in
-                            RemoteImage(image: image)
+                            RemoteImage(image: image, outlineMissingAlt: outlineMissingAlt)
                                 .aspectRatio(row.count == 1 ? 8 / 3 : 4 / 3, contentMode: .fit)
                                 .overlay(alignment: .bottomTrailing) {
                                     if start + offset == 3, images.count > 4 { more(images.count - 4) }
@@ -46,6 +48,7 @@ struct PostImages: View {
 /// One image, loaded when its row appears. Its space is kept while loading, so rows don't jump.
 private struct RemoteImage: View {
     let image: PostImage
+    let outlineMissingAlt: Bool
     @State private var loaded: CGImage?
     @State private var failed = false
 
@@ -61,8 +64,8 @@ private struct RemoteImage: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
-                // Images without alt text stand out (user, 2026-12-17).
-                if image.altText == nil {
+                // Images without alt text stand out (user, 2026-12-17), where the setting is on.
+                if outlineMissingAlt, image.altText == nil {
                     RoundedRectangle(cornerRadius: 8).strokeBorder(.red, lineWidth: 3)
                 }
             }

@@ -1,8 +1,18 @@
 import Foundation
 
-/// Where an item came from. Only Mastodon exists so far; Bluesky, Threads and RSS come later.
-public enum SourceKind: String, Codable, Sendable {
+/// Where an item came from (decision H). Mastodon (the fediverse) is the only one the app
+/// reads so far; Bluesky has a feasibility test; Threads and RSS come later.
+public enum SourceKind: String, Codable, Sendable, CaseIterable {
     case mastodon
+    case bluesky
+
+    /// The name in Settings: "Fediverse" covers Mastodon and servers that talk to it.
+    public var displayName: String {
+        switch self {
+        case .mastodon: "Fediverse"
+        case .bluesky: "Bluesky"
+        }
+    }
 }
 
 /// One day of a trend's history. Mastodon sends the numbers as strings.

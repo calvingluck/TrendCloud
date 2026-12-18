@@ -37,6 +37,15 @@ public struct TrendStore: Sendable {
         get { UserDefaults(suiteName: appGroup)?.bool(forKey: "includeReplies") ?? false }
         set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "includeReplies") }
     }
+    /// Red outline on images without alt text, chosen per source (decision AP); on by default.
+    public static func outlinesMissingAlt(_ source: SourceKind) -> Bool {
+        UserDefaults(suiteName: appGroup)?.object(forKey: missingAltKey(source)) as? Bool ?? true
+    }
+    public static func setOutlinesMissingAlt(_ on: Bool, for source: SourceKind) {
+        UserDefaults(suiteName: appGroup)?.set(on, forKey: missingAltKey(source))
+    }
+    public static func missingAltKey(_ source: SourceKind) -> String { "missingAltOutline." + source.rawValue }
+
     public static var includeQuotes: Bool {
         get { UserDefaults(suiteName: appGroup)?.bool(forKey: "includeQuotes") ?? false }
         set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "includeQuotes") }

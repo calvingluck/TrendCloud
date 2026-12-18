@@ -1,0 +1,15 @@
+{"feed":[
+ {"post":{"uri":"at://did:plc:aaa/app.bsky.feed.post/3kaaa","author":{"did":"did:plc:aaa","handle":"anna.example.com","displayName":"Anna","labels":[]},
+  "record":{"$type":"app.bsky.feed.post","text":"Saw it twice already 🎬 #FilmSky #dune","createdAt":"2026-12-17T20:00:00.000Z","langs":["en"],
+   "facets":[{"index":{"byteStart":26,"byteEnd":34},"features":[{"$type":"app.bsky.richtext.facet#tag","tag":"FilmSky"}]},
+             {"index":{"byteStart":35,"byteEnd":40},"features":[{"$type":"app.bsky.richtext.facet#tag","tag":"dune"}]}],
+   "embed":{"$type":"app.bsky.embed.images","images":[{"alt":"A sandworm poster","aspectRatio":{"width":2,"height":3}},{"alt":""}]}},
+  "labels":[]}},
+ {"post":{"uri":"at://did:plc:bbb/app.bsky.feed.post/3kbbb","author":{"did":"did:plc:bbb","handle":"ben.bsky.social","labels":[{"val":"!no-unauthenticated"}]},
+  "record":{"text":"Quoting this","createdAt":"2026-12-17T18:30:00Z","langs":["en"],
+   "embed":{"$type":"app.bsky.embed.recordWithMedia","record":{"record":{"uri":"at://x"}},"media":{"$type":"app.bsky.embed.images","images":[{"alt":"Ticket stub"}]}}}}},
+ {"post":{"uri":"at://did:plc:ccc/app.bsky.feed.post/3kccc","author":{"did":"did:plc:ccc","handle":"cara.bsky.social"},
+  "record":{"text":"Agreed","createdAt":"2026-12-17T19:00:00.123456+00:00","reply":{"parent":{"uri":"at://p"},"root":{"uri":"at://r"}},
+   "embed":{"$type":"app.bsky.embed.video","video":{}}},
+  "labels":[{"val":"graphic-media"}]}}
+]}

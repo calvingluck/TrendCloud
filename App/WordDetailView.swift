@@ -85,7 +85,7 @@ struct WordDetailView: View {
                                         .foregroundStyle(.primary)
                                         .lineLimit(6)
                                     if !post.status.images.isEmpty {
-                                        PostImages(images: post.status.images).padding(.top, 4)
+                                        PostImages(images: post.status.images, outlineMissingAlt: TrendStore.outlinesMissingAlt(post.source)).padding(.top, 4)
                                     }
                                     if let note = post.status.otherMediaNote {
                                         Label(note, systemImage: "photo.on.rectangle")

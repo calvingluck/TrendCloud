@@ -4,6 +4,7 @@ import Foundation
 public struct ListedPost: Sendable, Identifiable {
     public var status: Status
     public var server: String
+    public var source: SourceKind = .mastodon
     public var id: String { status.url ?? server + "/" + status.id }
 
     /// "@anna@journa.host": local accounts get the server's name added.

@@ -7,6 +7,7 @@ import TrendsKit
 // Usage: trendcloud-cli [server …] [--lang en,de] [--top 25]
 //        trendcloud-cli --measure <file.jsonl> [server …]   (appends one JSON line per server)
 //        trendcloud-cli --check [--json] [server …]         (feasibility test)
+//        trendcloud-cli --check [--json] bluesky             (Bluesky feasibility test, no login)
 //        trendcloud-cli --render <dir> [server …]           (sample word clouds as PNGs)
 
 var servers: [String] = []
@@ -54,6 +55,33 @@ func measure(_ host: String) async -> FeedMeasurement {
 
 if guessTrial {
     await GuessTrial.run(servers: servers)
+    exit(0)
+}
+
+if check, servers.contains(where: { ["bluesky", "bsky.app"].contains($0) }) {
+    let r = await BlueskyTester().check()
+    if json {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        print(String(decoding: try encoder.encode(r), as: UTF8.self))
+        exit(0)
+    }
+    func pct(_ n: Int, _ of: Int) -> String { of == 0 ? "\(n)" : "\(n) (\(n * 100 / of)%)" }
+    print("\(r.badge.rawValue) Bluesky: \(r.badge.label)")
+    print("   trends \(r.trends.rawValue): \(r.trendCount) topics")
+    for t in r.topTrends { print("     · \(t)") }
+    print("   topic feed \(r.topicFeed.rawValue)\(r.sampledTopic.map { " (sampled \"\($0)\")" } ?? "")")
+    if let s = r.sample {
+        print("     \(s.posts) posts over \(s.spanHours.map { String(format: "%.1f h", $0) } ?? "?"); listed with today's defaults: \(r.listedByDefault.map { pct($0, s.posts) } ?? "?")")
+        print("     replies \(pct(s.replies, s.posts)), quote posts \(pct(s.quotes, s.posts)), labeled \(pct(s.labeled, s.posts)), opted-out authors \(pct(s.optedOut, s.posts))")
+        print("     posts with images \(pct(s.withImages, s.posts)); images with alt text \(pct(s.imagesWithAlt, s.images))")
+        print("     hashtags \(s.hashtags), written with capitals \(pct(s.capitalizedHashtags, s.hashtags))")
+        print("     languages \(s.languages.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
+    }
+    print("   hashtag search \(r.hashtagSearch.rawValue); link search (headline sharers) \(r.linkSearch.rawValue)")
+    print("   cost \(r.bytes / 1024) KB")
+    for p in r.problems { print("   ! \(p)") }
     exit(0)
 }
 
