@@ -117,11 +117,11 @@ private func history(_ accounts: [Int]) -> [TrendDay] {
     let now = midnight.addingTimeInterval(86_400)
     let links = [
         TrendLink(url: "1", title: "ANALYSIS | Allowing SpaceX to put 1 million satellites in orbit | CBC News", history: history([20])),
-        TrendLink(url: "2", title: "Astronomers fear the satellite plan", providerName: "Example Times", history: history([5])),
+        TrendLink(url: "2", title: "Astronomers fear the SpaceX satellite plan", providerName: "Example Times", history: history([5])),
         TrendLink(url: "3", title: "Schumer will retire at the end of a half century", history: history([30])),
     ]
     let keys = Set(TrendMerger().mergeLinkWords(["s": links], counter: WordCounter(languages: ["en"]), now: now).map(\.key))
-    #expect(keys.contains("satellite"))      // noun in 2 headlines
+    #expect(keys.contains("satellite"))      // noun in 2 headlines of the same story (both name SpaceX)
     #expect(keys.contains("spacex") && keys.contains("schumer"))
     #expect(!keys.contains("century") && !keys.contains("retire") && !keys.contains("analysis"))
     #expect(!keys.contains("cbc") && !keys.contains("news"))

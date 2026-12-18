@@ -10,7 +10,8 @@ public struct TrendRefresher: Sendable {
     public var lookupLimit = 15
     /// How many words the snapshot keeps (the large cloud shows up to ~40).
     public var keep = 60
-    /// Dictionary for capital guesses; nil = no guessing (widgets, the Watch).
+    /// Dictionary for capital guesses (when `showGuesses`) and for reading Title Case headlines;
+    /// nil = neither (widgets, the Watch).
     public var lexicon: (any Lexicon)?
     /// Read one page of each local feed for the authors' capitals. Off in widgets, which fetch
     /// trend lists only (decision AJ) and reuse the capitals the app saved.
@@ -72,7 +73,7 @@ public struct TrendRefresher: Sendable {
         let tags = merger.mergeTags(results.compactMapValues(\.tags), misskey: results.compactMapValues(\.misskeyTags),
                                     blocked: blockedTags, now: now)
         let lemmy = await lemmyPosts
-        let words = merger.mergeLinkWords(results.mapValues(\.links), lemmy: lemmy, counter: counter, now: now)
+        let words = merger.mergeLinkWords(results.mapValues(\.links), lemmy: lemmy, counter: counter, lexicon: lexicon, now: now)
         let items = Array(merger.combine(tags, words).prefix(keep))
 
         var casing = casing
@@ -87,7 +88,7 @@ public struct TrendRefresher: Sendable {
                 break
             }
         }
-        if let lexicon {
+        if let lexicon, showGuesses {
             casing.guessMissing(items.filter { $0.kind == .hashtag }.map(\.key), with: HashtagGuesser(lexicon: lexicon))
         }
 

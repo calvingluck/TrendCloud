@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 public enum TrendDirection: String, Codable, Sendable, Hashable {
     case rising = "↑"
@@ -106,33 +107,69 @@ public struct TrendMerger {
     /// ("Schumer", "SpaceX") and nouns found in 2 or more trending headlines are kept; verbs,
     /// adjectives and labels like "Opinion" or "ANALYSIS" are left out.
     public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmy: [LemmyPost] = [], counter: WordCounter,
-                               now: Date = .now) -> [CloudItem] {
+                               lexicon: (any Lexicon)? = nil, now: Date = .now) -> [CloudItem] {
         // Lemmy (decision AV): its top posts' titles are headlines from one more source, weighted by
         // votes relative to Lemmy's top post. Votes aren't accounts, so they don't add to `accounts`.
-        var perServer = servers
-        if !lemmy.isEmpty {
-            perServer[Self.lemmySource] = lemmy.map {
-                TrendLink(url: $0.post.apId, title: $0.post.name, history: [TrendDay(day: now, uses: 0, accounts: max($0.counts.score, 1))])
-            }
+        let lemmyLinks = lemmy.map {
+            TrendLink(url: $0.post.apId, title: $0.post.name, history: [TrendDay(day: now, uses: 0, accounts: max($0.counts.score, 1))])
         }
+        return mergeLinkWords(servers, lemmyLinks: lemmyLinks, counter: counter, lexicon: lexicon, now: now)
+    }
+
+    /// The same, with Lemmy posts given as links (accounts = votes).
+    /// With a `lexicon`, Title Case headlines are read in sentence case (see `sentenceCase`).
+    public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmyLinks: [TrendLink], counter: WordCounter,
+                               lexicon: (any Lexicon)? = nil, now: Date = .now) -> [CloudItem] {
+        var perServer = servers
+        if !lemmyLinks.isEmpty { perServer[Self.lemmySource] = lemmyLinks }
+        let allTitles = perServer.values.flatMap { $0.map(Self.headline) }
+        let capitalized = Self.capitalizedMidSentence(allTitles)
+        var termCache: [String: [CountedWord]] = [:]
         // Which words and phrases qualify, judged over every server's headlines together.
         func terms(_ link: TrendLink) -> [CountedWord] {
-            let words = counter.words(in: Self.headline(link), language: nil)
-            return (words + Phrases.pairs(words)).filter { !$0.parts.contains(where: Self.headlineLabels.contains) }
+            let title = Self.headline(link)
+            if let cached = termCache[title] { return cached }
+            let language = WordCounter.detectLanguage(title)
+            let text = lexicon.map { Self.sentenceCase(title, language: language ?? "en", lexicon: $0, capitalized: capitalized) } ?? title
+            var words = counter.words(in: text, language: language)
+            // In sentence case, a capital inside a sentence is the writer's: a name ("Renee", "KKK").
+            if Self.isSentenceCase(text) {
+                for i in words.indices where !words[i].isName && !words[i].startsSentence && words[i].surface.first?.isUppercase == true {
+                    words[i].isName = true
+                    words[i].display = words[i].surface
+                }
+            }
+            let found = (words + Phrases.pairs(words)).filter { !$0.parts.contains(where: Self.headlineLabels.contains) }
+            termCache[title] = found
+            return found
         }
         var titlesPerKey: [String: Set<String>] = [:]
         var nameKeys: Set<String> = []
-        var nounKeys: Set<String> = []
+        var nounUses: [String: (noun: Int, all: Int)] = [:]
         for links in perServer.values {
             for link in links {
                 for word in terms(link) {
                     titlesPerKey[word.key, default: []].insert(link.title)
                     if word.isName { nameKeys.insert(word.key) }
-                    if word.isNoun { nounKeys.insert(word.key) }
+                    nounUses[word.key, default: (0, 0)].all += 1
+                    if word.isNoun { nounUses[word.key, default: (0, 0)].noun += 1 }
                 }
             }
         }
-        var keep = nameKeys.union(nounKeys.filter { (titlesPerKey[$0]?.count ?? 0) >= 2 })
+        // A noun in at least half its uses ("veto"; not "overrides", once read as a noun).
+        let nounKeys = Set(nounUses.filter { 2 * $0.value.noun >= $0.value.all }.keys)
+        // Other nouns need 2+ headlines that tell the same story: at least two of them share another
+        // word ("veto" with "Epstein"), so "users" in a Microsoft and a Google headline stays out.
+        let candidates = nameKeys.union(nounKeys)
+        func sameStory(_ key: String) -> Bool {
+            guard let titles = titlesPerKey[key], titles.count >= 2 else { return false }
+            let parts = Set(key.split(separator: " ").map(String.init))
+            return candidates.contains { other in
+                other != key && parts.isDisjoint(with: other.split(separator: " ").map(String.init))
+                    && (titlesPerKey[other]?.intersection(titles).count ?? 0) >= 2
+            }
+        }
+        var keep = nameKeys.union(nounKeys.subtracting(nameKeys).filter(sameStory))
 
         // A single word used mostly inside a kept phrase folds into it ("Chuck" → "Chuck Schumer");
         // its headlines then count toward and are listed under the phrase.
@@ -182,11 +219,16 @@ public struct TrendMerger {
                 items[key] = item
             }
         }
+        // A name anywhere is shown with its capital ("Google", even where a headline began with it in lowercase).
+        for key in nameKeys {
+            guard let forms = casings[key], forms.keys.contains(where: { $0 != $0.lowercased() }) else { continue }
+            casings[key] = forms.filter { $0.key != $0.key.lowercased() }
+        }
         return finish(items, casings)
     }
 
     /// The headline without the publisher's name ("… | CBC News", "… - The Guardian").
-    static func headline(_ link: TrendLink) -> String {
+    public static func headline(_ link: TrendLink) -> String {
         var title = link.title
         for separator in [" | ", " - ", " — ", " – "] {
             if let r = title.range(of: separator, options: .backwards) {
@@ -198,6 +240,97 @@ public struct TrendMerger {
             title = title.replacingOccurrences(of: provider, with: " ")
         }
         return title
+    }
+
+    /// Words written with a capital in the middle of a headline that isn't in Title Case
+    /// ("Congress overrides Trump’s veto" → "trump"): evidence that the word is a name.
+    public static func capitalizedMidSentence(_ titles: [String]) -> Set<String> {
+        var found: Set<String> = []
+        for title in titles where !isTitleCase(title) {
+            for (i, word) in letterWords(title).enumerated() where i > 0 {
+                if word.first?.isUppercase == true { found.insert(word.lowercased()) }
+            }
+        }
+        return found
+    }
+
+    /// Most longer words after the first start with a capital ("Senate Overrides Trump Veto of Epstein Bill").
+    static func isTitleCase(_ title: String) -> Bool {
+        let longer = letterWords(title).dropFirst().filter { $0.count >= 4 }
+        guard longer.count >= 2 else { return false }
+        let capitals = longer.filter { $0.first?.isUppercase == true }.count
+        return Double(capitals) >= 0.75 * Double(longer.count)
+    }
+
+    /// Long enough to tell, and not Title Case ("American Cops" or "Keep Praying" can't tell).
+    static func isSentenceCase(_ title: String) -> Bool {
+        letterWords(title).dropFirst().filter { $0.count >= 4 }.count >= 2 && !isTitleCase(title)
+    }
+
+    /// The words of a title: letters, with apostrophes inside ("Trump’s" → "Trump").
+    static func letterWords(_ title: String) -> [String] {
+        title.split(whereSeparator: { !($0.isLetter || $0 == "'" || $0 == "’" || $0 == "." || $0 == "-") })
+            .map { word in
+                let w = String(word).trimmingCharacters(in: CharacterSet(charactersIn: ".-'’"))
+                return w.range(of: "['’]s$", options: .regularExpression).map { String(w[..<$0.lowerBound]) } ?? w
+            }
+            .filter { !$0.isEmpty }
+    }
+
+    /// A Title Case headline rewritten in sentence case so the name tagger isn't fooled into
+    /// "Fossil" or "Security", and verbs aren't read as nouns ("Overrides"). A word keeps its capital
+    /// when it is in capitals or mixed case ("NYC", "U.N.", "SpaceX"), isn't a lowercase dictionary
+    /// word ("Noem", "Nvidia"), is capitalized mid-sentence in another headline ("Trump"), or is
+    /// tagged as a name next to a non-dictionary name ("New York", "Stephen Miller"; not "Noem Supporter").
+    /// In other headlines only the first word is checked ("Birds take flight" → "birds take flight").
+    public static func sentenceCase(_ title: String, language: String, lexicon: any Lexicon, capitalized: Set<String>) -> String {
+        let titleCase = isTitleCase(title)
+        let tagger = NLTagger(tagSchemes: [.nameType])
+        tagger.string = title
+        tagger.setLanguage(NLLanguage(rawValue: language), range: title.startIndex..<title.endIndex)
+        let nameTags: Set<NLTag> = [.personalName, .placeName, .organizationName]
+        let pattern = try! NSRegularExpression(pattern: "[\\p{L}][\\p{L}.'’-]*")
+        let ns = title as NSString
+        let matches = pattern.matches(in: title, range: NSRange(location: 0, length: ns.length))
+        let words = matches.map { ns.substring(with: $0.range) }
+        func bare(_ w: String) -> String {
+            let t = w.trimmingCharacters(in: CharacterSet(charactersIn: ".-'’"))
+            return t.range(of: "['’]s$", options: .regularExpression).map { String(t[..<$0.lowerBound]) } ?? t
+        }
+        func shaped(_ w: String) -> Bool {   // capitals after the first letter: "NYC", "U.N.", "SpaceX"
+            w.dropFirst().contains(where: \.isUppercase)
+        }
+        func unknown(_ w: String) -> Bool {
+            let b = bare(w)
+            return b.first?.isUppercase == true && !lexicon.isWord(b.lowercased(), language: language)
+        }
+        func taggedName(_ i: Int) -> Bool {
+            guard let range = Range(matches[i].range, in: title) else { return false }
+            return tagger.tag(at: range.lowerBound, unit: .word, scheme: .nameType).0.map(nameTags.contains) ?? false
+        }
+        let sentenceStarts = Set(matches.indices.filter { i in
+            i > 0 && ns.substring(with: NSRange(location: matches[i - 1].range.upperBound,
+                                                 length: matches[i].range.location - matches[i - 1].range.upperBound))
+                .contains(where: { WordCounter.sentenceBreaks.contains($0) })
+        })
+        var keep = words.enumerated().map { i, w in
+            sentenceStarts.contains(i) || w.count < 2 || words[max(i - 1, 0)].hasSuffix(".") && i > 0
+                || (!titleCase && (i > 0 || taggedName(i))) || w.first?.isUppercase != true || shaped(bare(w)) || unknown(w)
+                || capitalized.contains(bare(w).lowercased())
+        }
+        for (i, w) in words.enumerated() where !keep[i] && w.first?.isUppercase == true {
+            // After a name only when that name never stands alone mid-sentence elsewhere: first names
+            // don't ("Stephen Miller"), surnames do ("Epstein Bill" is about Epstein, not a Bill).
+            let before = i > 0 && unknown(words[i - 1]) && !words[i - 1].contains(where: { "'’".contains($0) })
+                && !capitalized.contains(bare(words[i - 1]).lowercased())
+            let after = i + 1 < words.count && unknown(words[i + 1]) && !w.contains(where: { "'’".contains($0) })
+            if (before || after) && taggedName(i) { keep[i] = true }
+        }
+        let out = NSMutableString(string: title)
+        for (i, match) in matches.enumerated().reversed() where !keep[i] {
+            out.replaceCharacters(in: match.range, with: words[i].lowercased())
+        }
+        return out as String
     }
 
     /// Labels news sites put before a headline ("Opinion | …", "ANALYSIS | …").

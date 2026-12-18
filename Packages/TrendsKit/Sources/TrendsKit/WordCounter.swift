@@ -3,10 +3,15 @@ import NaturalLanguage
 
 public struct CountedWord: Sendable, Equatable {
     public let key: String      // lowercased base form
-    public let display: String
+    public var display: String
     public var isName = false   // person, place or organization ("Schumer", "SpaceX")
     public var isNoun = false
+    public var isAdjective = false
     public var index = 0        // token position in the text; adjacent words differ by 1
+    /// The word as written ("Files"); phrases show it, in lowercase unless a name ("Epstein files").
+    public var surface = ""
+    /// The first word of a sentence, where a capital says nothing about names.
+    public var startsSentence = false
 
     public var isPhrase: Bool { key.contains(" ") }
     /// The single-word keys of a phrase ("chuck schumer" → ["chuck", "schumer"]).
@@ -16,16 +21,33 @@ public struct CountedWord: Sendable, Equatable {
 /// Two-word phrase rules (decided 2026-12-06).
 public enum Phrases {
     /// Adjacent pairs that can be phrases: two names ("White House", "Chuck Schumer"),
-    /// or two content words ending in a noun ("press secretary"). Stop words between two
-    /// words break the pair, because they take a token position.
+    /// or a noun after a name, noun or adjective ("press secretary"; not "become law" or
+    /// "override Trump"). Stop words between two words break the pair, because they take a
+    /// token position. Words in a row form runs, and a name after another word starts a new run
+    /// ("Trump vetoes | Epstein files enforcement bill"); pairs stay inside a run. In a run of 3+
+    /// only pairs of names and the run's opening pair ("Epstein files", "climate change") are
+    /// taken, so it doesn't break into "files enforcement" and "enforcement bill".
     public static func pairs(_ words: [CountedWord]) -> [CountedWord] {
-        zip(words, words.dropFirst()).compactMap { a, b in
-            guard b.index == a.index + 1, a.key != b.key else { return nil }
-            let names = a.isName && b.isName
-            guard names || b.isNoun else { return nil }
-            return CountedWord(key: a.key + " " + b.key,
-                               display: a.display + " " + b.display,   // names keep capitals ("TikTok settlement")
-                               isName: names, isNoun: true, index: a.index)
+        var runs: [[CountedWord]] = []
+        for w in words {
+            if let last = runs.last?.last, w.index == last.index + 1, !(w.isName && !last.isName) {
+                runs[runs.count - 1].append(w)
+            } else {
+                runs.append([w])
+            }
+        }
+        func shown(_ w: CountedWord) -> String { w.isName ? w.display : (w.surface.isEmpty ? w.display : w.surface.lowercased()) }
+        return runs.flatMap { run in
+            zip(run, run.dropFirst()).enumerated().compactMap { i, pair -> CountedWord? in
+                let (a, b) = pair
+                guard a.key != b.key else { return nil }
+                let names = a.isName && b.isName
+                guard names || (b.isNoun && (a.isName || a.isNoun || a.isAdjective)) else { return nil }
+                if !names, run.count >= 3, i > 0 { return nil }
+                return CountedWord(key: a.key + " " + b.key,
+                                   display: shown(a) + " " + shown(b),   // names keep capitals ("TikTok settlement")
+                                   isName: names, isNoun: true, index: a.index)
+            }
         }
     }
 
@@ -142,31 +164,58 @@ public struct WordCounter: Sendable {
         let lang = language ?? Self.detectLanguage(text) ?? "en"
         let nlLanguage = NLLanguage(rawValue: lang)
         let stop = StopWords.list[lang] ?? []
+        let generic = StopWords.genericNouns[lang] ?? []
         let tagger = NLTagger(tagSchemes: [.lemma, .nameType, .lexicalClass])
         tagger.string = text
         tagger.setLanguage(nlLanguage, range: text.startIndex..<text.endIndex)
         let names: Set<NLTag> = [.personalName, .placeName, .organizationName]
         var out: [CountedWord] = []
         var index = -1
+        var sentenceStart = true
         tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lemma,
                              options: [.omitWhitespace]) { tag, range in  // punctuation takes a position, so it breaks phrases
             let word = String(text[range])
             index += 1
+            let startsSentence = sentenceStart && word.contains(where: \.isLetter)
+            if word.contains(where: { $0.isLetter || $0.isNumber }) { sentenceStart = false }
+            if word.contains(where: { Self.sentenceBreaks.contains($0) }) { sentenceStart = true }
             guard word.count >= 3, word.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { return true }
             let lemma = tag?.rawValue ?? word
             let key = lemma.lowercased()
-            guard key.count >= 3, !stop.contains(key), !stop.contains(word.lowercased()) else { return true }
+            guard key.count >= 3 else { return true }
             // Names keep their capitals ("Schumer", "SpaceX"); other words are shown in lowercase,
             // so Title Case headlines don't produce "Nearly" or "Retire".
             let (nameTag, _) = tagger.tag(at: range.lowerBound, unit: .word, scheme: .nameType)
             let isName = nameTag.map(names.contains) ?? false
                 || (word.dropFirst().contains(where: \.isUppercase) && word.contains(where: \.isLowercase))
-            let display = isName ? word : key
+            if stop.contains(key) || stop.contains(word.lowercased()) {
+                // A capitalized stop word inside a name stays ("New York", "Renee Good").
+                let previousIsName = out.last.map { $0.isName && $0.index == index - 1 } ?? false
+                guard isName, word.first?.isUppercase == true,
+                      previousIsName || Self.nextIsName(tagger, text, after: range) else { return true }
+            }
+            // Generic nouns ("user", "result", "minute") say nothing about a story.
+            if !isName, generic.contains(key) { return true }
+            // Other words show as written, in lowercase ("files"; the key is the base form "file").
+            let display = isName ? word : word.lowercased()
             let (lexical, _) = tagger.tag(at: range.lowerBound, unit: .word, scheme: .lexicalClass)
-            out.append(CountedWord(key: key, display: display, isName: isName, isNoun: lexical == .noun, index: index))
+            out.append(CountedWord(key: key, display: display, isName: isName, isNoun: lexical == .noun,
+                                   isAdjective: lexical == .adjective, index: index,
+                                   surface: word, startsSentence: startsSentence))
             return true
         }
         return out
+    }
+
+    /// Characters after which a new sentence (or quote, or headline part) starts with a capital.
+    static let sentenceBreaks: Set<Character> = [".", "!", "?", ":", "|", "—", "–", "“", "\"", "(", "["]
+
+    private static func nextIsName(_ tagger: NLTagger, _ text: String, after range: Range<String.Index>) -> Bool {
+        var i = range.upperBound
+        while i < text.endIndex, text[i] == " " { i = text.index(after: i) }
+        guard i < text.endIndex, text[i].isUppercase else { return false }
+        let (tag, _) = tagger.tag(at: i, unit: .word, scheme: .nameType)
+        return tag == .placeName || tag == .organizationName || tag == .personalName
     }
 
     public static func detectLanguage(_ text: String) -> String? {
@@ -204,6 +253,18 @@ enum StopWords {
         also anyone anything everyone everything someone something nothing actually already always around another \
         getting go goes gone come comes came first last next going gonna got let maybe pretty quite rather sure \
         thanks thank yeah okay
+        """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)),
+    ]
+
+    /// Nouns too general to stand for a story ("users", "results", "minutes"), left out unless
+    /// they are part of a name. Base forms.
+    static let genericNouns: [String: Set<String>] = [
+        "en": Set("""
+        user result woman man person minute hour second month number part kind type sort case point fact end \
+        start side top bottom lot bit piece place area group member life world home family friend story news \
+        report list set step move call push need use issue problem question answer reason idea plan \
+        effort attempt chance level amount percent million billion thousand hundred dozen dollar version \
+        update latest late early least best worst
         """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)),
     ]
 }

@@ -9,6 +9,8 @@ import TrendsKit
 //        trendcloud-cli --check [--json] [server …]         (feasibility test)
 //        trendcloud-cli --check [--json] bluesky             (Bluesky feasibility test, no login)
 //        trendcloud-cli --render <dir> [server …]           (sample word clouds as PNGs)
+//        trendcloud-cli --headlines <file.json> [server …]  (save today's headlines + Lemmy, print their words)
+//        trendcloud-cli --headlines-from <file.json>        (replay a saved file)
 
 var servers: [String] = []
 var languages: Set<String>? = nil
@@ -18,6 +20,8 @@ var check = false
 var renderDir: String? = nil
 var guessTrial = false
 var json = false
+var headlinesSave: String? = nil
+var headlinesFrom: String? = nil
 var args = CommandLine.arguments.dropFirst()
 while let arg = args.popFirst() {
     switch arg {
@@ -28,11 +32,27 @@ while let arg = args.popFirst() {
     case "--render": renderDir = args.popFirst()
     case "--guess": guessTrial = true
     case "--json": json = true
+    case "--headlines": headlinesSave = args.popFirst()
+    case "--headlines-from": headlinesFrom = args.popFirst()
     default: servers.append(arg)
     }
 }
 if servers.isEmpty { servers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"] }
 let counter = languages.map { WordCounter(languages: $0) } ?? WordCounter()
+
+if headlinesSave != nil || headlinesFrom != nil {
+    let sample: HeadlineSample
+    if let headlinesFrom {
+        sample = try JSONDecoder().decode(HeadlineSample.self, from: Data(contentsOf: URL(fileURLWithPath: headlinesFrom)))
+    } else {
+        sample = await fetchHeadlines(servers)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(sample).write(to: URL(fileURLWithPath: headlinesSave!))
+    }
+    printHeadlineWords(sample, counter: counter, top: top)
+    exit(0)
+}
 
 func measure(_ host: String) async -> FeedMeasurement {
     let client = MastodonClient(host: host)

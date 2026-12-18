@@ -83,7 +83,7 @@ public struct TrendStore: Sendable {
     }
     /// A refresher with the user's servers and settings (app and widgets).
     public static func refresher(lexicon: (any Lexicon)? = nil, readPosts: Bool = true) -> TrendRefresher {
-        var r = TrendRefresher(servers: enabledServers, counter: counter(), lexicon: guessCapitals ? lexicon : nil,
+        var r = TrendRefresher(servers: enabledServers, counter: counter(), lexicon: lexicon,
                                readPosts: readPosts)
         r.showGuesses = guessCapitals
         r.platforms = serverPlatforms
