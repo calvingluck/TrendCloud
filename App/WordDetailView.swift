@@ -12,6 +12,10 @@ struct WordDetailView: View {
     @State private var unfolded: Set<String> = []
     @State private var sharers: [String: [ListedPost]] = [:]
     @Environment(\.openURL) private var openURL
+    /// A post or hashtag waiting for the "Open in" choice (first tap asks, decision H).
+    @State private var openRequest: OpenRequest?
+    /// Re-read when the page appears, so a change in Settings shows.
+    @State private var tagApp = OpenApp.current(for: .mastodon)
     @Environment(\.dismiss) private var dismiss
     private let speech = CloudSpeech()
 
@@ -32,9 +36,10 @@ struct WordDetailView: View {
                 .accessibilityLabel(speech.details(item, posts: posts?.count))
                 .accessibilityAddTraits(.isHeader)
 
-                if item.kind == .hashtag, let url = tagURL {
-                    Button("Open in Browser") { openURL(url) }
-                        .accessibilityInputLabels(["Open", "Open in Browser"])
+                if item.kind == .hashtag, let host = servers.first {
+                    let title = tagApp.map { CloudSpeech.openIn($0.name) } ?? "Open in…"
+                    Button(title) { open(OpenRequest(source: .mastodon, target: .tag(item.key, host: host))) }
+                        .accessibilityInputLabels(CloudSpeech.openInput + [title])
                 }
             }
 
@@ -63,7 +68,7 @@ struct WordDetailView: View {
                         }
                         ForEach(posts) { post in
                             Button {
-                                if let s = post.status.url, let url = URL(string: s) { openURL(url) }
+                                if let s = post.status.url, let url = URL(string: s) { open(OpenRequest(source: post.source, target: .post(url))) }
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
@@ -107,6 +112,8 @@ struct WordDetailView: View {
             }
         }
         .navigationTitle(item.shown)
+        .openIn($openRequest)
+        .onAppear { tagApp = OpenApp.current(for: .mastodon) }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -140,7 +147,7 @@ struct WordDetailView: View {
             if let list = sharers[headline.url] {
                 ForEach(list) { post in
                     Button {
-                        if let s = post.status.url, let url = URL(string: s) { openURL(url) }
+                        if let s = post.status.url, let url = URL(string: s) { self.open(OpenRequest(source: post.source, target: .post(url))) }
                     } label: {
                         HStack {
                             // Wraps rather than cutting the name.
@@ -177,10 +184,14 @@ struct WordDetailView: View {
         return headline.source + " · " + published.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
     }
 
-    /// The hashtag's page on the first server (until the "Open in" chooser exists).
-    private var tagURL: URL? {
-        guard let host = servers.first else { return nil }
-        return URL(string: "https://\(host)/tags/\(item.key)")
+    /// Opens in the chosen app, or asks first (decision H).
+    private func open(_ request: OpenRequest) {
+        if let app = OpenApp.current(for: request.source) {
+            OpenInModifier.open(request, in: app, with: openURL)
+        } else {
+            openRequest = request
+        }
+        tagApp = OpenApp.current(for: .mastodon)
     }
 
     /// Copy → "Copy Text", "Copy Link to Post", "Copy Link to Profile" (user, 2026-12-06).

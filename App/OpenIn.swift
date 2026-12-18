@@ -1,0 +1,149 @@
+import SwiftUI
+import TrendsKit
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// Where posts and hashtags open (decision H): an app for each source, chosen on the first tap,
+/// kept per device, changeable in Settings. Headlines (articles) always open in the browser.
+///
+/// Link formats (checked 2026-12-17): the Mastodon app and Mona both open a post when its https
+/// link has their scheme instead ("mastodon://host/@user/123", "mona://host/@user/123").
+/// Mastodon opens hashtags only through search ("mastodon://search?query=%23tag").
+/// When an app doesn't take a link, the browser opens it instead.
+enum OpenApp: String, CaseIterable, Identifiable {
+    case browser, mona, mastodon
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .browser: "Browser"
+        case .mona: "Mona"
+        case .mastodon: "Mastodon"
+        }
+    }
+
+    private var scheme: String? {
+        switch self {
+        case .browser: nil
+        case .mona: "mona"
+        case .mastodon: "mastodon"
+        }
+    }
+
+    /// Apps that can open this source's links.
+    static func apps(for source: SourceKind) -> [OpenApp] {
+        switch source {
+        case .mastodon: allCases
+        case .bluesky: [.browser]
+        }
+    }
+
+    /// The ones installed on this device (the browser always is).
+    static func installed(for source: SourceKind) -> [OpenApp] {
+        apps(for: source).filter(\.isInstalled)
+    }
+
+    var isInstalled: Bool {
+        guard let scheme, let probe = URL(string: scheme + "://") else { return true }
+        #if os(iOS)
+        return UIApplication.shared.canOpenURL(probe)
+        #else
+        return NSWorkspace.shared.urlForApplication(toOpen: probe) != nil
+        #endif
+    }
+
+    /// A post's web link as this app opens it.
+    func url(forPost web: URL) -> URL {
+        guard let scheme, var parts = URLComponents(url: web, resolvingAgainstBaseURL: false) else { return web }
+        parts.scheme = scheme
+        return parts.url ?? web
+    }
+
+    /// A hashtag's page on a server, as this app opens it.
+    func url(forTag tag: String, host: String) -> URL? {
+        switch self {
+        case .browser: URL(string: "https://\(host)/tags/\(tag)")
+        case .mona: URL(string: "mona://\(host)/tags/\(tag)")
+        case .mastodon:
+            URL(string: "mastodon://search?query=" + ("#" + tag).addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+        }
+    }
+
+    // MARK: The choice, per device
+
+    private static func key(_ source: SourceKind) -> String { "openIn." + source.rawValue }
+
+    /// The chosen app, or nil to ask on the next tap. A chosen app that was deleted counts as not chosen.
+    static func chosen(for source: SourceKind) -> OpenApp? {
+        guard let app = UserDefaults.standard.string(forKey: key(source)).flatMap(OpenApp.init), app.isInstalled else { return nil }
+        return app
+    }
+
+    static func choose(_ app: OpenApp?, for source: SourceKind) {
+        UserDefaults.standard.set(app?.rawValue, forKey: key(source))
+    }
+
+    /// The app to use without asking: the chosen one, or the browser when it's the only choice.
+    static func current(for source: SourceKind) -> OpenApp? {
+        if let app = chosen(for: source) { return app }
+        let apps = installed(for: source)
+        return apps.count == 1 ? apps[0] : nil
+    }
+}
+
+/// Something to open once an app is known.
+struct OpenRequest: Identifiable {
+    enum Target { case post(URL), tag(String, host: String) }
+    let id = UUID()
+    let source: SourceKind
+    let target: Target
+}
+
+/// Opens posts and hashtags in the chosen app, asking on the first tap (decision H).
+struct OpenInModifier: ViewModifier {
+    @Binding var request: OpenRequest?
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Open posts with", isPresented: Binding(
+                get: { request != nil }, set: { if !$0 { request = nil } }),
+                titleVisibility: .visible, presenting: request) { pending in
+                ForEach(OpenApp.installed(for: pending.source)) { app in
+                    Button(app.name) {
+                        OpenApp.choose(app, for: pending.source)
+                        open(pending, in: app)
+                    }
+                }
+            } message: { _ in
+                Text("Trend Cloud will remember this. You can change it in Settings.")
+            }
+    }
+
+    private func open(_ pending: OpenRequest, in app: OpenApp) {
+        Self.open(pending, in: app, with: openURL)
+    }
+
+    /// Opens in the app; if the app doesn't take the link, the browser opens it.
+    static func open(_ pending: OpenRequest, in app: OpenApp, with openURL: OpenURLAction) {
+        let web: URL?, target: URL?
+        switch pending.target {
+        case .post(let url):
+            web = url; target = app.url(forPost: url)
+        case .tag(let tag, let host):
+            web = OpenApp.browser.url(forTag: tag, host: host); target = app.url(forTag: tag, host: host)
+        }
+        guard let target else { return }
+        openURL(target) { accepted in
+            if !accepted, let web, web != target { openURL(web) }
+        }
+    }
+}
+
+extension View {
+    func openIn(_ request: Binding<OpenRequest?>) -> some View { modifier(OpenInModifier(request: request)) }
+}

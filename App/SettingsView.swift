@@ -22,6 +22,7 @@ struct SettingsView: View {
     @AppStorage("listNonIndexable", store: group) private var listNonIndexable = false
     @AppStorage(TrendStore.missingAltKey(.mastodon), store: group) private var outlineFediverse = false
     @AppStorage(TrendStore.missingAltKey(.bluesky), store: group) private var outlineBluesky = false
+    @State private var openFediverse = OpenApp.chosen(for: .mastodon)
     #if os(macOS)
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     #endif
@@ -65,6 +66,18 @@ struct SettingsView: View {
                     Toggle(SourceKind.bluesky.displayName, isOn: $outlineBluesky)
                 } header: {
                     Text("Red outline for missing alt text")
+                }
+
+                Section {
+                    Picker("Fediverse posts", selection: $openFediverse) {
+                        Text("Ask").tag(OpenApp?.none)
+                        ForEach(OpenApp.installed(for: .mastodon)) { Text($0.name).tag(OpenApp?.some($0)) }
+                    }
+                    .onChange(of: openFediverse) { _, app in OpenApp.choose(app, for: .mastodon) }
+                } header: {
+                    Text("Open in")
+                } footer: {
+                    Text("Headlines always open in the browser.")
                 }
 
                 Section("Hidden words") {
@@ -270,10 +283,25 @@ struct AddServerView: View {
         }
     }
 
+    /// NodeInfo software names as people write them.
+    static func platform(_ software: String) -> String {
+        let names = ["peertube": "PeerTube", "pixelfed": "Pixelfed", "misskey": "Misskey", "sharkey": "Sharkey",
+                     "akkoma": "Akkoma", "pleroma": "Pleroma", "gotosocial": "GoToSocial", "friendica": "Friendica",
+                     "lemmy": "Lemmy", "mbin": "Mbin", "kbin": "kbin", "hubzilla": "Hubzilla", "iceshrimp": "Iceshrimp",
+                     "firefish": "Firefish", "wordpress": "WordPress", "writefreely": "WriteFreely", "bookwyrm": "BookWyrm",
+                     "funkwhale": "Funkwhale", "hometown": "Hometown", "snac": "snac"]
+        return names[software.lowercased()] ?? software
+    }
+
     private func summary(_ r: FeasibilityReport) -> String {
         guard r.tagTrends == true else {
-            return r.problems.first.map { "\(r.host) can't be added: \($0)." }
-                ?? "\(r.host) doesn't share its trends without a login, so it can't be added."
+            if r.software == "unknown" {
+                return "Trend Cloud couldn't reach \(r.host), or it isn't a fediverse server. Check the name and try again."
+            }
+            if r.software != "mastodon" {
+                return "\(r.host) runs \(Self.platform(r.software)), which Trend Cloud can't read trends from yet."
+            }
+            return "\(r.host) doesn't share its trends without a login, so it can't be added."
         }
         var lines = ["\(r.host) shares its trends."]
         switch r.badge {

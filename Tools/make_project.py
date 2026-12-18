@@ -58,6 +58,7 @@ SWIFT_EMIT_LOC_STRINGS = YES;"""
 app = signing + """
 CODE_SIGN_ENTITLEMENTS = "Config/TrendCloud-iOS.entitlements";
 "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/TrendCloud-macOS.entitlements";
+INFOPLIST_FILE = "Config/TrendCloud-Info.plist";
 ENABLE_HARDENED_RUNTIME = YES;
 ENABLE_PREVIEWS = YES;
 INFOPLIST_KEY_CFBundleDisplayName = "Trend Cloud";
