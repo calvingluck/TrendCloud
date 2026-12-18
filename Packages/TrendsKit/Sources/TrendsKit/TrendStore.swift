@@ -18,6 +18,7 @@ public struct TrendStore: Sendable {
 
     var snapshotURL: URL { directory.appendingPathComponent("snapshot.json") }
     var casingURL: URL { directory.appendingPathComponent("casing.json") }
+    var wordPostsURL: URL { directory.appendingPathComponent("wordposts.json") }
 
     public func snapshot() -> TrendSnapshot? { read(snapshotURL) }
 
@@ -96,6 +97,9 @@ public struct TrendStore: Sendable {
         r.platforms = serverPlatforms
         r.blockedTags = blockUnreviewedTags ? MisskeyClient.blockList : []
         r.lemmyServer = readPosts && lemmyOn ? lemmyServer : nil   // app only (AV)
+        #if os(macOS)
+        r.samplePosts = readPosts   // words from posts: the Mac app only for now (BA)
+        #endif
         return r
     }
 
@@ -136,6 +140,15 @@ public struct TrendStore: Sendable {
     /// rewriting the same file caused heavy disk writes in Beach and Sea).
     @discardableResult public func save(_ snapshot: TrendSnapshot) throws -> Bool { try write(snapshot, to: snapshotURL) }
     @discardableResult public func save(_ casing: HashtagCasing) throws -> Bool { try write(casing, to: casingURL) }
+
+    /// The sampled posts behind words from posts (AZ), by match key, for their pages. App only.
+    @discardableResult public func save(wordPosts: [String: [ListedPost]]) throws -> Bool {
+        try write(wordPosts.mapValues { $0.map(SavedPost.init) }, to: wordPostsURL)
+    }
+    public func wordPosts(_ matchKey: String) -> [ListedPost] {
+        let all: [String: [SavedPost]]? = read(wordPostsURL)
+        return all?[matchKey]?.map(\.listed) ?? []
+    }
 
     private func read<T: Decodable>(_ url: URL) -> T? {
         guard let data = try? Data(contentsOf: url) else { return nil }

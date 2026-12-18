@@ -11,6 +11,8 @@ import TrendsKit
 //        trendcloud-cli --render <dir> [server …]           (sample word clouds as PNGs)
 //        trendcloud-cli --headlines <file.json> [server …]  (save today's headlines + Lemmy, print their words)
 //        trendcloud-cli --headlines-from <file.json>        (replay a saved file)
+//        trendcloud-cli --posts <file.json> [server …]      (save a post sample, print its words, AZ)
+//        trendcloud-cli --posts-from <file.json>            (replay a saved post sample)
 
 var servers: [String] = []
 var languages: Set<String>? = nil
@@ -22,6 +24,8 @@ var guessTrial = false
 var json = false
 var headlinesSave: String? = nil
 var headlinesFrom: String? = nil
+var postsSave: String? = nil
+var postsFrom: String? = nil
 var args = CommandLine.arguments.dropFirst()
 while let arg = args.popFirst() {
     switch arg {
@@ -34,6 +38,8 @@ while let arg = args.popFirst() {
     case "--json": json = true
     case "--headlines": headlinesSave = args.popFirst()
     case "--headlines-from": headlinesFrom = args.popFirst()
+    case "--posts": postsSave = args.popFirst()
+    case "--posts-from": postsFrom = args.popFirst()
     default: servers.append(arg)
     }
 }
@@ -51,6 +57,21 @@ if headlinesSave != nil || headlinesFrom != nil {
         try encoder.encode(sample).write(to: URL(fileURLWithPath: headlinesSave!))
     }
     printHeadlineWords(sample, counter: counter, top: top)
+    exit(0)
+}
+
+if postsSave != nil || postsFrom != nil {
+    let sample: PostSample
+    let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+    if let postsFrom {
+        sample = try decoder.decode(PostSample.self, from: Data(contentsOf: URL(fileURLWithPath: postsFrom)))
+    } else {
+        sample = await fetchPosts(servers)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(sample).write(to: URL(fileURLWithPath: postsSave!))
+    }
+    printPostWords(sample, counter: counter, top: top)
     exit(0)
 }
 

@@ -25,6 +25,9 @@ public struct CloudItem: Sendable {
     public var recentServers: Set<String> = []
     /// Lemmy posts whose titles contain it (Lemmy is one source, decision AV; not in `servers` or `accounts`).
     public var lemmyPosts = 0
+    /// Accounts using it in the sampled posts (AZ; the Mac's federated sample, BA). Not in `accounts`:
+    /// they may be the same people who shared a headline.
+    public var postAccounts = 0
 }
 
 public enum Blend {
@@ -374,6 +377,7 @@ public struct TrendMerger {
             existing.servers.formUnion(item.servers)
             existing.recentServers.formUnion(item.recentServers)
             existing.lemmyPosts += item.lemmyPosts
+            existing.postAccounts += item.postAccounts
             for t in item.linkTitles where !existing.linkTitles.contains(t) { existing.linkTitles.append(t) }
             if let g = item.growth { existing.growth = max(existing.growth ?? 0, g) }
             byKey[match] = existing

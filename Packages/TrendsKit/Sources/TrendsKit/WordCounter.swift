@@ -87,6 +87,11 @@ public struct WordCounter: Sendable {
         /// word key → accounts that used it
         public var accounts: [String: Set<String>] = [:]
         public var displays: [String: [String: Int]] = [:]
+        /// word key → uses tagged as a name (a word is a name when at least half its uses are, AZ)
+        public var nameUses: [String: Int] = [:]
+        /// word key → accounts that used it as a name on its own, not inside a longer name
+        /// ("House" in "the House voted", not in "White House"; AZ)
+        public var soloNameAccounts: [String: Set<String>] = [:]
         public var statusesPerWord: [String: [String]] = [:]   // newest post URLs (≤ 50)
         public var counted = 0
         public var notListed = 0                               // counted, but posts not listed (not indexable)
@@ -94,6 +99,12 @@ public struct WordCounter: Sendable {
 
         /// Words and phrases by accounts. Phrases that pass the rules absorb single words
         /// used mostly inside them (`absorbs` lists those words; their posts belong to the phrase).
+        /// Tagged as a name in at least half of its uses.
+        public func isName(_ key: String) -> Bool {
+            let uses = displays[key]?.values.reduce(0, +) ?? 0
+            return uses > 0 && 2 * (nameUses[key] ?? 0) >= uses
+        }
+
         public func ranked() -> [(display: String, key: String, accounts: Int, absorbs: [String])] {
             var phrases: [String: Set<String>] = [:]
             for (key, set) in accounts where key.contains(" ") {
@@ -153,8 +164,14 @@ public struct WordCounter: Sendable {
                     result.statusesPerWord[word, default: []].append(url)
                 }
             }
+            let nameIndexes = Set(found.filter(\.isName).map(\.index))
             for word in terms {
                 result.displays[word.key, default: [:]][word.display, default: 0] += 1
+                if word.isName { result.nameUses[word.key, default: 0] += 1 }
+            }
+            for word in found where word.isName
+                && !nameIndexes.contains(word.index - 1) && !nameIndexes.contains(word.index + 1) {
+                result.soloNameAccounts[word.key, default: []].insert(status.account.id)
             }
         }
         return result
@@ -260,7 +277,7 @@ enum StopWords {
     /// they are part of a name. Base forms.
     static let genericNouns: [String: Set<String>] = [
         "en": Set("""
-        user result woman man person minute hour second month number part kind type sort case point fact end \
+        user result link woman man person minute hour second month number part kind type sort case point fact end \
         start side top bottom lot bit piece place area group member life world home family friend story news \
         report list set step move call push need use issue problem question answer reason idea plan \
         effort attempt chance level amount percent million billion thousand hundred dozen dollar version \

@@ -79,7 +79,7 @@ struct WordDetailView: View {
                 }
             }
 
-            if item.kind == .hashtag {
+            if item.kind == .hashtag || posts?.isEmpty == false {
                 Section(posts.map { "Posts (\($0.count))" } ?? "Posts") {
                     if let posts {
                         if posts.isEmpty {
@@ -152,7 +152,12 @@ struct WordDetailView: View {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "unfoldHeadlines") { unfolded = Set(item.headlines.map(\.url)) }
             #endif
-            guard item.kind == .hashtag, posts == nil else { return }
+            guard posts == nil else { return }
+            // Words from posts (AZ): the sampled posts saved with the last refresh (the Mac, BA).
+            guard item.kind == .hashtag else {
+                posts = TrendStore.shared().wordPosts(TrendMerger.matchKey(item.key))
+                return
+            }
             posts = await WordPosts.load(hashtag: item.key, servers: servers, platforms: TrendStore.serverPlatforms,
                                          counter: TrendStore.counter())
         }

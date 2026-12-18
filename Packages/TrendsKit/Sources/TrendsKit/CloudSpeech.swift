@@ -95,12 +95,14 @@ public struct CloudSpeech: Sendable {
 
     /// Who and where: "1,366 accounts on 4 servers"; with Lemmy (AV) "… · 3 Lemmy posts" (spoken
     /// "… and 3 Lemmy posts"); only on Lemmy: "3 Lemmy posts".
+    /// With sampled posts (AZ): "… · 14 accounts in recent posts"; only there: "14 accounts in recent posts".
     func reach(_ item: TrendSnapshot.Item, spoken: Bool = false) -> String {
-        let lemmy = (item.lemmyPosts ?? 0) > 0 ? count(item.lemmyPosts ?? 0, "Lemmy post") : nil
-        guard item.servers > 0 else { return lemmy ?? count(item.accounts, "account") }
-        let fedi = count(item.accounts, "account") + " on " + places(item, spoken: spoken)
-        guard let lemmy else { return fedi }
-        return fedi + (spoken ? " and " : " · ") + lemmy
+        var parts: [String] = []
+        if item.servers > 0 { parts.append(count(item.accounts, "account") + " on " + places(item, spoken: spoken)) }
+        if let n = item.lemmyPosts, n > 0 { parts.append(count(n, "Lemmy post")) }
+        if let n = item.postAccounts, n > 0 { parts.append(count(n, "account") + " in recent posts") }
+        guard !parts.isEmpty else { return count(item.accounts, "account") }
+        return parts.joined(separator: spoken ? " and " : " · ")
     }
 
     /// Where it trends: "4 servers"; with Misskey-family servers, whose counts cover only the last

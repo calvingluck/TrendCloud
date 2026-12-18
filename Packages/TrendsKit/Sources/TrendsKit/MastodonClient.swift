@@ -46,10 +46,11 @@ public actor MastodonClient {
     }
 
     /// One page (up to 40 posts) of the public timeline, newest first.
-    public func publicTimeline(local: Bool, limit: Int = 40, minID: String? = nil) async throws -> [Status] {
+    public func publicTimeline(local: Bool, limit: Int = 40, minID: String? = nil, maxID: String? = nil) async throws -> [Status] {
         var query = ["limit": "\(limit)"]
         if local { query["local"] = "true" }
         if let minID { query["min_id"] = minID }
+        if let maxID { query["max_id"] = maxID }
         return try await get("/api/v1/timelines/public", query)
     }
 

@@ -27,6 +27,9 @@ public struct TrendRefresher: Sendable {
     public var blockedTags: Set<String> = []
     /// The Lemmy server to read top posts from (AV); nil = Lemmy off. Not in widgets (~5 KB a post).
     public var lemmyServer: String?
+    /// Sample each federated feed (up to 400 posts / 3 h) for words from posts (AZ). The Mac only
+    /// for now (BA, ~6 MB for 4 servers); the iPhone waits for the feed-rate measurement.
+    public var samplePosts = false
 
     public static let startingServers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"]
 
@@ -40,9 +43,17 @@ public struct TrendRefresher: Sendable {
         var misskeyTags: [MisskeyTrendTag]?
         var links: [TrendLink] = []
         var posts: [Status] = []
+        var federated: [Status] = []
     }
 
     public func refresh(casing: HashtagCasing, now: Date = .now) async -> (TrendSnapshot, HashtagCasing) {
+        let (snapshot, casing, _) = await refreshWithPosts(casing: casing, now: now)
+        return (snapshot, casing)
+    }
+
+    /// Also returns the sampled posts behind each word, by match key (empty unless `samplePosts`).
+    public func refreshWithPosts(casing: HashtagCasing, now: Date = .now) async
+        -> (TrendSnapshot, HashtagCasing, [String: [ListedPost]]) {
         async let lemmyPosts: [LemmyPost] = {
             guard let lemmyServer else { return [] }
             return LemmyClient.usable((try? await LemmyClient(host: lemmyServer).topPosts()) ?? [])
@@ -62,6 +73,7 @@ public struct TrendRefresher: Sendable {
                     r.links = (try? await client.trendLinks()) ?? []
                     // One page of the local feed, only for the authors' hashtag capitals.
                     if readPosts { r.posts = (try? await client.publicTimeline(local: true)) ?? [] }
+                    if samplePosts { r.federated = await Self.sample(client, now: now) }
                     return (host, r)
                 }
             }
@@ -74,12 +86,25 @@ public struct TrendRefresher: Sendable {
 
         let merger = TrendMerger()
         let lemmy = await lemmyPosts
+        // Words from sampled posts (AZ): names, and words already trending as a hashtag or headline word.
+        var postsByWord: [String: [ListedPost]] = [:]
         // Both windows from the same answers: 24 hours, and 7 days from the daily histories.
         func merged(_ hours: Int) -> [CloudItem] {
             let tags = merger.mergeTags(results.compactMapValues(\.tags), misskey: results.compactMapValues(\.misskeyTags),
                                         blocked: blockedTags, windowHours: hours, now: now)
-            let words = merger.mergeLinkWords(results.mapValues(\.links), lemmy: lemmy, counter: counter, lexicon: lexicon,
+            var words = merger.mergeLinkWords(results.mapValues(\.links), lemmy: lemmy, counter: counter, lexicon: lexicon,
                                               windowHours: hours, now: now)
+            if samplePosts && hours == 24 {   // a 3-hour sample says nothing about 7 days
+                var seen: Set<String> = []
+                let posts = servers.flatMap { host in
+                    ((results[host]?.posts ?? []) + (results[host]?.federated ?? [])).map { ListedPost(status: $0, server: host) }
+                }.filter { seen.insert($0.status.url ?? $0.id).inserted }
+                let backed = Set((tags + words).map { TrendMerger.matchKey($0.key) })
+                let result = counter.count(posts.map(\.status))
+                let found = PostWords.select(result, backed: backed)
+                words += PostWords.items(found)
+                postsByWord = PostWords.postsByWord(result, found, posts: posts, counter: counter)
+            }
             return Self.select(merger.combine(tags, words), keep: keep)
         }
         let items = merged(24)
@@ -131,13 +156,30 @@ public struct TrendRefresher: Sendable {
                     servers: item.servers.count, direction: growthDirections[i], growth: item.growth,
                     headlines: item.linkTitles.compactMap(headline),
                     recentServers: item.recentServers.isEmpty ? nil : item.recentServers.count,
-                    lemmyPosts: item.lemmyPosts == 0 ? nil : item.lemmyPosts)
+                    lemmyPosts: item.lemmyPosts == 0 ? nil : item.lemmyPosts,
+                    postAccounts: item.postAccounts == 0 ? nil : item.postAccounts)
             }
         }
         let day = snapshotItems(items)
         hours = 168
         let week = snapshotItems(weekItems)
-        return (TrendSnapshot(date: now, servers: answered, failed: failed, items: day, week: week), casing)
+        let shown = Set(day.map { TrendMerger.matchKey($0.key) })
+        return (TrendSnapshot(date: now, servers: answered, failed: failed, items: day, week: week), casing,
+                postsByWord.filter { shown.contains($0.key) })
+    }
+
+    /// The federated feed, newest first, until `PostWords.samplePosts` posts or `sampleHours` back.
+    static func sample(_ client: MastodonClient, now: Date) async -> [Status] {
+        var out: [Status] = []
+        var maxID: String? = nil
+        let since = now.addingTimeInterval(-PostWords.sampleHours * 3600)
+        while out.count < PostWords.samplePosts {
+            guard let page = try? await client.publicTimeline(local: false, maxID: maxID), !page.isEmpty else { break }
+            out += page.filter { $0.createdAt >= since }
+            maxID = page.last?.id
+            if let last = page.last, last.createdAt < since { break }
+        }
+        return out
     }
 
     /// The best `keep` hashtags and the best `keep` words, in score order.

@@ -54,21 +54,25 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         public var recentServers: Int?
         /// Lemmy posts whose titles contain it (AV); nil = none.
         public var lemmyPosts: Int?
+        /// Accounts using it in recently sampled posts (AZ, BA); nil = none or not sampled.
+        public var postAccounts: Int?
 
         public var id: String { kind.rawValue + ":" + key }
         /// Order and size (AR): accounts, with each Lemmy post counted as one account,
         /// so words that trend only on Lemmy don't always sort last.
-        public var weight: Int { accounts + (lemmyPosts ?? 0) }
+        /// Recent-post accounts may be the same people as `accounts`, so the larger of the two counts.
+        public var weight: Int { max(accounts, postAccounts ?? 0) + (lemmyPosts ?? 0) }
         /// As drawn: "#SilentSunday" or "Chuck Schumer".
         public var shown: String { kind == .hashtag ? "#" + name : name }
 
         public init(key: String, kind: CloudItem.Kind, name: String, guessed: Bool = false, score: Double,
                     accounts: Int, servers: Int, direction: TrendDirection = .steady, growth: Double? = nil,
-                    headlines: [Headline] = [], recentServers: Int? = nil, lemmyPosts: Int? = nil) {
+                    headlines: [Headline] = [], recentServers: Int? = nil, lemmyPosts: Int? = nil, postAccounts: Int? = nil) {
             self.key = key; self.kind = kind; self.name = name; self.guessed = guessed; self.score = score
             self.accounts = accounts; self.servers = servers; self.direction = direction; self.growth = growth
             self.headlines = headlines; self.recentServers = recentServers
             self.lemmyPosts = lemmyPosts
+            self.postAccounts = postAccounts
         }
     }
 
