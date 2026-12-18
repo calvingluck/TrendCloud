@@ -388,6 +388,25 @@ public struct TrendMerger {
         return byKey.values.sorted { $0.score != $1.score ? $0.score > $1.score : $0.key < $1.key }
     }
 
+    /// A full name whose headlines are all listed under one of its words is left out, so the cloud
+    /// shows "Trump" once instead of "Trump" and "Donald Trump" with the same headlines (decision BE).
+    /// A name stands on its own when its words don't trend apart ("Dan Patrick"), and only names
+    /// (every word capitalized) fold: "Epstein files" stays. Run on `combine`'s list.
+    public static func foldNamesIntoWords(_ items: [CloudItem]) -> [CloudItem] {
+        let byKey = Dictionary(items.map { (matchKey($0.key), $0) }, uniquingKeysWith: { a, _ in a })
+        return items.filter { item in
+            guard item.kind == .word, item.key.contains(" "), !item.linkTitles.isEmpty else { return true }
+            let words = item.display.split(separator: " ")
+            guard words.count == item.key.split(separator: " ").count,
+                  words.allSatisfy({ $0.first?.isUppercase == true }) else { return true }
+            let titles = Set(item.linkTitles)
+            return !item.key.split(separator: " ").contains { part in
+                guard let other = byKey[String(part)] else { return false }
+                return titles.isSubset(of: other.linkTitles)
+            }
+        }
+    }
+
     static let lemmySource = "lemmy:"
 
     /// The key used to match hashtags, words and phrases (also for hidden words): no spaces.

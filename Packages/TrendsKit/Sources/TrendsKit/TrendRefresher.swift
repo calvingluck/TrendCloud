@@ -115,7 +115,7 @@ public struct TrendRefresher: Sendable {
                 words += PostWords.items(found)
                 postsByWord = PostWords.postsByWord(result, found, posts: posts, counter: counter)
             }
-            return Self.select(merger.combine(tags, words), keep: keep)
+            return Self.select(TrendMerger.foldNamesIntoWords(merger.combine(tags, words)), keep: keep)
         }
         let items = merged(24)
         let weekItems = merged(168)

@@ -109,3 +109,22 @@ private func words(_ titles: [String], lexicon: (any Lexicon)? = lexicon, names:
     evidence.record([:], now: now + 9 * day)                                 // older than 8 days: dropped
     #expect(evidence.days.count == 1 && evidence.names().isEmpty)
 }
+
+// BE: a full name whose headlines are all under one of its words is left out.
+@Test func aFullNameFoldsIntoItsWordWhenItAddsNoHeadlines() {
+    func item(_ key: String, _ display: String, _ titles: [String]) -> CloudItem {
+        CloudItem(key: key, display: display, kind: .word, score: 1, accounts: 1, servers: [], direction: .steady, linkTitles: titles)
+    }
+    let items = [item("trump", "Trump", ["a", "b", "c"]),
+                 item("donald trump", "Donald Trump", ["a", "b"]),
+                 item("dan patrick", "Dan Patrick", ["d"]),
+                 item("epstein", "Epstein", ["a", "e"]),
+                 item("epstein files", "Epstein files", ["a"]),
+                 item("stephen miller", "Stephen Miller", ["f", "g"]),
+                 item("miller", "Miller", ["f"])]
+    let keys = Set(TrendMerger.foldNamesIntoWords(items).map(\.key))
+    #expect(!keys.contains("donald trump") && keys.contains("trump"))
+    #expect(keys.contains("dan patrick"))       // its words don't trend apart
+    #expect(keys.contains("epstein files"))     // not a name
+    #expect(keys.contains("stephen miller"))    // has a headline "Miller" doesn't
+}
