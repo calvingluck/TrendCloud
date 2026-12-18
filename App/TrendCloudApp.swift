@@ -10,7 +10,7 @@ struct TrendCloudApp: App {
         // `-includeReplies YES` / `-includeQuotes YES` set the Posts settings (simulator tests).
         if let v = UserDefaults.standard.object(forKey: "includeReplies") as? String { TrendStore.includeReplies = v == "YES" }
         if let v = UserDefaults.standard.object(forKey: "includeQuotes") as? String { TrendStore.includeQuotes = v == "YES" }
-        // `-missingAltOutline.mastodon NO` turns the red outline off for one source (AP).
+        // `-missingAltOutline.mastodon YES` turns the red outline on for one source (AP; off by default).
         for source in SourceKind.allCases {
             if let v = UserDefaults.standard.object(forKey: TrendStore.missingAltKey(source)) as? String {
                 TrendStore.setOutlinesMissingAlt(v == "YES", for: source)

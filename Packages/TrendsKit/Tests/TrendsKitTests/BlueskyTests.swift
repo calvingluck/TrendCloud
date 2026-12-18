@@ -40,3 +40,12 @@ private func feedPosts() throws -> [BlueskyPost] {
     #expect(TrendStore.missingAltKey(.bluesky) == "missingAltOutline.bluesky")
     #expect(SourceKind.mastodon.displayName == "Fediverse")
 }
+
+@Test func missingAltOutlineOffWhenNeverSet() {
+    let key = TrendStore.missingAltKey(.bluesky)
+    let defaults = UserDefaults(suiteName: TrendStore.appGroup)
+    let saved = defaults?.object(forKey: key)
+    defaults?.removeObject(forKey: key)
+    #expect(TrendStore.outlinesMissingAlt(.bluesky) == false)
+    if let saved { defaults?.set(saved, forKey: key) }
+}

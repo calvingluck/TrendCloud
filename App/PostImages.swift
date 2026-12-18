@@ -6,7 +6,7 @@ import TrendsKit
 struct PostImages: View {
     let images: [PostImage]
     /// Red outline on images without alt text: a setting per source (decision AP).
-    var outlineMissingAlt = true
+    var outlineMissingAlt = false
 
     var body: some View {
         if images.count == 1, let image = images.first {
