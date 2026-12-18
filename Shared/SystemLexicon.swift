@@ -1,3 +1,4 @@
+#if !os(watchOS)   // no spell checker on the Watch (it gets its words from the iPhone)
 import Foundation
 import NaturalLanguage
 import TrendsKit
@@ -59,3 +60,4 @@ nonisolated final class SystemLexicon: Lexicon, @unchecked Sendable {
         #endif
     }
 }
+#endif

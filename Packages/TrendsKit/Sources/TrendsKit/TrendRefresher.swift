@@ -11,14 +11,16 @@ public struct TrendRefresher: Sendable {
     /// How many hashtags and how many words the snapshot keeps (the large cloud shows up to 40,
     /// also with only hashtags or only words picked).
     public var keep = 40
-    /// Dictionary for capital guesses (when `showGuesses`) and for reading Title Case headlines;
-    /// nil = neither (widgets, the Watch).
+    /// Dictionary for capital guesses (when `showGuesses` and `makeGuesses`) and for reading Title Case
+    /// headlines (app and widgets, AY); nil = neither (the Watch).
     public var lexicon: (any Lexicon)?
     /// Read one page of each local feed for the authors' capitals. Off in widgets, which fetch
     /// trend lists only (decision AJ) and reuse the capitals the app saved.
     public var readPosts = true
     /// Show dictionary guesses for hashtag capitals (Settings, decision AC). Off: the server's spelling.
     public var showGuesses = true
+    /// Make new capital guesses. Off in widgets (AJ): they show the guesses the app saved.
+    public var makeGuesses = true
     /// What each server runs; missing = Mastodon (decision AT).
     public var platforms: [String: ServerPlatform] = [:]
     /// Tags left out of Misskey-family trends (the block list when it's on, AU).
@@ -95,7 +97,7 @@ public struct TrendRefresher: Sendable {
                 break
             }
         }
-        if let lexicon, showGuesses {
+        if let lexicon, showGuesses, makeGuesses {
             let tags = (items + weekItems).filter { $0.kind == .hashtag }.map(\.key)
             casing.guessMissing(Array(NSOrderedSet(array: tags)) as! [String], with: HashtagGuesser(lexicon: lexicon))
         }

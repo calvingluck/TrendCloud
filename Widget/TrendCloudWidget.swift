@@ -16,13 +16,17 @@ struct Provider: TimelineProvider {
     }
 
     /// Fetches the trend lists itself (decision AJ) when the saved snapshot is over 30 minutes
-    /// old: no posts, no lookups, no guessing; the capitals the app saved are reused.
+    /// old: no posts, no lookups, no guessing; the capitals the app saved are reused. The spell
+    /// checker reads Title Case headlines the way the app does (AY).
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<Entry>) -> Void) {
         Task {
             let store = TrendStore.shared()
             var snapshot = store.snapshot()
             if snapshot == nil || Date.now.timeIntervalSince(snapshot!.date) >= 30 * 60 {
-                let (fresh, _) = await TrendStore.refresher(readPosts: false).refresh(casing: store.casing())
+                let lexicon = SystemLexicon()
+                let refresher = TrendStore.refresher(lexicon: lexicon, readPosts: false)
+                await lexicon.warmUp(Array(refresher.counter.languages) + ["en"])
+                let (fresh, _) = await refresher.refresh(casing: store.casing())
                 if !fresh.servers.isEmpty {
                     snapshot = fresh
                     _ = try? store.save(fresh)

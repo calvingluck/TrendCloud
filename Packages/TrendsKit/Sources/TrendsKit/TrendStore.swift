@@ -92,6 +92,7 @@ public struct TrendStore: Sendable {
         var r = TrendRefresher(servers: enabledServers, counter: counter(), lexicon: lexicon,
                                readPosts: readPosts)
         r.showGuesses = guessCapitals
+        r.makeGuesses = readPosts   // widgets reuse the app's guesses (AJ)
         r.platforms = serverPlatforms
         r.blockedTags = blockUnreviewedTags ? MisskeyClient.blockList : []
         r.lemmyServer = readPosts && lemmyOn ? lemmyServer : nil   // app only (AV)
