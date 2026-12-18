@@ -56,6 +56,9 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         public var lemmyPosts: Int?
 
         public var id: String { kind.rawValue + ":" + key }
+        /// Order and size (AR): accounts, with each Lemmy post counted as one account,
+        /// so words that trend only on Lemmy don't always sort last.
+        public var weight: Int { accounts + (lemmyPosts ?? 0) }
         /// As drawn: "#SilentSunday" or "Chuck Schumer".
         public var shown: String { kind == .hashtag ? "#" + name : name }
 
@@ -112,7 +115,7 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
     /// server can't fill the cloud), then ordered most mentioned first, by accounts (decision AR).
     public func top(_ count: Int) -> [Item] {
         var top = items.prefix(count).sorted {
-            $0.accounts != $1.accounts ? $0.accounts > $1.accounts : $0.score > $1.score
+            $0.weight != $1.weight ? $0.weight > $1.weight : $0.score > $1.score
         }
         let directions = TrendMerger.directions(top.map(\.growth))
         for i in top.indices { top[i].direction = directions[i] }

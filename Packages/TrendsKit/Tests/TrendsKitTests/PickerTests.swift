@@ -55,3 +55,15 @@ private func days(_ accounts: [Int]) -> [TrendDay] {
         .hasPrefix("Trending hashtags over the last 7 days, as of "))
     #expect(speech.onlyFew(3, windowHours: 24, kinds: .hashtags) == "Only 3 trending hashtags over the last 24 hours.")
 }
+
+@Test func lemmyPostsCountAsAccountsForOrder() {
+    typealias Item = TrendSnapshot.Item
+    let items = [
+        Item(key: "a", kind: .hashtag, name: "a", score: 3, accounts: 2, servers: 1),
+        Item(key: "veto", kind: .word, name: "veto", score: 1, accounts: 0, servers: 0, lemmyPosts: 5),
+        Item(key: "b", kind: .hashtag, name: "b", score: 2, accounts: 1, servers: 1),
+    ]
+    let top = TrendSnapshot(date: Date(), servers: ["s"], items: items).top(3)
+    #expect(top.map(\.key) == ["veto", "a", "b"])
+    #expect(top[0].weight == 5)
+}

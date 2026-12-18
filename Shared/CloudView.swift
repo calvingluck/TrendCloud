@@ -92,7 +92,7 @@ struct CloudView: View {
                 e.style = style
                 return e
             }()
-            let words = items.map { CloudWord(key: $0.id, text: CloudText.drawn($0), weight: Double($0.accounts)) }   // size = accounts
+            let words = items.map { CloudWord(key: $0.id, text: CloudText.drawn($0), weight: Double($0.weight)) }   // size = accounts + Lemmy posts
             let layout = engine.layout(words, in: geometry.size)
             let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
             ZStack(alignment: .topLeading) {
