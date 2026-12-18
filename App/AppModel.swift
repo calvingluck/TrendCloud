@@ -44,7 +44,9 @@ final class AppModel {
     private static func settingsKey() -> String {
         [TrendStore.enabledServers.joined(separator: ","), (TrendStore.languages ?? []).sorted().joined(separator: ","),
          "\(TrendStore.guessCapitals)", "\(TrendStore.includeReplies)", "\(TrendStore.includeQuotes)",
-         "\(TrendStore.listNonIndexable)"].joined(separator: "|")
+         "\(TrendStore.listNonIndexable)", "\(TrendStore.blockUnreviewedTags)",
+         TrendStore.serverPlatforms.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.rawValue)" }.joined(separator: ",")
+        ].joined(separator: "|")
     }
 
     func refreshIfSettingsChanged() async {
@@ -65,9 +67,7 @@ final class AppModel {
         defer { refreshing = false }
         let casing = store.casing()
         usedSettings = Self.settingsKey()
-        var refresher = TrendRefresher(servers: TrendStore.enabledServers, counter: TrendStore.counter(),
-                                       lexicon: TrendStore.guessCapitals ? lexicon : nil)
-        refresher.showGuesses = TrendStore.guessCapitals
+        let refresher = TrendStore.refresher(lexicon: lexicon)
         if TrendStore.guessCapitals {
             await lexicon.warmUp(Array(refresher.counter.languages) + ["en", "de", "fr", "es"])
         }

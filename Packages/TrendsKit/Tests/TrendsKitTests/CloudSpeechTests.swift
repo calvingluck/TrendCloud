@@ -179,3 +179,30 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(snapshot.top(2).map(\.key) == ["epsteinfiles", "veto"])
     #expect(snapshot.top(3).map(\.key) == ["big", "epsteinfiles", "veto"])
 }
+
+@Test func misskeyServersAreMarkedAsRecent() {
+    var both = silent; both.servers = 3; both.recentServers = 1; both.direction = .steady
+    #expect(speech.summary(both) == "1,366 accounts on 2 servers · 1 Misskey server (last 3 hours)")
+    #expect(speech.listValue(both) == "1,366 accounts on 2 servers and 1 Misskey server in the last 3 hours")
+    var only = photo; only.servers = 2; only.recentServers = 2
+    #expect(speech.summary(only) == "412 accounts on 2 Misskey servers (last 3 hours)")
+    #expect(speech.details(only) == "Hashtag Photography. 412 accounts on 2 Misskey servers in the last 3 hours.")
+}
+
+@Test func misskeyTrendsMergeWithMastodon() {
+    let mastodon = ["a.example": [TrendTag(name: "Photography", url: "", history: [TrendDay(day: Date(timeIntervalSince1970: 0), uses: 50, accounts: 40)])]]
+    let misskey = ["m.example": [MisskeyTrendTag(tag: "photography", chart: [7, 2, 5, 3], usersCount: 7),
+                                 MisskeyTrendTag(tag: "nsfw", chart: [2, 2], usersCount: 2),
+                                 MisskeyTrendTag(tag: "linux", chart: [5, 0, 0], usersCount: 5)]]
+    let merger = TrendMerger()
+    let open = merger.mergeTags(mastodon, misskey: misskey, now: Date(timeIntervalSince1970: 86_400))
+    let photo = open.first { $0.key == "photography" }!
+    #expect(photo.servers == ["a.example", "m.example"])
+    #expect(photo.recentServers == ["m.example"])
+    #expect(photo.accounts == 40 + 7)          // Misskey adds its peak bucket only
+    #expect(photo.score == 2 + 1 + 1)          // top on both servers
+    #expect(open.contains { $0.key == "nsfw" })   // block list off by default
+    let blocked = merger.mergeTags(mastodon, misskey: misskey, blocked: MisskeyClient.blockList, now: Date(timeIntervalSince1970: 86_400))
+    #expect(!blocked.contains { $0.key == "nsfw" })
+    #expect(blocked.first { $0.key == "linux" }!.score == 1 + 5.0 / 17)
+}

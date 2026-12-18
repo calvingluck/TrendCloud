@@ -15,6 +15,8 @@ struct SettingsView: View {
 
     @State private var servers = TrendStore.servers
     @State private var disabled = TrendStore.disabledServers
+    @State private var platforms = TrendStore.serverPlatforms
+    @AppStorage("blockUnreviewedTags", store: group) private var blockUnreviewedTags = false
     @AppStorage("guessCapitals", store: group) private var guessCapitals = true
     @AppStorage("cloudStyle", store: group) private var cloudStyle: CloudLayoutEngine.Style = .ranked
     @AppStorage("includeReplies", store: group) private var includeReplies = false
@@ -130,21 +132,30 @@ struct SettingsView: View {
                 let removed = offsets.map { servers[$0] }
                 servers.remove(atOffsets: offsets)
                 disabled.subtract(removed)
+                for host in removed { platforms[host] = nil }
                 TrendStore.servers = servers
                 TrendStore.disabledServers = disabled
+                TrendStore.serverPlatforms = platforms
             }
             .deleteDisabled(servers.count <= 1)
             NavigationLink(CloudSpeech.addServer + "…") {
-                AddServerView { host in
+                AddServerView { host, platform in
                     guard !servers.contains(host) else { return }
                     servers.append(host)
+                    platforms[host] = platform == .mastodon ? nil : platform
                     TrendStore.servers = servers
+                    TrendStore.serverPlatforms = platforms
                 }
+            }
+            if platforms.values.contains(.misskey) {
+                Toggle("Leave out adult and opt-out tags from Misskey trends", isOn: $blockUnreviewedTags)
             }
         } header: {
             Text("Sources")
         } footer: {
-            Text("Trends are merged from the servers that are on.")
+            Text(platforms.values.contains(.misskey)
+                 ? "Trends are merged from the servers that are on. Misskey servers count the last 3 hours, and nobody reviews their trends."
+                 : "Trends are merged from the servers that are on.")
         }
     }
 }
@@ -226,11 +237,12 @@ struct HiddenWordsView: View {
 
 /// Add a server: runs the feasibility test (one ~200–400 KB check) and adds it if trends are public.
 struct AddServerView: View {
-    var onAdd: (String) -> Void
+    var onAdd: (String, ServerPlatform) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var host = ""
     @State private var checking = false
     @State private var report: FeasibilityReport?
+    @State private var misskey: MisskeyReport?
 
     private var cleaned: String {
         host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -259,7 +271,18 @@ struct AddServerView: View {
                     Text(summary(report))
                     if report.tagTrends == true {
                         Button("Add \(report.host)") {
-                            onAdd(report.host)
+                            onAdd(report.host, .mastodon)
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            if let misskey {
+                Section("Result") {
+                    Text(summary(misskey))
+                    if misskey.trends == .everyone {
+                        Button("Add \(misskey.host)") {
+                            onAdd(misskey.host, .misskey)
                             dismiss()
                         }
                     }
@@ -275,7 +298,18 @@ struct AddServerView: View {
         guard !target.isEmpty, !checking else { return }
         checking = true
         report = nil
+        misskey = nil
         Task {
+            // The platform first (decision AT): Misskey and its relatives have their own test.
+            if let node = try? await MastodonClient(host: target).nodeInfo(),
+               MisskeyClient.family.contains(node.software.name.lowercased()) {
+                let result = await MisskeyTester().check(target, software: node.software.name, version: node.software.version,
+                                                          registrations: "unknown")
+                misskey = result
+                checking = false
+                AccessibilityNotification.Announcement(summary(result)).post()
+                return
+            }
             let result = await FeasibilityTester(counter: TrendStore.counter()).check(target)
             report = result
             checking = false
@@ -291,6 +325,14 @@ struct AddServerView: View {
                      "firefish": "Firefish", "wordpress": "WordPress", "writefreely": "WriteFreely", "bookwyrm": "BookWyrm",
                      "funkwhale": "Funkwhale", "hometown": "Hometown", "snac": "snac"]
         return names[software.lowercased()] ?? software
+    }
+
+    private func summary(_ r: MisskeyReport) -> String {
+        let name = Self.platform(r.software)
+        guard r.trends == .everyone else {
+            return "\(r.host) runs \(name), but doesn't share its trends without a login, so it can't be added."
+        }
+        return "\(r.host) runs \(name) and shares its trending hashtags. They cover the last 3 hours, and nobody reviews them; Settings can leave out adult and opt-out tags."
     }
 
     private func summary(_ r: FeasibilityReport) -> String {

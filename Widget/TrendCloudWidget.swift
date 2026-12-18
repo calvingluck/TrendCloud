@@ -22,9 +22,7 @@ struct Provider: TimelineProvider {
             let store = TrendStore.shared()
             var snapshot = store.snapshot()
             if snapshot == nil || Date.now.timeIntervalSince(snapshot!.date) >= 30 * 60 {
-                var refresher = TrendRefresher(servers: TrendStore.enabledServers, counter: TrendStore.counter(), readPosts: false)
-                refresher.showGuesses = TrendStore.guessCapitals
-                let (fresh, _) = await refresher.refresh(casing: store.casing())
+                let (fresh, _) = await TrendStore.refresher(readPosts: false).refresh(casing: store.casing())
                 if !fresh.servers.isEmpty {
                     snapshot = fresh
                     _ = try? store.save(fresh)

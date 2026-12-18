@@ -25,6 +25,8 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         /// The last 24 h against the earlier days; nil without history.
         public var growth: Double?
         public var headlines: [Headline]
+        /// How many of `servers` are Misskey-family servers (counts over the last ~3 hours, AU); nil = none.
+        public var recentServers: Int?
 
         public var id: String { kind.rawValue + ":" + key }
         /// As drawn: "#SilentSunday" or "Chuck Schumer".
@@ -32,10 +34,10 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
 
         public init(key: String, kind: CloudItem.Kind, name: String, guessed: Bool = false, score: Double,
                     accounts: Int, servers: Int, direction: TrendDirection = .steady, growth: Double? = nil,
-                    headlines: [Headline] = []) {
+                    headlines: [Headline] = [], recentServers: Int? = nil) {
             self.key = key; self.kind = kind; self.name = name; self.guessed = guessed; self.score = score
             self.accounts = accounts; self.servers = servers; self.direction = direction; self.growth = growth
-            self.headlines = headlines
+            self.headlines = headlines; self.recentServers = recentServers
         }
     }
 

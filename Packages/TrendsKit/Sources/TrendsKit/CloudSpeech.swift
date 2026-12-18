@@ -53,7 +53,7 @@ public struct CloudSpeech: Sendable {
         case .falling: first += ", falling"
         case .steady: break
         }
-        var parts = [first + ".", "\(count(item.accounts, "account")) on \(count(item.servers, "server"))."]
+        var parts = [first + ".", count(item.accounts, "account") + " on " + places(item, spoken: true) + "."]
         var listed: [String] = []
         if !item.headlines.isEmpty { listed.append(count(item.headlines.count, "headline")) }
         if let posts, posts > 0 { listed.append(count(posts, "post")) }
@@ -63,7 +63,7 @@ public struct CloudSpeech: Sendable {
 
     /// The line under a word on its page and in the list (AK): "1,366 accounts on 4 servers · rising fast".
     public func summary(_ item: TrendSnapshot.Item) -> String {
-        var s = "\(count(item.accounts, "account")) on \(count(item.servers, "server"))"
+        var s = count(item.accounts, "account") + " on " + places(item)
         switch item.direction {
         case .rising: s += " · rising fast"
         case .falling: s += " · falling"
@@ -75,7 +75,7 @@ public struct CloudSpeech: Sendable {
     /// A list row's VoiceOver value, after its short label: "rising fast, 1,366 accounts on 4 servers".
     /// The list shows this line, so VoiceOver hears it too (the cloud keeps short labels only).
     public func listValue(_ item: TrendSnapshot.Item) -> String {
-        let accounts = "\(count(item.accounts, "account")) on \(count(item.servers, "server"))"
+        let accounts = count(item.accounts, "account") + " on " + places(item, spoken: true)
         switch item.direction {
         case .rising: return "rising fast, " + accounts
         case .falling: return "falling, " + accounts
@@ -86,6 +86,18 @@ public struct CloudSpeech: Sendable {
     /// The list's visible heading: "Last 24 hours, most mentioned first".
     public func listHeading(windowHours: Int) -> String {
         "Last " + window(windowHours).dropFirst("the last ".count) + ", most mentioned first"
+    }
+
+    /// Where it trends: "4 servers"; with Misskey-family servers, whose counts cover only the last
+    /// ~3 hours (AU): "2 servers · 1 Misskey server (last 3 hours)", spoken "2 servers and 1 Misskey
+    /// server in the last 3 hours".
+    func places(_ item: TrendSnapshot.Item, spoken: Bool = false) -> String {
+        let recent = item.recentServers ?? 0
+        let other = item.servers - recent
+        guard recent > 0 else { return count(item.servers, "server") }
+        let misskey = count(recent, "Misskey server") + (spoken ? " in the last 3 hours" : " (last 3 hours)")
+        guard other > 0 else { return misskey }
+        return count(other, "server") + (spoken ? " and " : " · ") + misskey
     }
 
     // MARK: Actions (AF)

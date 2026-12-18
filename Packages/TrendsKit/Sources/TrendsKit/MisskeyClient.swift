@@ -10,6 +10,11 @@ public actor MisskeyClient {
     public static let family: Set<String> = ["misskey", "sharkey", "iceshrimp", "firefish", "calckey", "foundkey",
                                              "cherrypick", "catodon", "meisskey"]
 
+    /// Tags left out of unreviewed Misskey trends when the block list is on (decision AU, off by
+    /// default): adult tags, and tags people use to opt out of bots, AI and search.
+    public static let blockList: Set<String> = ["nsfw", "nsfl", "lewd", "porn", "hentai", "r18", "loli", "lolicon", "shota",
+                                                "cub", "gore", "noai", "nobot", "nobots", "noindex", "nosearch", "noarchive"]
+
     public let host: String
     private let session: URLSession
     private var lastRequest: ContinuousClock.Instant?

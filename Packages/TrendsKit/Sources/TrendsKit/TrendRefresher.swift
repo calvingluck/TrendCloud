@@ -17,6 +17,10 @@ public struct TrendRefresher: Sendable {
     public var readPosts = true
     /// Show dictionary guesses for hashtag capitals (Settings, decision AC). Off: the server's spelling.
     public var showGuesses = true
+    /// What each server runs; missing = Mastodon (decision AT).
+    public var platforms: [String: ServerPlatform] = [:]
+    /// Tags left out of Misskey-family trends (the block list when it's on, AU).
+    public var blockedTags: Set<String> = []
 
     public static let startingServers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"]
 
@@ -27,6 +31,7 @@ public struct TrendRefresher: Sendable {
 
     struct ServerResult: Sendable {
         var tags: [TrendTag]?
+        var misskeyTags: [MisskeyTrendTag]?
         var links: [TrendLink] = []
         var posts: [Status] = []
     }
@@ -34,7 +39,13 @@ public struct TrendRefresher: Sendable {
     public func refresh(casing: HashtagCasing, now: Date = .now) async -> (TrendSnapshot, HashtagCasing) {
         let results: [String: ServerResult] = await withTaskGroup(of: (String, ServerResult).self) { group in
             for host in servers {
+                let platform = platforms[host] ?? .mastodon
                 group.addTask {
+                    if platform == .misskey {
+                        var r = ServerResult()
+                        r.misskeyTags = try? await MisskeyClient(host: host).trendingTags()
+                        return (host, r)
+                    }
                     let client = MastodonClient(host: host)
                     var r = ServerResult()
                     r.tags = try? await client.trendTags()
@@ -48,11 +59,12 @@ public struct TrendRefresher: Sendable {
             for await (host, r) in group { all[host] = r }
             return all
         }
-        let answered = servers.filter { results[$0]?.tags != nil }
-        let failed = servers.filter { results[$0]?.tags == nil }
+        let answered = servers.filter { results[$0]?.tags != nil || results[$0]?.misskeyTags != nil }
+        let failed = servers.filter { !answered.contains($0) }
 
         let merger = TrendMerger()
-        let tags = merger.mergeTags(results.compactMapValues(\.tags), now: now)
+        let tags = merger.mergeTags(results.compactMapValues(\.tags), misskey: results.compactMapValues(\.misskeyTags),
+                                    blocked: blockedTags, now: now)
         let words = merger.mergeLinkWords(results.mapValues(\.links), counter: counter, now: now)
         let items = Array(merger.combine(tags, words).prefix(keep))
 
@@ -60,7 +72,7 @@ public struct TrendRefresher: Sendable {
         for host in servers { casing.add(results[host]?.posts ?? []) }
         var lookups = 0
         for item in items where readPosts && item.kind == .hashtag && lookups < lookupLimit && casing.needsLookup(item.key, now: now) {
-            for host in answered {
+            for host in answered where (platforms[host] ?? .mastodon) == .mastodon {
                 guard let posts = try? await MastodonClient(host: host).tagTimeline(item.key) else { continue }
                 casing.add(posts)
                 casing.markLookedUp(item.key, at: now)
@@ -91,7 +103,8 @@ public struct TrendRefresher: Sendable {
                     : casing.display(item.key, fallback: item.display),
                 guessed: hashtag && showGuesses && casing.isGuessed(item.key), score: item.score, accounts: item.accounts,
                 servers: item.servers.count, direction: growthDirections[i], growth: item.growth,
-                headlines: item.linkTitles.compactMap(headline))
+                headlines: item.linkTitles.compactMap(headline),
+                recentServers: item.recentServers.isEmpty ? nil : item.recentServers.count)
         }
         return (TrendSnapshot(date: now, servers: answered, failed: failed, items: snapshotItems), casing)
     }

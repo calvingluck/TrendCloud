@@ -20,6 +20,8 @@ public struct CloudItem: Sendable {
     /// The last 24 h compared with the earlier days of the week (highest over servers); nil without history.
     public var growth: Double? = nil
     public var linkTitles: [String] // titles of trending links that contained this word
+    /// Misskey-family servers it trends on (their counts cover the last ~3 hours, decision AU).
+    public var recentServers: Set<String> = []
 }
 
 public enum Blend {
@@ -57,9 +59,27 @@ public enum Blend {
 public struct TrendMerger {
     public init() {}
 
-    public func mergeTags(_ perServer: [String: [TrendTag]], now: Date = .now) -> [CloudItem] {
+    public func mergeTags(_ perServer: [String: [TrendTag]], misskey: [String: [MisskeyTrendTag]] = [:],
+                          blocked: Set<String> = [], now: Date = .now) -> [CloudItem] {
         var items: [String: CloudItem] = [:]
         var casings: [String: [String: Int]] = [:]
+        // Misskey family (decision AU): one more server the tag trends on + its share of that server's
+        // top tag over the ~3-hour chart; accounts add only the busiest 10-minute bucket (never too many).
+        for (server, tags) in misskey {
+            let kept = tags.filter { !blocked.contains($0.tag.lowercased()) }
+            let sums = kept.map { Double($0.chart.reduce(0, +)) }
+            let top = sums.max() ?? 0
+            for (tag, sum) in zip(kept, sums) where sum > 0 {
+                let key = tag.tag.lowercased()
+                var item = items[key] ?? CloudItem(key: key, display: tag.tag, kind: .hashtag, score: 0, accounts: 0,
+                                                   servers: [], direction: .steady, linkTitles: [])
+                item.score += 1 + (top > 0 ? sum / top : 0)
+                item.accounts += tag.usersCount
+                item.servers.insert(server)
+                item.recentServers.insert(server)
+                items[key] = item
+            }
+        }
         for (server, tags) in perServer {
             let counts = tags.map { Blend.accounts($0.history, now: now) }
             let top = counts.max() ?? 0
@@ -200,6 +220,7 @@ public struct TrendMerger {
             existing.score += item.score
             existing.accounts += item.accounts
             existing.servers.formUnion(item.servers)
+            existing.recentServers.formUnion(item.recentServers)
             for t in item.linkTitles where !existing.linkTitles.contains(t) { existing.linkTitles.append(t) }
             if let g = item.growth { existing.growth = max(existing.growth ?? 0, g) }
             byKey[match] = existing

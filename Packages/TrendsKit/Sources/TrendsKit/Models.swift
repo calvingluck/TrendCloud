@@ -2,6 +2,12 @@ import Foundation
 
 /// Where an item came from (decision H). Mastodon (the fediverse) is the only one the app
 /// reads so far; Bluesky has a feasibility test; Threads and RSS come later.
+/// What a fediverse server runs, for reading its trends (decision AT).
+public enum ServerPlatform: String, Codable, Sendable {
+    case mastodon   // Mastodon and servers with its trends API
+    case misskey    // Misskey, Sharkey, Iceshrimp, Firefish …
+}
+
 public enum SourceKind: String, Codable, Sendable, CaseIterable {
     case mastodon
     case bluesky

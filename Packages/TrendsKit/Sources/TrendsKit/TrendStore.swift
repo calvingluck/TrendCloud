@@ -68,6 +68,29 @@ public struct TrendStore: Sendable {
         get { Set(UserDefaults(suiteName: appGroup)?.stringArray(forKey: "disabledServers") ?? []) }
         set { UserDefaults(suiteName: appGroup)?.set(newValue.sorted(), forKey: "disabledServers") }
     }
+    /// What each server runs (from Add a server); missing = Mastodon.
+    public static var serverPlatforms: [String: ServerPlatform] {
+        get {
+            let raw = UserDefaults(suiteName: appGroup)?.dictionary(forKey: "serverPlatforms") as? [String: String] ?? [:]
+            return raw.compactMapValues(ServerPlatform.init)
+        }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue.mapValues(\.rawValue), forKey: "serverPlatforms") }
+    }
+    /// Leave adult and opt-out tags out of unreviewed Misskey trends (decision AU); off by default.
+    public static var blockUnreviewedTags: Bool {
+        get { UserDefaults(suiteName: appGroup)?.bool(forKey: "blockUnreviewedTags") ?? false }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "blockUnreviewedTags") }
+    }
+    /// A refresher with the user's servers and settings (app and widgets).
+    public static func refresher(lexicon: (any Lexicon)? = nil, readPosts: Bool = true) -> TrendRefresher {
+        var r = TrendRefresher(servers: enabledServers, counter: counter(), lexicon: guessCapitals ? lexicon : nil,
+                               readPosts: readPosts)
+        r.showGuesses = guessCapitals
+        r.platforms = serverPlatforms
+        r.blockedTags = blockUnreviewedTags ? MisskeyClient.blockList : []
+        return r
+    }
+
     /// The servers trends are read from.
     public static var enabledServers: [String] { servers.filter { !disabledServers.contains($0) } }
 
