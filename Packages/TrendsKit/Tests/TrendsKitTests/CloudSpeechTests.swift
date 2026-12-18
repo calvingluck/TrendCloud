@@ -81,6 +81,22 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(store.snapshot() == snapshot)
 }
 
+@Test func widgetRefreshesDontReplaceTheAppsSnapshot() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = TrendStore(directory: dir)
+    let app = TrendSnapshot(date: now, servers: ["gluck.cc"], items: [silent, schumer])
+    let widget = TrendSnapshot(date: now.addingTimeInterval(1800), servers: ["gluck.cc"], items: [silent])
+    try store.save(app)
+    #expect(store.newestSnapshot() == app)
+    try store.saveWidgetSnapshot(widget)
+    #expect(store.snapshot() == app)            // the app keeps its own (Lemmy, posts)
+    #expect(store.newestSnapshot() == widget)   // widgets show the newer one
+    let later = TrendSnapshot(date: now.addingTimeInterval(3600), servers: ["gluck.cc"], items: [schumer])
+    try store.save(later)
+    #expect(store.newestSnapshot() == later)
+}
+
 @Test func widgetArrowsCompareWithinTheShownWords() {
     var items = (0..<8).map { i in
         TrendSnapshot.Item(key: "t\(i)", kind: .hashtag, name: "T\(i)", score: Double(8 - i), accounts: 10, servers: 1,

@@ -12,7 +12,7 @@ struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: .now, snapshot: Self.sample) }
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(Entry(date: .now, snapshot: TrendStore.shared().snapshot() ?? Self.sample))
+        completion(Entry(date: .now, snapshot: TrendStore.shared().newestSnapshot() ?? Self.sample))
     }
 
     /// Fetches the trend lists itself (decision AJ) when the saved snapshot is over 30 minutes
@@ -21,7 +21,7 @@ struct Provider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<Entry>) -> Void) {
         Task {
             let store = TrendStore.shared()
-            var snapshot = store.snapshot()
+            var snapshot = store.newestSnapshot()
             if snapshot == nil || Date.now.timeIntervalSince(snapshot!.date) >= 30 * 60 {
                 let lexicon = SystemLexicon()
                 let refresher = TrendStore.refresher(lexicon: lexicon, readPosts: false)
@@ -29,7 +29,7 @@ struct Provider: TimelineProvider {
                 let (fresh, _) = await refresher.refresh(casing: store.casing())
                 if !fresh.servers.isEmpty {
                     snapshot = fresh
-                    _ = try? store.save(fresh)
+                    _ = try? store.saveWidgetSnapshot(fresh)
                 }
             }
             let entry = Entry(date: .now, snapshot: snapshot?.visible(hiding: TrendStore.hiddenWords))

@@ -26,7 +26,7 @@ struct SettingsView: View {
     @AppStorage("listNonIndexable", store: group) private var listNonIndexable = false
     @AppStorage(TrendStore.missingAltKey(.mastodon), store: group) private var outlineFediverse = false
     @AppStorage(TrendStore.missingAltKey(.bluesky), store: group) private var outlineBluesky = false
-    @State private var openFediverse = OpenApp.chosen(for: .mastodon)
+    @State private var openFediverse = OpenApp.setting(for: .mastodon)
     /// Debug builds: `-openHiddenWords YES` (with `-openSettings YES`) opens Hidden words (screenshots).
     @State private var showingHiddenWords = UserDefaults.standard.string(forKey: "openHiddenWords") == "YES"
     #if os(macOS)
@@ -76,10 +76,11 @@ struct SettingsView: View {
 
                 Section {
                     Picker("Fediverse posts", selection: $openFediverse) {
-                        Text("Ask").tag(OpenApp?.none)
-                        ForEach(OpenApp.installed(for: .mastodon)) { Text($0.name).tag(OpenApp?.some($0)) }
+                        Text("Ask Once").tag("")
+                        Text("Ask Always").tag(OpenApp.askAlwaysValue)
+                        ForEach(OpenApp.installed(for: .mastodon)) { Text($0.name).tag($0.rawValue) }
                     }
-                    .onChange(of: openFediverse) { _, app in OpenApp.choose(app, for: .mastodon) }
+                    .onChange(of: openFediverse) { _, value in OpenApp.setSetting(value, for: .mastodon) }
                 } header: {
                     Text("Open in")
                 } footer: {

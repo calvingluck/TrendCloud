@@ -58,13 +58,15 @@ enum OpenApp: String, CaseIterable, Identifiable {
 
     /// A post's web link as this app opens it.
     /// Mastodon-style links ("/@anna/1157…") swap the scheme for the app's. Other fediverse links
-    /// (Misskey "/notes/abc", Lemmy "/post/123"): Mona gets the swapped scheme too (it looks the post
-    /// up like a pasted link, user 2026-12-18); the Mastodon app gets a search for the https link,
-    /// which is what pasting it does.
+    /// (Misskey "/notes/abc", Lemmy "/post/123"): the Mastodon app gets a search for the https link,
+    /// which is what pasting it does (opens Misskey posts, user 2026-12-18); Mona can't open them
+    /// (it opens and fails, so the browser fallback never runs), so they open in the browser (BB),
+    /// until many apps are tested.
     func url(forPost web: URL) -> URL {
         guard let scheme, var parts = URLComponents(url: web, resolvingAgainstBaseURL: false) else { return web }
         let mastodonStyle = web.path.range(of: #"^/@[^/]+/[0-9]+$"#, options: .regularExpression) != nil
-        if self == .mastodon && !mastodonStyle {
+        if !mastodonStyle {
+            guard self == .mastodon else { return web }
             return URL(string: "mastodon://search?query="
                        + web.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!) ?? web
         }
@@ -96,6 +98,20 @@ enum OpenApp: String, CaseIterable, Identifiable {
         UserDefaults.standard.set(app?.rawValue, forKey: key(source))
     }
 
+    /// The Settings choice as stored: "" = Ask Once (default), "askAlways", or an app's raw value.
+    static let askAlwaysValue = "askAlways"
+    static func setting(for source: SourceKind) -> String {
+        if asksAlways(for: source) { return askAlwaysValue }
+        return chosen(for: source)?.rawValue ?? ""
+    }
+    static func setSetting(_ value: String, for source: SourceKind) {
+        UserDefaults.standard.set(value.isEmpty ? nil : value, forKey: key(source))
+    }
+    /// "Ask Always" (user, 2026-12-18): ask on every tap and don't remember the answer.
+    static func asksAlways(for source: SourceKind) -> Bool {
+        UserDefaults.standard.string(forKey: key(source)) == askAlwaysValue
+    }
+
     /// The app to use without asking: the chosen one, or the browser when it's the only choice.
     static func current(for source: SourceKind) -> OpenApp? {
         if let app = chosen(for: source) { return app }
@@ -124,12 +140,13 @@ struct OpenInModifier: ViewModifier {
                 titleVisibility: .visible, presenting: request) { pending in
                 ForEach(OpenApp.installed(for: pending.source)) { app in
                     Button(app.name) {
-                        OpenApp.choose(app, for: pending.source)
+                        if !OpenApp.asksAlways(for: pending.source) { OpenApp.choose(app, for: pending.source) }
                         open(pending, in: app)
                     }
                 }
-            } message: { _ in
-                Text("Trend Cloud will remember this. You can change it in Settings.")
+            } message: { pending in
+                Text(OpenApp.asksAlways(for: pending.source) ? "You can change this in Settings."
+                     : "Trend Cloud will remember this. You can change it in Settings.")
             }
     }
 

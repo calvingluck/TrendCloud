@@ -22,6 +22,19 @@ public struct TrendStore: Sendable {
 
     public func snapshot() -> TrendSnapshot? { read(snapshotURL) }
 
+    /// Widgets save their own refreshes apart from the app's (2026-12-18): they read no Lemmy and no
+    /// posts, so writing over the app's snapshot dropped those from the app, which then saw fresh
+    /// trends and didn't refresh for up to 30 minutes. Widgets show whichever of the two is newer.
+    var widgetSnapshotURL: URL { directory.appendingPathComponent("widgetsnapshot.json") }
+    public func newestSnapshot() -> TrendSnapshot? {
+        let app: TrendSnapshot? = read(snapshotURL), widget: TrendSnapshot? = read(widgetSnapshotURL)
+        guard let app, let widget else { return app ?? widget }
+        return widget.date > app.date ? widget : app
+    }
+    @discardableResult public func saveWidgetSnapshot(_ snapshot: TrendSnapshot) throws -> Bool {
+        try write(snapshot, to: widgetSnapshotURL)
+    }
+
     /// Cloud style (decision AI): Ranked by default, Centered as an option. Shared with widgets.
     public static var cloudStyle: CloudLayoutEngine.Style {
         get { (UserDefaults(suiteName: appGroup)?.string(forKey: "cloudStyle")).flatMap(CloudLayoutEngine.Style.init) ?? .ranked }
