@@ -131,16 +131,21 @@ public struct TrendRefresher: Sendable {
         for host in servers { for link in results[host]?.links ?? [] where links[link.title] == nil { links[link.title] = link } }
         var lemmyByTitle: [String: LemmyPost] = [:]
         for post in lemmy where lemmyByTitle[post.post.name] == nil { lemmyByTitle[post.post.name] = post }
-        func headline(_ title: String) -> TrendSnapshot.Headline? {
-            if links[title] == nil, let p = lemmyByTitle[title] {
-                return TrendSnapshot.Headline(title: title, url: p.post.apId, source: "Lemmy", published: p.post.published,
-                                              community: p.community.handle, votes: p.counts.score, comments: p.counts.comments)
+        /// A title can be both a trending link and a Lemmy post (same story, same title): list both,
+        /// the Lemmy one only when the word counts Lemmy posts.
+        func headlines(_ title: String, lemmyCounted: Bool) -> [TrendSnapshot.Headline] {
+            var out: [TrendSnapshot.Headline] = []
+            if let link = links[title] {
+                let site = URL(string: link.url)?.host()?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
+                let source = (link.providerName?.isEmpty == false ? link.providerName : site) ?? ""
+                out.append(TrendSnapshot.Headline(title: title, url: link.url, source: source, published: link.publishedAt,
+                                                  accounts: Int(Blend.accounts(link.history, now: now, hours: hours).rounded())))
             }
-            guard let link = links[title] else { return nil }
-            let site = URL(string: link.url)?.host()?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
-            let source = (link.providerName?.isEmpty == false ? link.providerName : site) ?? ""
-            return TrendSnapshot.Headline(title: title, url: link.url, source: source, published: link.publishedAt,
-                                          accounts: Int(Blend.accounts(link.history, now: now, hours: hours).rounded()))
+            if let p = lemmyByTitle[title], lemmyCounted || out.isEmpty {
+                out.append(TrendSnapshot.Headline(title: title, url: p.post.apId, source: "Lemmy", published: p.post.published,
+                                                  community: p.community.handle, votes: p.counts.score, comments: p.counts.comments))
+            }
+            return out
         }
         var hours = 24
         func snapshotItems(_ items: [CloudItem]) -> [TrendSnapshot.Item] {
@@ -154,7 +159,7 @@ public struct TrendRefresher: Sendable {
                         : casing.display(item.key, fallback: item.display),
                     guessed: hashtag && showGuesses && casing.isGuessed(item.key), score: item.score, accounts: item.accounts,
                     servers: item.servers.count, direction: growthDirections[i], growth: item.growth,
-                    headlines: item.linkTitles.compactMap(headline),
+                    headlines: item.linkTitles.flatMap { headlines($0, lemmyCounted: item.lemmyPosts > 0) },
                     recentServers: item.recentServers.isEmpty ? nil : item.recentServers.count,
                     lemmyPosts: item.lemmyPosts == 0 ? nil : item.lemmyPosts,
                     postAccounts: item.postAccounts == 0 ? nil : item.postAccounts)
