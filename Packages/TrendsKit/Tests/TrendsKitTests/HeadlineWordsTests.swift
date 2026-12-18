@@ -12,11 +12,12 @@ private struct AllWordsBut: Lexicon {
 private let now = Date(timeIntervalSince1970: 1_797_000_000)
 private let lexicon = AllWordsBut(names: ["noem", "nvidia", "york", "epstein", "renee", "stephen", "omaha"])
 
-private func words(_ titles: [String], lexicon: (any Lexicon)? = lexicon) -> [String: CloudItem] {
+private func words(_ titles: [String], lexicon: (any Lexicon)? = lexicon, names: Set<String> = []) -> [String: CloudItem] {
     let links = titles.enumerated().map { i, title in
         TrendLink(url: "\(i)", title: title, history: [TrendDay(day: now, uses: 10, accounts: 10)])
     }
-    let items = TrendMerger().mergeLinkWords(["s": links], counter: WordCounter(languages: ["en"]), lexicon: lexicon, now: now)
+    let items = TrendMerger().mergeLinkWords(["s": links], counter: WordCounter(languages: ["en"]), lexicon: lexicon,
+                                             names: names, now: now)
     return Dictionary(uniqueKeysWithValues: items.map { ($0.key, $0) })
 }
 
@@ -71,4 +72,40 @@ private func words(_ titles: [String], lexicon: (any Lexicon)? = lexicon) -> [St
                           "American Cops", "Keep Praying"]).keys)
     #expect(keys.contains("stephen miller") && keys.contains("renee") && keys.contains("kkk"))
     #expect(!keys.contains("cop") && !keys.contains("praying") && !keys.contains("pray"))   // too short to tell
+}
+
+// BD: names known from other days and from posts keep a dictionary word's capital in Title Case.
+@Test func knownNamesKeepTheirCapitalInTitleCase() {
+    let titles = ["Trump Announces Veto of Epstein Files Bill Minutes Before It Was to Become Law",
+                  "European Union Hits Donald Trump Jr.’s Wedding Benefactor With Sanctions"]
+    let without = words(titles)
+    #expect(without["donald trump"] == nil)
+    let with = words(titles, names: ["trump", "donald"])
+    #expect(with["trump"]?.display == "Trump")
+    #expect(with["donald trump"]?.display == "Donald Trump")
+    #expect(with["donald"] == nil)   // folded into "Donald Trump"
+}
+
+@Test func nameEvidenceCountsMidSentenceCapitals() {
+    let uses = NameEvidence.uses(titles: [
+        "Congress overrides Trump’s veto of the Epstein files bill",
+        "Bill Gates says the bill is bad for Trump",               // "Bill" starts the sentence: no evidence
+        "House passes the bill. Trump vows another veto",          // "Trump" after ". " starts a sentence
+        "Keep Praying",                                            // too short to tell
+    ])
+    #expect(uses["trump"] == NameEvidence.Uses(capital: 2, lower: 0))
+    #expect(uses["bill"] == NameEvidence.Uses(capital: 0, lower: 3))
+    #expect(uses["praying"] == nil)
+}
+
+@Test func nameEvidenceNeedsAMajorityAndTwoCapitals() {
+    let day: TimeInterval = 86_400
+    var evidence = NameEvidence()
+    evidence.record(["trump": .init(capital: 1), "bill": .init(capital: 1, lower: 3), "noem": .init(capital: 1)], now: now)
+    evidence.record(["trump": .init(capital: 1)], now: now)                 // same day: highest count, not the sum
+    #expect(evidence.names().isEmpty)
+    evidence.record(["trump": .init(capital: 1), "bill": .init(capital: 2)], now: now + day)
+    #expect(evidence.names() == ["trump"])                                   // bill: 3 capitals, 3 lowercase
+    evidence.record([:], now: now + 9 * day)                                 // older than 8 days: dropped
+    #expect(evidence.days.count == 1 && evidence.names().isEmpty)
 }

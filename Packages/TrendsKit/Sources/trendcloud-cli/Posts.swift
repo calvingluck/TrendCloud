@@ -61,14 +61,26 @@ func fetchPosts(_ servers: [String]) async -> PostSample {
 func printPostWords(_ sample: PostSample, counter: WordCounter, top: Int) {
     let now = sample.fetched
     let lexicon = SpellCheckerLexicon(languages: Array(counter.languages))
-    let headlineWords = TrendMerger().mergeLinkWords(sample.headlines.trendLinks(now: now),
-                                                     lemmyLinks: sample.headlines.lemmyLinks(now: now),
-                                                     counter: counter, lexicon: lexicon, now: now)
-    let tags = Set(sample.hashtags.values.flatMap { $0 }.map { $0.lowercased() })
-    let backed = tags.union(headlineWords.map { TrendMerger.matchKey($0.key) })
-    // POSTS_FEED=local|federated replays one kind of feed only.
+    // Names (BD) from this sample's headlines and posts, as one refresh of the app would see them.
     let feed = ProcessInfo.processInfo.environment["POSTS_FEED"]
     let result = counter.count(sample.posts.filter { feed == nil || $0.feed == feed }.map(\.status))
+    let titles = (sample.headlines.trendLinks(now: now).values.flatMap { $0 } + sample.headlines.lemmyLinks(now: now)).map(TrendMerger.headline)
+    var evidence = NameEvidence()
+    evidence.record(NameEvidence.merged(NameEvidence.uses(titles: titles), NameEvidence.uses(posts: result)), now: now)
+    let names = ProcessInfo.processInfo.environment["NO_NAMES"] == nil ? evidence.names() : []
+    if ProcessInfo.processInfo.environment["NAME_DEBUG"] != nil {
+        let t = NameEvidence.uses(titles: titles), p = NameEvidence.uses(posts: result)
+        for name in names.sorted() where lexicon.isWord(name, language: "en") {
+            print("  name \(name): headlines \(t[name].map { "\($0.capital)/\($0.lower)" } ?? "-"), posts \(p[name].map { "\($0.capital)/\($0.lower)" } ?? "-")")
+        }
+    }
+    let headlineWords = TrendMerger().mergeLinkWords(sample.headlines.trendLinks(now: now),
+                                                     lemmyLinks: sample.headlines.lemmyLinks(now: now),
+                                                     counter: counter, lexicon: lexicon, names: names, now: now)
+    print("headline words: " + headlineWords.prefix(30).map(\.display).joined(separator: ", "))
+    let tags = Set(sample.hashtags.values.flatMap { $0 }.map { $0.lowercased() })
+    let backed = tags.union(headlineWords.map { TrendMerger.matchKey($0.key) })
+    // POSTS_FEED=local|federated replays one kind of feed only (above).
     let words = PostWords.select(result, backed: backed)
     let feeds = Dictionary(grouping: sample.posts, by: \.feed).mapValues(\.count)
     print("\(sample.posts.count) posts (\(feeds.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", "))); counted \(result.counted); skipped \(result.skipped.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")

@@ -30,6 +30,9 @@ public struct TrendRefresher: Sendable {
     /// Sample each federated feed (up to 400 posts / 3 h) for words from posts (AZ). The Mac only
     /// for now (BA, ~6 MB for 4 servers); the iPhone waits for the feed-rate measurement.
     public var samplePosts = false
+    /// Names seen over the last 8 days (BD), for reading Title Case headlines. The app saves the
+    /// updated evidence `refreshWithPosts` returns; widgets read the saved one and keep no changes.
+    public var nameEvidence = NameEvidence()
 
     public static let startingServers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"]
 
@@ -47,13 +50,14 @@ public struct TrendRefresher: Sendable {
     }
 
     public func refresh(casing: HashtagCasing, now: Date = .now) async -> (TrendSnapshot, HashtagCasing) {
-        let (snapshot, casing, _) = await refreshWithPosts(casing: casing, now: now)
+        let (snapshot, casing, _, _) = await refreshWithPosts(casing: casing, now: now)
         return (snapshot, casing)
     }
 
-    /// Also returns the sampled posts behind each word, by match key (empty unless `samplePosts`).
+    /// Also returns the sampled posts behind each word, by match key (empty unless `samplePosts`),
+    /// and the name evidence with this refresh's headlines and posts added (BD).
     public func refreshWithPosts(casing: HashtagCasing, now: Date = .now) async
-        -> (TrendSnapshot, HashtagCasing, [String: [ListedPost]]) {
+        -> (TrendSnapshot, HashtagCasing, [String: [ListedPost]], NameEvidence) {
         async let lemmyPosts: [LemmyPost] = {
             guard let lemmyServer else { return [] }
             return LemmyClient.usable((try? await LemmyClient(host: lemmyServer).topPosts()) ?? [])
@@ -88,19 +92,25 @@ public struct TrendRefresher: Sendable {
         let lemmy = await lemmyPosts
         // Words from sampled posts (AZ): names, and words already trending as a hashtag or headline word.
         var postsByWord: [String: [ListedPost]] = [:]
+        var seenPosts: Set<String> = []
+        let posts = servers.flatMap { host in
+            ((results[host]?.posts ?? []) + (results[host]?.federated ?? [])).map { ListedPost(status: $0, server: host) }
+        }.filter { seenPosts.insert($0.status.url ?? $0.id).inserted }
+        let postResult = counter.count(posts.map(\.status))
+        // Names (BD): this refresh's headlines, Lemmy titles and posts, added to the last 8 days.
+        var nameEvidence = nameEvidence
+        let titles = servers.flatMap { (results[$0]?.links ?? []).map(TrendMerger.headline) } + lemmy.map(\.post.name)
+        nameEvidence.record(NameEvidence.merged(NameEvidence.uses(titles: titles), NameEvidence.uses(posts: postResult)), now: now)
+        let names = nameEvidence.names()
         // Both windows from the same answers: 24 hours, and 7 days from the daily histories.
         func merged(_ hours: Int) -> [CloudItem] {
             let tags = merger.mergeTags(results.compactMapValues(\.tags), misskey: results.compactMapValues(\.misskeyTags),
                                         blocked: blockedTags, windowHours: hours, now: now)
             var words = merger.mergeLinkWords(results.mapValues(\.links), lemmy: lemmy, counter: counter, lexicon: lexicon,
-                                              windowHours: hours, now: now)
+                                              names: names, windowHours: hours, now: now)
             if samplePosts && hours == 24 {   // a 3-hour sample says nothing about 7 days
-                var seen: Set<String> = []
-                let posts = servers.flatMap { host in
-                    ((results[host]?.posts ?? []) + (results[host]?.federated ?? [])).map { ListedPost(status: $0, server: host) }
-                }.filter { seen.insert($0.status.url ?? $0.id).inserted }
                 let backed = Set((tags + words).map { TrendMerger.matchKey($0.key) })
-                let result = counter.count(posts.map(\.status))
+                let result = postResult
                 let found = PostWords.select(result, backed: backed)
                 words += PostWords.items(found)
                 postsByWord = PostWords.postsByWord(result, found, posts: posts, counter: counter)
@@ -170,7 +180,7 @@ public struct TrendRefresher: Sendable {
         let week = snapshotItems(weekItems)
         let shown = Set(day.map { TrendMerger.matchKey($0.key) })
         return (TrendSnapshot(date: now, servers: answered, failed: failed, items: day, week: week), casing,
-                postsByWord.filter { shown.contains($0.key) })
+                postsByWord.filter { shown.contains($0.key) }, nameEvidence)
     }
 
     /// The federated feed, newest first, until `PostWords.samplePosts` posts or `sampleHours` back.

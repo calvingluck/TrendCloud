@@ -113,24 +113,27 @@ public struct TrendMerger {
     /// ("Schumer", "SpaceX") and nouns found in 2 or more trending headlines are kept; verbs,
     /// adjectives and labels like "Opinion" or "ANALYSIS" are left out.
     public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmy: [LemmyPost] = [], counter: WordCounter,
-                               lexicon: (any Lexicon)? = nil, windowHours: Int = 24, now: Date = .now) -> [CloudItem] {
+                               lexicon: (any Lexicon)? = nil, names: Set<String> = [], windowHours: Int = 24,
+                               now: Date = .now) -> [CloudItem] {
         // Lemmy (decision AV): its top posts' titles are headlines from one more source, weighted by
         // votes relative to Lemmy's top post. Votes aren't accounts, so they don't add to `accounts`.
         let lemmyLinks = lemmy.map {
             TrendLink(url: $0.post.apId, title: $0.post.name, history: [TrendDay(day: now, uses: 0, accounts: max($0.counts.score, 1))])
         }
-        return mergeLinkWords(servers, lemmyLinks: lemmyLinks, counter: counter, lexicon: lexicon,
+        return mergeLinkWords(servers, lemmyLinks: lemmyLinks, counter: counter, lexicon: lexicon, names: names,
                               windowHours: windowHours, now: now)
     }
 
     /// The same, with Lemmy posts given as links (accounts = votes).
-    /// With a `lexicon`, Title Case headlines are read in sentence case (see `sentenceCase`).
+    /// With a `lexicon`, Title Case headlines are read in sentence case (see `sentenceCase`);
+    /// `names` are words known to be names from other days and from posts (`NameEvidence`, BD).
     public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmyLinks: [TrendLink], counter: WordCounter,
-                               lexicon: (any Lexicon)? = nil, windowHours: Int = 24, now: Date = .now) -> [CloudItem] {
+                               lexicon: (any Lexicon)? = nil, names: Set<String> = [], windowHours: Int = 24,
+                               now: Date = .now) -> [CloudItem] {
         var perServer = servers
         if !lemmyLinks.isEmpty { perServer[Self.lemmySource] = lemmyLinks }
         let allTitles = perServer.values.flatMap { $0.map(Self.headline) }
-        let capitalized = Self.capitalizedMidSentence(allTitles)
+        let capitalized = Self.capitalizedMidSentence(allTitles).union(names)
         var termCache: [String: [CountedWord]] = [:]
         // Which words and phrases qualify, judged over every server's headlines together.
         func terms(_ link: TrendLink) -> [CountedWord] {

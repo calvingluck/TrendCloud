@@ -108,6 +108,7 @@ public struct TrendStore: Sendable {
         r.showGuesses = guessCapitals
         r.makeGuesses = readPosts   // widgets reuse the app's guesses (AJ)
         r.platforms = serverPlatforms
+        r.nameEvidence = TrendStore.shared().nameEvidence()
         r.blockedTags = blockUnreviewedTags ? MisskeyClient.blockList : []
         r.lemmyServer = readPosts && lemmyOn ? lemmyServer : nil   // app only (AV)
         #if os(macOS)
@@ -148,6 +149,11 @@ public struct TrendStore: Sendable {
     }
 
     public func casing() -> HashtagCasing { read(casingURL) ?? HashtagCasing() }
+
+    /// Names seen over the last 8 days (BD). The app saves them; widgets read them.
+    var namesURL: URL { directory.appendingPathComponent("names.json") }
+    public func nameEvidence() -> NameEvidence { read(namesURL) ?? NameEvidence() }
+    @discardableResult public func save(_ names: NameEvidence) throws -> Bool { try write(names, to: namesURL) }
 
     /// Returns whether the file changed. Unchanged data is not rewritten (widget reloads
     /// rewriting the same file caused heavy disk writes in Beach and Sea).
