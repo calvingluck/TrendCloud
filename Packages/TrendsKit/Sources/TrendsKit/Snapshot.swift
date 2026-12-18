@@ -27,6 +27,8 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         public var headlines: [Headline]
         /// How many of `servers` are Misskey-family servers (counts over the last ~3 hours, AU); nil = none.
         public var recentServers: Int?
+        /// Lemmy posts whose titles contain it (AV); nil = none.
+        public var lemmyPosts: Int?
 
         public var id: String { kind.rawValue + ":" + key }
         /// As drawn: "#SilentSunday" or "Chuck Schumer".
@@ -34,10 +36,11 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
 
         public init(key: String, kind: CloudItem.Kind, name: String, guessed: Bool = false, score: Double,
                     accounts: Int, servers: Int, direction: TrendDirection = .steady, growth: Double? = nil,
-                    headlines: [Headline] = [], recentServers: Int? = nil) {
+                    headlines: [Headline] = [], recentServers: Int? = nil, lemmyPosts: Int? = nil) {
             self.key = key; self.kind = kind; self.name = name; self.guessed = guessed; self.score = score
             self.accounts = accounts; self.servers = servers; self.direction = direction; self.growth = growth
             self.headlines = headlines; self.recentServers = recentServers
+            self.lemmyPosts = lemmyPosts
         }
     }
 
@@ -50,9 +53,16 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         public var published: Date?
         /// Accounts that shared it over the window (the server's count).
         public var accounts: Int
+        /// A Lemmy post (AV): its community ("politics@lemmy.world"), votes and comments; `url` is the post.
+        public var community: String?
+        public var votes: Int?
+        public var comments: Int?
+        public var isLemmy: Bool { community != nil }
 
-        public init(title: String, url: String, source: String, published: Date? = nil, accounts: Int = 0) {
+        public init(title: String, url: String, source: String, published: Date? = nil, accounts: Int = 0,
+                    community: String? = nil, votes: Int? = nil, comments: Int? = nil) {
             self.title = title; self.url = url; self.source = source; self.published = published; self.accounts = accounts
+            self.community = community; self.votes = votes; self.comments = comments
         }
     }
 

@@ -88,7 +88,18 @@ public struct TrendStore: Sendable {
         r.showGuesses = guessCapitals
         r.platforms = serverPlatforms
         r.blockedTags = blockUnreviewedTags ? MisskeyClient.blockList : []
+        r.lemmyServer = readPosts && lemmyOn ? lemmyServer : nil   // app only (AV)
         return r
+    }
+
+    /// Lemmy as a source (AV): one switch and the server to read; off by default.
+    public static var lemmyOn: Bool {
+        get { UserDefaults(suiteName: appGroup)?.bool(forKey: "lemmyOn") ?? false }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "lemmyOn") }
+    }
+    public static var lemmyServer: String {
+        get { UserDefaults(suiteName: appGroup)?.string(forKey: "lemmyServer") ?? LemmyClient.defaultServer }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "lemmyServer") }
     }
 
     /// The servers trends are read from.

@@ -43,9 +43,10 @@ struct WordDetailView: View {
                 }
             }
 
-            if !item.headlines.isEmpty {
-                Section("Headlines (\(item.headlines.count))") {
-                    ForEach(item.headlines, id: \.self) { headline in
+            let articles = item.headlines.filter { !$0.isLemmy }
+            if !articles.isEmpty {
+                Section("Headlines (\(articles.count))") {
+                    ForEach(articles, id: \.self) { headline in
                         Button {
                             if let url = URL(string: headline.url) { openURL(url) }
                         } label: {
@@ -56,6 +57,24 @@ struct WordDetailView: View {
                         }
                         .buttonStyle(.plain)   // text colors, not the tint
                         if headline.accounts > 0 { sharedBy(headline) }
+                    }
+                }
+            }
+
+            // Lemmy posts (AV): title, community, votes and comments; opens the post in the browser.
+            let lemmy = item.headlines.filter(\.isLemmy)
+            if !lemmy.isEmpty {
+                Section("Lemmy (\(lemmy.count))") {
+                    ForEach(lemmy, id: \.self) { post in
+                        Button {
+                            if let url = URL(string: post.url) { openURL(url) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(post.title).foregroundStyle(.primary)
+                                Text(lemmyLine(post)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -179,6 +198,15 @@ struct WordDetailView: View {
     }
 
     /// "1,366 accounts on 4 servers · rising fast"
+    /// "politics@lemmy.world · 895 votes · 125 comments · 3h"
+    private func lemmyLine(_ post: TrendSnapshot.Headline) -> String {
+        var parts = [post.community ?? "Lemmy"]
+        if let v = post.votes { parts.append("\(v.formatted()) \(v == 1 ? "vote" : "votes")") }
+        if let c = post.comments { parts.append("\(c.formatted()) \(c == 1 ? "comment" : "comments")") }
+        if let p = post.published { parts.append(p.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))) }
+        return parts.joined(separator: " · ")
+    }
+
     private func byline(_ headline: TrendSnapshot.Headline) -> String {
         guard let published = headline.published else { return headline.source }
         return headline.source + " · " + published.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))

@@ -22,6 +22,8 @@ public struct CloudItem: Sendable {
     public var linkTitles: [String] // titles of trending links that contained this word
     /// Misskey-family servers it trends on (their counts cover the last ~3 hours, decision AU).
     public var recentServers: Set<String> = []
+    /// Lemmy posts whose titles contain it (Lemmy is one source, decision AV; not in `servers` or `accounts`).
+    public var lemmyPosts = 0
 }
 
 public enum Blend {
@@ -103,7 +105,16 @@ public struct TrendMerger {
     /// sharing that link, summed over links, then normalized per server like tags. Only names
     /// ("Schumer", "SpaceX") and nouns found in 2 or more trending headlines are kept; verbs,
     /// adjectives and labels like "Opinion" or "ANALYSIS" are left out.
-    public func mergeLinkWords(_ perServer: [String: [TrendLink]], counter: WordCounter, now: Date = .now) -> [CloudItem] {
+    public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmy: [LemmyPost] = [], counter: WordCounter,
+                               now: Date = .now) -> [CloudItem] {
+        // Lemmy (decision AV): its top posts' titles are headlines from one more source, weighted by
+        // votes relative to Lemmy's top post. Votes aren't accounts, so they don't add to `accounts`.
+        var perServer = servers
+        if !lemmy.isEmpty {
+            perServer[Self.lemmySource] = lemmy.map {
+                TrendLink(url: $0.post.apId, title: $0.post.name, history: [TrendDay(day: now, uses: 0, accounts: max($0.counts.score, 1))])
+            }
+        }
         // Which words and phrases qualify, judged over every server's headlines together.
         func terms(_ link: TrendLink) -> [CountedWord] {
             let words = counter.words(in: Self.headline(link), language: nil)
@@ -161,8 +172,12 @@ public struct TrendMerger {
                 var item = items[key] ?? CloudItem(key: key, display: entry.display, kind: .word, score: 0, accounts: 0,
                                                    servers: [], direction: .steady, linkTitles: [])
                 item.score += 1 + (top > 0 ? entry.count / top : 0)
-                item.accounts += Int(entry.count.rounded())
-                item.servers.insert(server)
+                if server == Self.lemmySource {
+                    item.lemmyPosts += entry.titles.count
+                } else {
+                    item.accounts += Int(entry.count.rounded())
+                    item.servers.insert(server)
+                }
                 for t in entry.titles where !item.linkTitles.contains(t) { item.linkTitles.append(t) }
                 items[key] = item
             }
@@ -221,12 +236,15 @@ public struct TrendMerger {
             existing.accounts += item.accounts
             existing.servers.formUnion(item.servers)
             existing.recentServers.formUnion(item.recentServers)
+            existing.lemmyPosts += item.lemmyPosts
             for t in item.linkTitles where !existing.linkTitles.contains(t) { existing.linkTitles.append(t) }
             if let g = item.growth { existing.growth = max(existing.growth ?? 0, g) }
             byKey[match] = existing
         }
         return byKey.values.sorted { $0.score != $1.score ? $0.score > $1.score : $0.key < $1.key }
     }
+
+    static let lemmySource = "lemmy:"
 
     /// The key used to match hashtags, words and phrases (also for hidden words): no spaces.
     public static func matchKey(_ key: String) -> String { key.replacingOccurrences(of: " ", with: "") }

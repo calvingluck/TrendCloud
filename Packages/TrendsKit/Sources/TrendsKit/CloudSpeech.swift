@@ -53,7 +53,7 @@ public struct CloudSpeech: Sendable {
         case .falling: first += ", falling"
         case .steady: break
         }
-        var parts = [first + ".", count(item.accounts, "account") + " on " + places(item, spoken: true) + "."]
+        var parts = [first + ".", reach(item, spoken: true) + "."]
         var listed: [String] = []
         if !item.headlines.isEmpty { listed.append(count(item.headlines.count, "headline")) }
         if let posts, posts > 0 { listed.append(count(posts, "post")) }
@@ -63,7 +63,7 @@ public struct CloudSpeech: Sendable {
 
     /// The line under a word on its page and in the list (AK): "1,366 accounts on 4 servers · rising fast".
     public func summary(_ item: TrendSnapshot.Item) -> String {
-        var s = count(item.accounts, "account") + " on " + places(item)
+        var s = reach(item)
         switch item.direction {
         case .rising: s += " · rising fast"
         case .falling: s += " · falling"
@@ -75,7 +75,7 @@ public struct CloudSpeech: Sendable {
     /// A list row's VoiceOver value, after its short label: "rising fast, 1,366 accounts on 4 servers".
     /// The list shows this line, so VoiceOver hears it too (the cloud keeps short labels only).
     public func listValue(_ item: TrendSnapshot.Item) -> String {
-        let accounts = count(item.accounts, "account") + " on " + places(item, spoken: true)
+        let accounts = reach(item, spoken: true)
         switch item.direction {
         case .rising: return "rising fast, " + accounts
         case .falling: return "falling, " + accounts
@@ -86,6 +86,16 @@ public struct CloudSpeech: Sendable {
     /// The list's visible heading: "Last 24 hours, most mentioned first".
     public func listHeading(windowHours: Int) -> String {
         "Last " + window(windowHours).dropFirst("the last ".count) + ", most mentioned first"
+    }
+
+    /// Who and where: "1,366 accounts on 4 servers"; with Lemmy (AV) "… · 3 Lemmy posts" (spoken
+    /// "… and 3 Lemmy posts"); only on Lemmy: "3 Lemmy posts".
+    func reach(_ item: TrendSnapshot.Item, spoken: Bool = false) -> String {
+        let lemmy = (item.lemmyPosts ?? 0) > 0 ? count(item.lemmyPosts ?? 0, "Lemmy post") : nil
+        guard item.servers > 0 else { return lemmy ?? count(item.accounts, "account") }
+        let fedi = count(item.accounts, "account") + " on " + places(item, spoken: spoken)
+        guard let lemmy else { return fedi }
+        return fedi + (spoken ? " and " : " · ") + lemmy
     }
 
     /// Where it trends: "4 servers"; with Misskey-family servers, whose counts cover only the last

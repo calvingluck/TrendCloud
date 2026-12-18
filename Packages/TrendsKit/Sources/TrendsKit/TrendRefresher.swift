@@ -21,6 +21,8 @@ public struct TrendRefresher: Sendable {
     public var platforms: [String: ServerPlatform] = [:]
     /// Tags left out of Misskey-family trends (the block list when it's on, AU).
     public var blockedTags: Set<String> = []
+    /// The Lemmy server to read top posts from (AV); nil = Lemmy off. Not in widgets (~5 KB a post).
+    public var lemmyServer: String?
 
     public static let startingServers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"]
 
@@ -37,6 +39,10 @@ public struct TrendRefresher: Sendable {
     }
 
     public func refresh(casing: HashtagCasing, now: Date = .now) async -> (TrendSnapshot, HashtagCasing) {
+        async let lemmyPosts: [LemmyPost] = {
+            guard let lemmyServer else { return [] }
+            return LemmyClient.usable((try? await LemmyClient(host: lemmyServer).topPosts()) ?? [])
+        }()
         let results: [String: ServerResult] = await withTaskGroup(of: (String, ServerResult).self) { group in
             for host in servers {
                 let platform = platforms[host] ?? .mastodon
@@ -65,7 +71,8 @@ public struct TrendRefresher: Sendable {
         let merger = TrendMerger()
         let tags = merger.mergeTags(results.compactMapValues(\.tags), misskey: results.compactMapValues(\.misskeyTags),
                                     blocked: blockedTags, now: now)
-        let words = merger.mergeLinkWords(results.mapValues(\.links), counter: counter, now: now)
+        let lemmy = await lemmyPosts
+        let words = merger.mergeLinkWords(results.mapValues(\.links), lemmy: lemmy, counter: counter, now: now)
         let items = Array(merger.combine(tags, words).prefix(keep))
 
         var casing = casing
@@ -86,7 +93,13 @@ public struct TrendRefresher: Sendable {
 
         var links: [String: TrendLink] = [:]
         for host in servers { for link in results[host]?.links ?? [] where links[link.title] == nil { links[link.title] = link } }
+        var lemmyByTitle: [String: LemmyPost] = [:]
+        for post in lemmy where lemmyByTitle[post.post.name] == nil { lemmyByTitle[post.post.name] = post }
         func headline(_ title: String) -> TrendSnapshot.Headline? {
+            if links[title] == nil, let p = lemmyByTitle[title] {
+                return TrendSnapshot.Headline(title: title, url: p.post.apId, source: "Lemmy", published: p.post.published,
+                                              community: p.community.handle, votes: p.counts.score, comments: p.counts.comments)
+            }
             guard let link = links[title] else { return nil }
             let site = URL(string: link.url)?.host()?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
             let source = (link.providerName?.isEmpty == false ? link.providerName : site) ?? ""
@@ -104,7 +117,8 @@ public struct TrendRefresher: Sendable {
                 guessed: hashtag && showGuesses && casing.isGuessed(item.key), score: item.score, accounts: item.accounts,
                 servers: item.servers.count, direction: growthDirections[i], growth: item.growth,
                 headlines: item.linkTitles.compactMap(headline),
-                recentServers: item.recentServers.isEmpty ? nil : item.recentServers.count)
+                recentServers: item.recentServers.isEmpty ? nil : item.recentServers.count,
+                lemmyPosts: item.lemmyPosts == 0 ? nil : item.lemmyPosts)
         }
         return (TrendSnapshot(date: now, servers: answered, failed: failed, items: snapshotItems), casing)
     }

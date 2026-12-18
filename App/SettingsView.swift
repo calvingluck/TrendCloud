@@ -17,6 +17,8 @@ struct SettingsView: View {
     @State private var disabled = TrendStore.disabledServers
     @State private var platforms = TrendStore.serverPlatforms
     @AppStorage("blockUnreviewedTags", store: group) private var blockUnreviewedTags = false
+    @AppStorage("lemmyOn", store: group) private var lemmyOn = false
+    @AppStorage("lemmyServer", store: group) private var lemmyServer = LemmyClient.defaultServer
     @AppStorage("guessCapitals", store: group) private var guessCapitals = true
     @AppStorage("cloudStyle", store: group) private var cloudStyle: CloudLayoutEngine.Style = .ranked
     @AppStorage("includeReplies", store: group) private var includeReplies = false
@@ -146,6 +148,20 @@ struct SettingsView: View {
                     TrendStore.servers = servers
                     TrendStore.serverPlatforms = platforms
                 }
+            }
+            Toggle(isOn: $lemmyOn) {
+                VStack(alignment: .leading) {
+                    Text("Lemmy")
+                    Text("Top posts of the day from \(lemmyServer)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if lemmyOn {
+                TextField("Lemmy server", text: $lemmyServer)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    #endif
             }
             if platforms.values.contains(.misskey) {
                 Toggle("Leave out adult and opt-out tags from Misskey trends", isOn: $blockUnreviewedTags)

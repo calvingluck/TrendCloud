@@ -206,3 +206,35 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(!blocked.contains { $0.key == "nsfw" })
     #expect(blocked.first { $0.key == "linux" }!.score == 1 + 5.0 / 17)
 }
+
+@Test func lemmyPostsInTheDetailsLine() {
+    var both = schumer; both.lemmyPosts = 3
+    #expect(speech.summary(both) == "34 accounts on 1 server · 3 Lemmy posts")
+    #expect(speech.listValue(both) == "34 accounts on 1 server and 3 Lemmy posts")
+    let only = TrendSnapshot.Item(key: "veto", kind: .word, name: "veto", score: 1.5, accounts: 0, servers: 0, lemmyPosts: 2)
+    #expect(speech.summary(only) == "2 Lemmy posts")
+    #expect(speech.details(only) == "veto. 2 Lemmy posts.")
+}
+
+@Test func lemmyTitlesBecomeHeadlineWords() throws {
+    let json = """
+    {"posts":[
+     {"post":{"id":1,"name":"House votes to override Trump's veto","url":"https://news.example/a","ap_id":"https://lemmy.world/post/1","nsfw":false,"published":"2026-12-17T10:00:00.000000Z"},
+      "creator":{"name":"ann","bot_account":false},"community":{"name":"politics","actor_id":"https://lemmy.world/c/politics","nsfw":false},"counts":{"score":800,"comments":120}},
+     {"post":{"id":2,"name":"Trump signs the bill","url":null,"ap_id":"https://lemmy.world/post/2","nsfw":false,"published":"2026-12-17T11:00:00Z"},
+      "creator":{"name":"bob","bot_account":false},"community":{"name":"news","actor_id":"https://lemmy.world/c/news","nsfw":false},"counts":{"score":400,"comments":50}},
+     {"post":{"id":3,"name":"Bot post about Trump","url":null,"ap_id":"https://lemmy.world/post/3","nsfw":false,"published":"2026-12-17T11:00:00Z"},
+      "creator":{"name":"bot","bot_account":true},"community":{"name":"news","actor_id":"https://lemmy.world/c/news","nsfw":false},"counts":{"score":900,"comments":0}},
+     {"post":{"id":1,"name":"House votes to override Trump's veto","url":"https://news.example/a","ap_id":"https://lemmy.world/post/1","nsfw":false,"published":"2026-12-17T10:00:00Z"},
+      "creator":{"name":"ann","bot_account":false},"community":{"name":"politics","actor_id":"https://lemmy.world/c/politics","nsfw":false},"counts":{"score":800,"comments":120}}
+    ]}
+    """
+    let posts = LemmyClient.usable(try LemmyClient.decode(Data(json.utf8)))
+    #expect(posts.count == 2)                         // no bot, no copy
+    #expect(posts[0].community.handle == "politics@lemmy.world")
+    let words = TrendMerger().mergeLinkWords([:], lemmy: posts, counter: WordCounter(languages: ["en"]))
+    let trump = try #require(words.first { $0.key == "trump" })
+    #expect(trump.lemmyPosts == 2)
+    #expect(trump.accounts == 0 && trump.servers.isEmpty)   // votes aren't accounts
+    #expect(trump.score == 1 + 1)                     // in both posts: 800 + 400 = Lemmy's top
+}

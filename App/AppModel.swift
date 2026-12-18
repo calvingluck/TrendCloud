@@ -44,7 +44,7 @@ final class AppModel {
     private static func settingsKey() -> String {
         [TrendStore.enabledServers.joined(separator: ","), (TrendStore.languages ?? []).sorted().joined(separator: ","),
          "\(TrendStore.guessCapitals)", "\(TrendStore.includeReplies)", "\(TrendStore.includeQuotes)",
-         "\(TrendStore.listNonIndexable)", "\(TrendStore.blockUnreviewedTags)",
+         "\(TrendStore.listNonIndexable)", "\(TrendStore.blockUnreviewedTags)", "\(TrendStore.lemmyOn)", TrendStore.lemmyServer,
          TrendStore.serverPlatforms.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.rawValue)" }.joined(separator: ",")
         ].joined(separator: "|")
     }
