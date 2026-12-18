@@ -57,11 +57,17 @@ enum OpenApp: String, CaseIterable, Identifiable {
     }
 
     /// A post's web link as this app opens it.
-    /// Only Mastodon-style post links ("/@anna/1157…") are given to apps; others (Misskey's
-    /// "/notes/abc") open in the browser.
+    /// Mastodon-style links ("/@anna/1157…") swap the scheme for the app's. Other fediverse links
+    /// (Misskey "/notes/abc", Lemmy "/post/123"): Mona gets the swapped scheme too (it looks the post
+    /// up like a pasted link, user 2026-12-18); the Mastodon app gets a search for the https link,
+    /// which is what pasting it does.
     func url(forPost web: URL) -> URL {
-        guard let scheme, web.path.range(of: #"^/@[^/]+/[0-9]+$"#, options: .regularExpression) != nil,
-              var parts = URLComponents(url: web, resolvingAgainstBaseURL: false) else { return web }
+        guard let scheme, var parts = URLComponents(url: web, resolvingAgainstBaseURL: false) else { return web }
+        let mastodonStyle = web.path.range(of: #"^/@[^/]+/[0-9]+$"#, options: .regularExpression) != nil
+        if self == .mastodon && !mastodonStyle {
+            return URL(string: "mastodon://search?query="
+                       + web.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!) ?? web
+        }
         parts.scheme = scheme
         return parts.url ?? web
     }

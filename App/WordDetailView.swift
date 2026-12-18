@@ -61,13 +61,13 @@ struct WordDetailView: View {
                 }
             }
 
-            // Lemmy posts (AV): title, community, votes and comments; opens the post in the browser.
+            // Lemmy posts (AV): title, community, votes and comments; open like other fediverse posts (H).
             let lemmy = item.headlines.filter(\.isLemmy)
             if !lemmy.isEmpty {
                 Section("Lemmy (\(lemmy.count))") {
                     ForEach(lemmy, id: \.self) { post in
                         Button {
-                            if let url = URL(string: post.url) { openURL(url) }
+                            if let url = URL(string: post.url) { open(OpenRequest(source: .mastodon, target: .post(url))) }
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(post.title).foregroundStyle(.primary)
