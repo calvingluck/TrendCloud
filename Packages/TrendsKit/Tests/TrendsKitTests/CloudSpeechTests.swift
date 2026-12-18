@@ -166,3 +166,16 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(speech.listHeading(windowHours: 24) == "Last 24 hours, most mentioned first")
     #expect(speech.listHeading(windowHours: 168) == "Last 7 days, most mentioned first")
 }
+
+@Test func topPicksByScoreThenOrdersByAccounts() {
+    // Like #Veto (114 accounts, higher score) and #EpsteinFiles (176 accounts).
+    let items = [
+        TrendSnapshot.Item(key: "veto", kind: .hashtag, name: "Veto", score: 3.9, accounts: 114, servers: 3),
+        TrendSnapshot.Item(key: "epsteinfiles", kind: .hashtag, name: "EpsteinFiles", score: 3.5, accounts: 176, servers: 3),
+        TrendSnapshot.Item(key: "big", kind: .hashtag, name: "Big", score: 1.0, accounts: 900, servers: 1),
+    ]
+    let snapshot = TrendSnapshot(date: now, servers: [], items: items)
+    // The third word isn't picked (low score) even with the most accounts; the two picked are ordered by accounts.
+    #expect(snapshot.top(2).map(\.key) == ["epsteinfiles", "veto"])
+    #expect(snapshot.top(3).map(\.key) == ["big", "epsteinfiles", "veto"])
+}

@@ -68,8 +68,12 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
 
     /// The top `count` words with arrows compared within those words (decision AB), so a
     /// widget's few words still show which of them are rising.
+    /// The words to show: picked by score (servers it trends on + its share there, so one big
+    /// server can't fill the cloud), then ordered most mentioned first, by accounts (decision AR).
     public func top(_ count: Int) -> [Item] {
-        var top = Array(items.prefix(count))
+        var top = items.prefix(count).sorted {
+            $0.accounts != $1.accounts ? $0.accounts > $1.accounts : $0.score > $1.score
+        }
         let directions = TrendMerger.directions(top.map(\.growth))
         for i in top.indices { top[i].direction = directions[i] }
         return top

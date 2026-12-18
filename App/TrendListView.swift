@@ -29,6 +29,7 @@ struct TrendListView: View {
             Section {
                 ForEach(Array(items.enumerated()), id: \.element.id) { rank, item in
                     NavigationLink(value: item) { row(item, rank: rank + 1) }
+                        .listRowInsets(.vertical, 5)   // tighter than the default (user, 2026-12-17)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(speech.label(item))
                         .accessibilityValue(speech.listValue(item))
@@ -55,6 +56,7 @@ struct TrendListView: View {
                 }
             }
         }
+        .environment(\.defaultMinListRowHeight, 0)
         .refreshable { await onRefresh() }
     }
 
@@ -64,7 +66,7 @@ struct TrendListView: View {
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 24, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(CloudText.drawn(item))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(CloudColors.color(item.direction))
@@ -73,6 +75,5 @@ struct TrendListView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
     }
 }
