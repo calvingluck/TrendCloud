@@ -30,7 +30,10 @@ public struct CloudItem: Sendable {
 public enum Blend {
     /// Accounts for "the last 24 hours" from UTC-day buckets: today's partial count plus the
     /// part of yesterday that the window still covers (design decision M).
-    public static func accounts(_ history: [TrendDay], now: Date = .now) -> Double {
+    /// With `hours` of 7 days or more: the sum over the whole history (up to 7 UTC days; an account
+    /// active on two days counts twice, as in Mastodon's own "people in the past days").
+    public static func accounts(_ history: [TrendDay], now: Date = .now, hours: Int = 24) -> Double {
+        if hours >= 168 { return history.prefix(7).map { Double($0.accounts) }.reduce(0, +) }
         guard let today = history.first else { return 0 }
         let elapsed = now.timeIntervalSince(today.day)
         let fraction = min(max(elapsed / 86_400, 0), 1)
@@ -63,7 +66,7 @@ public struct TrendMerger {
     public init() {}
 
     public func mergeTags(_ perServer: [String: [TrendTag]], misskey: [String: [MisskeyTrendTag]] = [:],
-                          blocked: Set<String> = [], now: Date = .now) -> [CloudItem] {
+                          blocked: Set<String> = [], windowHours: Int = 24, now: Date = .now) -> [CloudItem] {
         var items: [String: CloudItem] = [:]
         var casings: [String: [String: Int]] = [:]
         // Misskey family (decision AU): one more server the tag trends on + its share of that server's
@@ -84,7 +87,7 @@ public struct TrendMerger {
             }
         }
         for (server, tags) in perServer {
-            let counts = tags.map { Blend.accounts($0.history, now: now) }
+            let counts = tags.map { Blend.accounts($0.history, now: now, hours: windowHours) }
             let top = counts.max() ?? 0
             for (tag, count) in zip(tags, counts) where count > 0 {
                 let key = tag.name.lowercased()
@@ -107,19 +110,20 @@ public struct TrendMerger {
     /// ("Schumer", "SpaceX") and nouns found in 2 or more trending headlines are kept; verbs,
     /// adjectives and labels like "Opinion" or "ANALYSIS" are left out.
     public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmy: [LemmyPost] = [], counter: WordCounter,
-                               lexicon: (any Lexicon)? = nil, now: Date = .now) -> [CloudItem] {
+                               lexicon: (any Lexicon)? = nil, windowHours: Int = 24, now: Date = .now) -> [CloudItem] {
         // Lemmy (decision AV): its top posts' titles are headlines from one more source, weighted by
         // votes relative to Lemmy's top post. Votes aren't accounts, so they don't add to `accounts`.
         let lemmyLinks = lemmy.map {
             TrendLink(url: $0.post.apId, title: $0.post.name, history: [TrendDay(day: now, uses: 0, accounts: max($0.counts.score, 1))])
         }
-        return mergeLinkWords(servers, lemmyLinks: lemmyLinks, counter: counter, lexicon: lexicon, now: now)
+        return mergeLinkWords(servers, lemmyLinks: lemmyLinks, counter: counter, lexicon: lexicon,
+                              windowHours: windowHours, now: now)
     }
 
     /// The same, with Lemmy posts given as links (accounts = votes).
     /// With a `lexicon`, Title Case headlines are read in sentence case (see `sentenceCase`).
     public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmyLinks: [TrendLink], counter: WordCounter,
-                               lexicon: (any Lexicon)? = nil, now: Date = .now) -> [CloudItem] {
+                               lexicon: (any Lexicon)? = nil, windowHours: Int = 24, now: Date = .now) -> [CloudItem] {
         var perServer = servers
         if !lemmyLinks.isEmpty { perServer[Self.lemmySource] = lemmyLinks }
         let allTitles = perServer.values.flatMap { $0.map(Self.headline) }
@@ -190,7 +194,7 @@ public struct TrendMerger {
         for (server, links) in perServer {
             var serverWords: [String: (count: Double, display: String, titles: [String])] = [:]
             for link in links {
-                let count = Blend.accounts(link.history, now: now)
+                let count = Blend.accounts(link.history, now: now, hours: windowHours)
                 guard count > 0 else { continue }
                 var seen: Set<String> = []
                 for word in terms(link) {

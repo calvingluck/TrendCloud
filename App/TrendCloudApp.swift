@@ -52,24 +52,39 @@ struct ContentView: View {
     @AppStorage("cloudStyle", store: UserDefaults(suiteName: TrendStore.appGroup))
     private var cloudStyle: CloudLayoutEngine.Style = .ranked
     @State private var showingSettings = false
+    /// The Both/Hashtags/Words and time pickers (AH), kept per device. 6 h comes later (AX).
+    @AppStorage("kinds") private var kinds: TrendSnapshot.Kinds = .both
+    @AppStorage("windowHours") private var windowHours = 24
     private let speech = CloudSpeech()
+
+    /// What the cloud and list show: the picked window and kinds, without hidden words.
+    private var shown: TrendSnapshot? { model.visible?.showing(windowHours: windowHours, kinds: kinds) }
 
     var body: some View {
         NavigationStack(path: $path) {
-            Group {
-                if let snapshot = model.visible, !snapshot.items.isEmpty {
-                    if shownView(snapshot) == .list {
-                        list(snapshot)
+            VStack(spacing: 0) {
+                if model.visible.map({ !$0.items.isEmpty }) == true { pickers }
+                Group {
+                    if let snapshot = shown, !snapshot.items.isEmpty {
+                        if shownView(snapshot) == .list {
+                            list(snapshot)
+                        } else {
+                            cloud(snapshot).padding()
+                        }
+                    } else if model.refreshing {
+                        ProgressView()
+                    } else if let snapshot = shown, model.visible.map({ !$0.items.isEmpty }) == true {
+                        // Nothing of the picked kind in this window.
+                        Text(speech.onlyFew(0, windowHours: snapshot.windowHours, kinds: kinds))
+                            .foregroundStyle(.secondary)
+                            .padding()
                     } else {
-                        cloud(snapshot).padding()
+                        Text(speech.noTrends(servers: model.snapshot?.servers ?? []))
+                            .foregroundStyle(.secondary)
+                            .padding()
                     }
-                } else if model.refreshing {
-                    ProgressView()
-                } else {
-                    Text(speech.noTrends(servers: model.snapshot?.servers ?? []))
-                        .foregroundStyle(.secondary)
-                        .padding()
                 }
+                .frame(maxHeight: .infinity)
             }
             .navigationTitle("Trend Cloud")
             .navigationDestination(for: TrendSnapshot.Item.self) { item in
@@ -98,7 +113,7 @@ struct ContentView: View {
             if UserDefaults.standard.string(forKey: "openSettings") == "YES" { showingSettings = true }
             // Debug builds: `-openWord <rank>` opens that word's page (simulator screenshots).
             if let i = UserDefaults.standard.object(forKey: "openWord") as? Int ?? Int(UserDefaults.standard.string(forKey: "openWord") ?? ""),
-               let items = model.visible?.top(40), items.indices.contains(i) {
+               let items = shown?.top(40), items.indices.contains(i) {
                 path = [items[i]]
             }
             #endif
@@ -117,12 +132,30 @@ struct ContentView: View {
         .disabled(model.refreshing)
     }
 
+    /// Both/Hashtags/Words and 24 hours/7 days, above the cloud (AH).
+    private var pickers: some View {
+        HStack(spacing: 8) {
+            Picker("Show", selection: $kinds) {
+                ForEach(TrendSnapshot.Kinds.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Picker("Time span", selection: $windowHours) {
+                Text("24 h").tag(24).accessibilityLabel("24 hours")
+                Text("7 days").tag(168)
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        }
+        .padding(.horizontal)
+        .padding(.bottom, 8)
+    }
+
     /// The Cloud/List switch (AH).
     private var viewPicker: some View {
         Picker("View", selection: Binding(
-            get: { model.visible.map(shownView) ?? savedView },
+            get: { shown.map(shownView) ?? savedView },
             set: { view in
-                if let snapshot = model.visible, listIsAutomatic(snapshot) { autoOverride = view } else { savedView = view }
+                if let snapshot = shown, listIsAutomatic(snapshot) { autoOverride = view } else { savedView = view }
             })) {
             ForEach(MainView.allCases) { Text($0.title).tag($0) }
         }
@@ -143,7 +176,8 @@ struct ContentView: View {
     private func list(_ snapshot: TrendSnapshot) -> some View {
         TrendListView(items: snapshot.top(40), windowHours: snapshot.windowHours,
                       intro: intro(snapshot), notes: notes(snapshot),
-                      onHide: { hide($0) }, onRefresh: { await model.refresh() })
+                      onHide: { hide($0) }, onRefresh: { await model.refresh() },
+                      onShowWeek: offersWeek(snapshot) ? { windowHours = 168 } : nil)
     }
 
     @ViewBuilder private func cloud(_ snapshot: TrendSnapshot) -> some View {
@@ -157,7 +191,17 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityHidden(true)   // already in the intro
             }
+            if offersWeek(snapshot) {
+                Button(CloudSpeech.showSevenDays) { windowHours = 168 }
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+    }
+
+    /// Thin 24-hour data offers the 7 days (AG: "Show the last 7 days, button.").
+    private func offersWeek(_ snapshot: TrendSnapshot) -> Bool {
+        snapshot.items.count < 10 && snapshot.windowHours < 168 && model.visible?.week != nil
     }
 
     private func hide(_ item: TrendSnapshot.Item) {
@@ -191,7 +235,7 @@ struct ContentView: View {
 
     /// The intro VoiceOver reads on arriving (AD), with any thin or old data note first (AG).
     private func intro(_ snapshot: TrendSnapshot) -> String {
-        (notes(snapshot) + [speech.intro(windowHours: snapshot.windowHours, asOf: snapshot.date)]).joined(separator: " ")
+        (notes(snapshot) + [speech.intro(windowHours: snapshot.windowHours, asOf: snapshot.date, kinds: kinds)]).joined(separator: " ")
     }
 
     private func notes(_ snapshot: TrendSnapshot) -> [String] {
@@ -202,7 +246,7 @@ struct ContentView: View {
             notes.append(speech.stale(since: snapshot.date))
         }
         if snapshot.items.count < 10 {
-            notes.append(speech.onlyFew(snapshot.items.count, windowHours: snapshot.windowHours))
+            notes.append(speech.onlyFew(snapshot.items.count, windowHours: snapshot.windowHours, kinds: kinds))
         }
         return notes
     }

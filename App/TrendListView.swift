@@ -21,6 +21,8 @@ struct TrendListView: View {
     var notes: [String]
     var onHide: (TrendSnapshot.Item) -> Void
     var onRefresh: () async -> Void
+    /// "Show the last 7 days" under thin 24-hour data (AG); nil = no button.
+    var onShowWeek: (() -> Void)? = nil
 
     private let speech = CloudSpeech()
 
@@ -50,9 +52,17 @@ struct TrendListView: View {
                     .accessibilityLabel(intro)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                if !notes.isEmpty {
-                    Text(notes.joined(separator: "\n"))
-                        .accessibilityHidden(true)   // already in the heading
+                if !notes.isEmpty || onShowWeek != nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !notes.isEmpty {
+                            Text(notes.joined(separator: "\n"))
+                                .accessibilityHidden(true)   // already in the heading
+                        }
+                        if let onShowWeek {
+                            Button(CloudSpeech.showSevenDays, action: onShowWeek)
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
                 }
             }
         }

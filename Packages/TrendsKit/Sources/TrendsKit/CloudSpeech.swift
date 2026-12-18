@@ -38,8 +38,13 @@ public struct CloudSpeech: Sendable {
     // MARK: The cloud (AD)
 
     /// "Trending words and hashtags over the last 24 hours, as of 2:10 PM, from most mentioned to least."
-    public func intro(windowHours: Int, asOf: Date, now: Date = .now) -> String {
-        "Trending words and hashtags over \(window(windowHours)), as of \(time(asOf, now: now)), from most mentioned to least."
+    /// "Trending words and hashtags over the last 24 hours, …"; with one kind picked "Trending hashtags …".
+    public func intro(windowHours: Int, asOf: Date, kinds: TrendSnapshot.Kinds = .both, now: Date = .now) -> String {
+        "Trending \(what(kinds)) over \(window(windowHours)), as of \(time(asOf, now: now)), from most mentioned to least."
+    }
+
+    func what(_ kinds: TrendSnapshot.Kinds) -> String {
+        kinds == .both ? "words and hashtags" : kinds == .hashtags ? "hashtags" : "words"
     }
 
     public static let readAllHint = "Swipe down with two fingers to hear all."
@@ -159,8 +164,9 @@ public struct CloudSpeech: Sendable {
     // MARK: Thin or old data (AG)
 
     /// "Only 5 trending words over the last 24 hours." (followed by a "Show the last 7 days" button)
-    public func onlyFew(_ n: Int, windowHours: Int) -> String {
-        "Only \(n) trending \(n == 1 ? "word" : "words") over \(window(windowHours))."
+    public func onlyFew(_ n: Int, windowHours: Int, kinds: TrendSnapshot.Kinds = .both) -> String {
+        let noun = kinds == .hashtags ? (n == 1 ? "hashtag" : "hashtags") : (n == 1 ? "word" : "words")
+        return "Only \(n) trending \(noun) over \(window(windowHours))."
     }
     public static let showSevenDays = "Show the last 7 days"
 
