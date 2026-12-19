@@ -52,7 +52,7 @@ struct ContentView: View {
     @AppStorage("cloudStyle", store: UserDefaults(suiteName: TrendStore.appGroup))
     private var cloudStyle: CloudLayoutEngine.Style = .ranked
     @State private var showingSettings = false
-    /// The Both/Hashtags/Words and time pickers (AH), kept per device. 6 h comes later (AX).
+    /// The Both/Hashtags/Words and time pickers (AH), kept per device; 6 h from the app's own counts (AX).
     @AppStorage("kinds") private var kinds: TrendSnapshot.Kinds = .both
     @AppStorage("windowHours") private var windowHours = 24
     private let speech = CloudSpeech()
@@ -73,6 +73,10 @@ struct ContentView: View {
                         }
                     } else if model.refreshing {
                         ProgressView()
+                    } else if windowHours == 6, let visible = model.visible, !visible.items.isEmpty, visible.recent == nil {
+                        Text(speech.sixHoursNotReady(from: visible.recentFrom))
+                            .foregroundStyle(.secondary)
+                            .padding()
                     } else if let snapshot = shown, model.visible.map({ !$0.items.isEmpty }) == true {
                         // Nothing of the picked kind in this window.
                         Text(speech.onlyFew(0, windowHours: snapshot.windowHours, kinds: kinds))
@@ -140,6 +144,7 @@ struct ContentView: View {
             }
             .pickerStyle(.segmented)
             Picker("Time span", selection: $windowHours) {
+                Text("6 h").tag(6).accessibilityLabel("6 hours")
                 Text("24 h").tag(24).accessibilityLabel("24 hours")
                 Text("7 days").tag(168)
             }

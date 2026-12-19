@@ -12,6 +12,10 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
     public var items: [Item]
     /// The same refresh counted over the last 7 days (the 7-day picker); nil in older saves.
     public var week: [Item]?
+    /// The same refresh counted over the last 6 hours (AX); nil until the app has counts from 6 hours ago.
+    public var recent: [Item]?
+    /// Without `recent`: when the 6-hour view will be ready (6 hours after the oldest saved counts).
+    public var recentFrom: Date?
 
     /// Which words to show (the Both/Hashtags/Words picker, AH).
     public enum Kinds: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -20,14 +24,19 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         public var title: String { self == .both ? "Both" : self == .hashtags ? "Hashtags" : "Words" }
     }
 
-    /// The snapshot for a window (24 h or 168 h) and kinds, as the cloud and list show it.
+    /// The snapshot for a window (6, 24 or 168 hours) and kinds, as the cloud and list show it.
+    /// 6 hours without counts from 6 hours ago has no items (the screen says when it's ready).
     public func showing(windowHours hours: Int, kinds: Kinds = .both) -> TrendSnapshot {
         var copy = self
         if hours >= 168, let week {
             copy.items = week
             copy.windowHours = 168
+        } else if hours == 6 {
+            copy.items = recent ?? []
+            copy.windowHours = 6
         }
         copy.week = nil
+        copy.recent = nil
         switch kinds {
         case .both: break
         case .hashtags: copy.items = copy.items.filter { $0.kind == .hashtag }
@@ -106,6 +115,7 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         var copy = self
         copy.items = items.filter { !hidden.contains(TrendMerger.matchKey($0.key)) }
         copy.week = week?.filter { !hidden.contains(TrendMerger.matchKey($0.key)) }
+        copy.recent = recent?.filter { !hidden.contains(TrendMerger.matchKey($0.key)) }
         return copy
     }
 

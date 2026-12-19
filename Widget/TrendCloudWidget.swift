@@ -26,10 +26,12 @@ struct Provider: TimelineProvider {
                 let lexicon = SystemLexicon()
                 let refresher = TrendStore.refresher(lexicon: lexicon, readPosts: false)
                 await lexicon.warmUp(Array(refresher.counter.languages) + ["en"])
-                let (fresh, _) = await refresher.refresh(casing: store.casing())
+                let result = await refresher.refreshAll(casing: store.casing())
+                let fresh = result.snapshot
                 if !fresh.servers.isEmpty {
                     snapshot = fresh
                     _ = try? store.saveWidgetSnapshot(fresh)
+                    _ = try? store.save(result.counts)   // counts for the app's 6-hour window (AX)
                 }
             }
             let entry = Entry(date: .now, snapshot: snapshot?.visible(hiding: TrendStore.hiddenWords))

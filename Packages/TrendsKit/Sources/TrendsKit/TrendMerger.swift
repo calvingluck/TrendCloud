@@ -37,6 +37,8 @@ public enum Blend {
     /// active on two days counts twice, as in Mastodon's own "people in the past days").
     public static func accounts(_ history: [TrendDay], now: Date = .now, hours: Int = 24) -> Double {
         if hours >= 168 { return history.prefix(7).map { Double($0.accounts) }.reduce(0, +) }
+        // 6 hours (AX): the refresher passes stand-in histories whose first entry is the 6-hour count.
+        if hours <= 6 { return Double(history.first?.accounts ?? 0) }
         guard let today = history.first else { return 0 }
         let elapsed = now.timeIntervalSince(today.day)
         let fraction = min(max(elapsed / 86_400, 0), 1)

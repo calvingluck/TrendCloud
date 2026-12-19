@@ -196,6 +196,13 @@ public struct CloudSpeech: Sendable {
     }
     public static let showSevenDays = "Show the last 7 days"
 
+    /// The 6-hour picker before there are counts from 6 hours ago (AX):
+    /// "The last 6 hours need counts from 6 hours ago. They'll be ready at 10:31 PM."
+    public func sixHoursNotReady(from: Date?, now: Date = .now) -> String {
+        let when = from.map { "at " + time($0, now: now) } ?? "6 hours after this refresh"
+        return "The last 6 hours need counts from 6 hours ago. They'll be ready \(when)."
+    }
+
     /// Over 24 hours old: "As of yesterday, 6:40 PM. Not updated since then."
     public func stale(since date: Date, now: Date = .now) -> String {
         "As of \(time(date, now: now)). Not updated since then."

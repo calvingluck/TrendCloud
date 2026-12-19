@@ -85,9 +85,13 @@ final class AppModel {
         let refresher = TrendStore.refresher(lexicon: lexicon)
         // The dictionary reads Title Case headlines, and guesses hashtag capitals when that's on.
         await lexicon.warmUp(Array(refresher.counter.languages) + (TrendStore.guessCapitals ? ["en", "de", "fr", "es"] : ["en"]))
-        let (fresh, newCasing, wordPosts, names) = await refresher.refreshWithPosts(casing: casing)
+        let result = await refresher.refreshAll(casing: casing)
+        let (fresh, newCasing, wordPosts) = (result.snapshot, result.casing, result.wordPosts)
         _ = try? store.save(newCasing)
-        if !fresh.servers.isEmpty { _ = try? store.save(names) }
+        if !fresh.servers.isEmpty {
+            _ = try? store.save(result.names)
+            _ = try? store.save(result.counts)
+        }
         guard !fresh.servers.isEmpty else { offline = true; return }
         if refresher.samplePosts { _ = try? store.save(wordPosts: wordPosts) }
         offline = false

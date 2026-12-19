@@ -33,6 +33,20 @@ public struct TrendRefresher: Sendable {
     /// Names seen over the last 8 days (BD), for reading Title Case headlines. The app saves the
     /// updated evidence `refreshWithPosts` returns; widgets read the saved one and keep no changes.
     public var nameEvidence = NameEvidence()
+    /// Today's counts from recent refreshes, for the 6-hour window (AX). App and widgets both add to it.
+    public var countHistory = CountHistory()
+
+    /// One refresh's results: the snapshot, and what to save for the next refresh.
+    public struct Result: Sendable {
+        public var snapshot: TrendSnapshot
+        public var casing: HashtagCasing
+        /// The sampled posts behind each word, by match key (empty unless `samplePosts`).
+        public var wordPosts: [String: [ListedPost]]
+        /// Name evidence with this refresh's headlines and posts added (BD).
+        public var names: NameEvidence
+        /// The count history with this refresh's counts added (AX).
+        public var counts: CountHistory
+    }
 
     public static let startingServers = ["gluck.cc", "journa.host", "fediscience.org", "mastodon.art"]
 
@@ -50,14 +64,11 @@ public struct TrendRefresher: Sendable {
     }
 
     public func refresh(casing: HashtagCasing, now: Date = .now) async -> (TrendSnapshot, HashtagCasing) {
-        let (snapshot, casing, _, _) = await refreshWithPosts(casing: casing, now: now)
-        return (snapshot, casing)
+        let result = await refreshAll(casing: casing, now: now)
+        return (result.snapshot, result.casing)
     }
 
-    /// Also returns the sampled posts behind each word, by match key (empty unless `samplePosts`),
-    /// and the name evidence with this refresh's headlines and posts added (BD).
-    public func refreshWithPosts(casing: HashtagCasing, now: Date = .now) async
-        -> (TrendSnapshot, HashtagCasing, [String: [ListedPost]], NameEvidence) {
+    public func refreshAll(casing: HashtagCasing, now: Date = .now) async -> Result {
         async let lemmyPosts: [LemmyPost] = {
             guard let lemmyServer else { return [] }
             return LemmyClient.usable((try? await LemmyClient(host: lemmyServer).topPosts()) ?? [])
@@ -102,23 +113,29 @@ public struct TrendRefresher: Sendable {
         let titles = servers.flatMap { (results[$0]?.links ?? []).map(TrendMerger.headline) } + lemmy.map(\.post.name)
         nameEvidence.record(NameEvidence.merged(NameEvidence.uses(titles: titles), NameEvidence.uses(posts: postResult)), now: now)
         let names = nameEvidence.names()
-        // Both windows from the same answers: 24 hours, and 7 days from the daily histories.
+        // 6 hours (AX): today's counts minus those of a refresh 6–9 hours ago; nil without one.
+        let tagLists = results.compactMapValues(\.tags), linkLists = results.mapValues(\.links)
+        let six = countHistory.sixHours(tags: tagLists, links: linkLists, now: now)
+        // All windows from the same answers: 24 hours, 7 days from the daily histories, 6 hours from the counts.
         func merged(_ hours: Int) -> [CloudItem] {
-            let tags = merger.mergeTags(results.compactMapValues(\.tags), misskey: results.compactMapValues(\.misskeyTags),
+            let tags = merger.mergeTags(hours == 6 ? six?.tags ?? [:] : tagLists, misskey: results.compactMapValues(\.misskeyTags),
                                         blocked: blockedTags, windowHours: hours, now: now)
-            var words = merger.mergeLinkWords(results.mapValues(\.links), lemmy: lemmy, counter: counter, lexicon: lexicon,
-                                              names: names, windowHours: hours, now: now)
-            if samplePosts && hours == 24 {   // a 3-hour sample says nothing about 7 days
+            // Lemmy's top posts of the day; for 6 hours only those posted since.
+            let lemmyPosts = hours == 6 ? lemmy.filter { $0.post.published >= now.addingTimeInterval(-CountHistory.window) } : lemmy
+            var words = merger.mergeLinkWords(hours == 6 ? six?.links ?? [:] : linkLists, lemmy: lemmyPosts, counter: counter,
+                                              lexicon: lexicon, names: names, windowHours: hours, now: now)
+            if samplePosts && hours <= 24 {   // a 3-hour sample says nothing about 7 days
                 let backed = Set((tags + words).map { TrendMerger.matchKey($0.key) })
                 let result = postResult
                 let found = PostWords.select(result, backed: backed)
                 words += PostWords.items(found)
-                postsByWord = PostWords.postsByWord(result, found, posts: posts, counter: counter)
+                postsByWord.merge(PostWords.postsByWord(result, found, posts: posts, counter: counter)) { a, _ in a }
             }
             return Self.select(TrendMerger.foldNamesIntoWords(merger.combine(tags, words)), keep: keep)
         }
         let items = merged(24)
         let weekItems = merged(168)
+        let recentItems = six == nil ? nil : merged(6)
 
         var casing = casing
         for host in servers { casing.add(results[host]?.posts ?? []) }
@@ -133,17 +150,23 @@ public struct TrendRefresher: Sendable {
             }
         }
         if let lexicon, showGuesses, makeGuesses {
-            let tags = (items + weekItems).filter { $0.kind == .hashtag }.map(\.key)
+            let tags = (items + weekItems + (recentItems ?? [])).filter { $0.kind == .hashtag }.map(\.key)
             casing.guessMissing(Array(NSOrderedSet(array: tags)) as! [String], with: HashtagGuesser(lexicon: lexicon))
         }
 
-        var links: [String: TrendLink] = [:]
-        for host in servers { for link in results[host]?.links ?? [] where links[link.title] == nil { links[link.title] = link } }
         var hours = 24
+        /// The links as each window counts them (6 hours: the stand-in histories).
+        func windowLinks(_ hours: Int) -> [String: [TrendLink]] { hours == 6 ? six?.links ?? [:] : linkLists }
+        func linksByTitle(_ hours: Int) -> [String: TrendLink] {
+            var out: [String: TrendLink] = [:]
+            for host in servers { for link in windowLinks(hours)[host] ?? [] where out[link.title] == nil { out[link.title] = link } }
+            return out
+        }
+        var links = linksByTitle(24)
         /// The servers each link trends on, most accounts first (BF).
         func linkServers(_ title: String) -> [String] {
             servers.compactMap { host -> (String, Double)? in
-                guard let link = results[host]?.links.first(where: { $0.title == title }) else { return nil }
+                guard let link = windowLinks(hours)[host]?.first(where: { $0.title == title }) else { return nil }
                 return (host, Blend.accounts(link.history, now: now, hours: hours))
             }
             .sorted { $0.1 > $1.1 }.map(\.0)
@@ -187,9 +210,17 @@ public struct TrendRefresher: Sendable {
         let day = snapshotItems(items)
         hours = 168
         let week = snapshotItems(weekItems)
-        let shown = Set(day.map { TrendMerger.matchKey($0.key) })
-        return (TrendSnapshot(date: now, servers: answered, failed: failed, items: day, week: week), casing,
-                postsByWord.filter { shown.contains($0.key) }, nameEvidence)
+        hours = 6
+        links = linksByTitle(6)
+        let recent = recentItems.map(snapshotItems)
+        var counts = countHistory
+        counts.record(tags: tagLists, links: linkLists, now: now)
+        let shown = Set((day + (recent ?? [])).map { TrendMerger.matchKey($0.key) })
+        var snapshot = TrendSnapshot(date: now, servers: answered, failed: failed, items: day, week: week)
+        snapshot.recent = recent
+        snapshot.recentFrom = recent == nil ? counts.availableFrom() : nil
+        return Result(snapshot: snapshot, casing: casing, wordPosts: postsByWord.filter { shown.contains($0.key) },
+                      names: nameEvidence, counts: counts)
     }
 
     /// The federated feed, newest first, until `PostWords.samplePosts` posts or `sampleHours` back.
