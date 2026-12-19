@@ -79,10 +79,10 @@ struct WordDetailView: View {
                 }
             }
 
-            if item.kind == .hashtag || posts?.isEmpty == false {
+            if item.kind == .hashtag || posts?.isEmpty == false || unlistedNote != nil {
                 Section(posts.map { "Posts (\($0.count))" } ?? "Posts") {
                     if let posts {
-                        if posts.isEmpty {
+                        if posts.isEmpty && unlistedNote == nil {
                             Text("No posts to show.").foregroundStyle(.secondary)
                         }
                         ForEach(posts) { post in
@@ -124,6 +124,9 @@ struct WordDetailView: View {
                             }
                             .accessibilityActions { copyButtons(post) }
                         }
+                        if let unlistedNote {
+                            Text(unlistedNote).font(.callout).foregroundStyle(.secondary)
+                        }
                     } else {
                         ProgressView()
                     }
@@ -161,6 +164,14 @@ struct WordDetailView: View {
             posts = await WordPosts.load(hashtag: item.key, servers: servers, platforms: TrendStore.serverPlatforms,
                                          counter: TrendStore.counter())
         }
+    }
+
+    /// Counted in recent posts but not listed: their authors opted out of search (words from posts only).
+    private var unlistedNote: String? {
+        guard item.kind == .word, let accounts = item.postAccounts, let posts else { return nil }
+        return CloudSpeech.unlistedPostsNote(accounts: accounts, listed: Set(posts.map(\.author)).count,
+                                             capped: posts.count >= PostWords.postsPerWord,
+                                             listingOptedOut: TrendStore.listNonIndexable)
     }
 
     /// "Shared by 42 accounts", folded; unfolding lists up to 10 sharers, each opening their post (AL).

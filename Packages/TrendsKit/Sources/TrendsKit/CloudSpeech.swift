@@ -122,6 +122,20 @@ public struct CloudSpeech: Sendable {
     public static let showPosts = "Show posts"
     public static func openIn(_ app: String) -> String { "Open in \(app)" }
     public static let hide = "Hide this word"
+
+    /// Under a word's posts (AZ) when accounts that used it in recent posts opted out of search
+    /// (`indexable: false`): they're counted but not listed (decision Z). nil when all are listed or
+    /// Settings lists them anyway. `listed` = accounts among the listed posts; `capped` = the list hit
+    /// its limit, so missing accounts may just be cut off.
+    public static func unlistedPostsNote(accounts: Int, listed: Int, capped: Bool, listingOptedOut: Bool) -> String? {
+        guard !listingOptedOut, !capped, accounts > listed else { return nil }
+        let missing = accounts - listed
+        let who = missing == 1 ? "1 account" : "\(missing) accounts"
+        if listed == 0 {
+            return "\(who) used this word in recent posts but opted out of search, so \(missing == 1 ? "its posts aren't" : "their posts aren't") listed."
+        }
+        return "Posts from \(missing == 1 ? "1 more account" : "\(missing) more accounts") aren't listed: \(missing == 1 ? "it" : "they") opted out of search."
+    }
     /// Voice Control alternatives.
     public static let showPostsInput = ["Posts"], openInput = ["Open"], hideInput = ["Hide"], undoInput = ["Undo"]
 

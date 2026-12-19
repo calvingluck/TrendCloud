@@ -254,3 +254,15 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(trump.accounts == 0 && trump.servers.isEmpty)   // votes aren't accounts
     #expect(trump.score == 1 + 1)                     // in both posts: 800 + 400 = Lemmy's top
 }
+
+@Test func unlistedPostsNote() {
+    #expect(CloudSpeech.unlistedPostsNote(accounts: 2, listed: 0, capped: false, listingOptedOut: false)
+            == "2 accounts used this word in recent posts but opted out of search, so their posts aren't listed.")
+    #expect(CloudSpeech.unlistedPostsNote(accounts: 1, listed: 0, capped: false, listingOptedOut: false)
+            == "1 account used this word in recent posts but opted out of search, so its posts aren't listed.")
+    #expect(CloudSpeech.unlistedPostsNote(accounts: 18, listed: 15, capped: false, listingOptedOut: false)
+            == "Posts from 3 more accounts aren't listed: they opted out of search.")
+    #expect(CloudSpeech.unlistedPostsNote(accounts: 18, listed: 15, capped: true, listingOptedOut: false) == nil)
+    #expect(CloudSpeech.unlistedPostsNote(accounts: 2, listed: 0, capped: false, listingOptedOut: true) == nil)
+    #expect(CloudSpeech.unlistedPostsNote(accounts: 3, listed: 3, capped: false, listingOptedOut: false) == nil)
+}
