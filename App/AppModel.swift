@@ -24,7 +24,44 @@ final class AppModel {
 
     init() {
         snapshot = store.snapshot()
+        #if os(macOS)
+        startTimer()
+        #endif
     }
+
+    /// How often trends are refreshed at most, unless asked (polite to servers, AJ).
+    static let refreshInterval: TimeInterval = {
+        #if DEBUG
+        // Debug builds: `-refreshMinutes 2` shortens it to test the Mac timer.
+        let minutes = UserDefaults.standard.double(forKey: "refreshMinutes")
+        if minutes > 0 { return minutes * 60 }
+        #endif
+        return 30 * 60
+    }()
+    /// When the last refresh started, reached a server or not.
+    private var lastAttempt: Date?
+
+    #if os(macOS)
+    /// The Mac app refreshes every 30 minutes while it runs (BH), with or without a window,
+    /// so the 6-hour view gets regular counts. After a refresh that reached no server it tries
+    /// again in 5 minutes. The clock keeps counting while the Mac sleeps, so a refresh that came
+    /// due during sleep runs on waking.
+    private func startTimer() {
+        Task { [weak self] in
+            while true {
+                guard let wait = self?.secondsUntilDue() else { return }
+                try? await Task.sleep(for: .seconds(wait))
+                await self?.refreshIfDue()
+            }
+        }
+    }
+
+    private func secondsUntilDue() -> TimeInterval {
+        if offline, let lastAttempt { return max(60, 5 * 60 - Date.now.timeIntervalSince(lastAttempt)) }
+        guard let date = snapshot?.date else { return 60 }
+        return max(60, Self.refreshInterval - Date.now.timeIntervalSince(date))
+    }
+    #endif
 
     func hide(_ item: TrendSnapshot.Item) {
         let key = TrendMerger.matchKey(item.key)
@@ -72,13 +109,14 @@ final class AppModel {
 
     /// Trends are refreshed at most every 30 minutes unless asked (polite to servers).
     func refreshIfDue() async {
-        if let date = snapshot?.date, Date.now.timeIntervalSince(date) < 30 * 60 { return }
+        if let date = snapshot?.date, Date.now.timeIntervalSince(date) < Self.refreshInterval { return }
         await refresh()
     }
 
     func refresh() async {
         guard !refreshing else { return }
         refreshing = true
+        lastAttempt = .now
         defer { refreshing = false }
         let casing = store.casing()
         usedSettings = Self.settingsKey()
