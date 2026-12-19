@@ -230,18 +230,25 @@ struct WordDetailView: View {
             // The servers the link trends on (BF); older snapshots: every Mastodon server in the list.
             let hosts = headline.servers ?? servers.filter { (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }
             // The switched-off servers (BG) are asked when the others haven't answered within 5 s or
-            // list nobody; their answer is used only then. Cancelled (no request) when the others list sharers.
+            // list nobody. The first list to arrive is shown at once (a slow server can take 30 s);
+            // the rest is cancelled. Without any list, the trending servers' reason is shown.
             let fallback = TrendStore.fallbackServers.filter { !hosts.contains($0) && (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }
             let url = headline.url
-            let backup = Task<WordPosts.Sharers?, Never> {
-                guard !fallback.isEmpty, (try? await Task.sleep(for: .seconds(5))) != nil else { return nil }
-                return await WordPosts.sharers(of: url, servers: fallback, counter: TrendStore.counter())
-            }
-            var result = await WordPosts.sharers(of: url, servers: hosts, counter: TrendStore.counter())
-            if result.posts.isEmpty {
-                if let more = await backup.value, !more.posts.isEmpty { result = more }
-            } else {
-                backup.cancel()
+            let result = await withTaskGroup(of: (primary: Bool, result: WordPosts.Sharers?).self) { group in
+                group.addTask { (true, await WordPosts.sharers(of: url, servers: hosts, counter: TrendStore.counter())) }
+                if !fallback.isEmpty {
+                    group.addTask {
+                        guard (try? await Task.sleep(for: .seconds(5))) != nil else { return (false, nil) }
+                        return (false, await WordPosts.sharers(of: url, servers: fallback, counter: TrendStore.counter()))
+                    }
+                }
+                var first: WordPosts.Sharers?
+                for await answer in group {
+                    guard let r = answer.result else { continue }
+                    if !r.posts.isEmpty { group.cancelAll(); return r }
+                    if answer.primary { first = r }
+                }
+                return first ?? WordPosts.Sharers(posts: [], problem: .notListed)
             }
             if !Task.isCancelled { sharers[headline.url] = result }
         }
