@@ -173,9 +173,10 @@ struct SettingsView: View {
         } header: {
             Text("Sources")
         } footer: {
-            Text(platforms.values.contains(.misskey)
+            Text((platforms.values.contains(.misskey)
                  ? "Trends are merged from the servers that are on. Misskey servers count the last 3 hours, and nobody reviews their trends."
                  : "Trends are merged from the servers that are on.")
+                 + " Servers that are switched off aren't counted, but Trend Cloud still asks them for posts and for who shared a headline when the others can't say.")
         }
     }
 }

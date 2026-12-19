@@ -130,6 +130,11 @@ public struct TrendStore: Sendable {
 
     /// The servers trends are read from.
     public static var enabledServers: [String] { servers.filter { !disabledServers.contains($0) } }
+    /// Switched-off servers (BG): left out of counts, but asked for posts and who shared a headline
+    /// when the servers that are on can't say (a big server like mas.to answers quickly).
+    public static var fallbackServers: [String] { servers.filter { disabledServers.contains($0) } }
+    /// Fewer posts than this on a hashtag's page asks the switched-off servers too (BG).
+    public static let shortPostList = 10
 
     /// Word languages (language codes); nil = the device's language (default).
     public static var languages: Set<String>? {

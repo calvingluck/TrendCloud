@@ -162,8 +162,17 @@ struct WordDetailView: View {
                 posts = TrendStore.shared().wordPosts(TrendMerger.matchKey(item.key))
                 return
             }
-            posts = await WordPosts.load(hashtag: item.key, servers: servers, platforms: TrendStore.serverPlatforms,
-                                         counter: TrendStore.counter())
+            let counter = TrendStore.counter()
+            var loaded = await WordPosts.load(hashtag: item.key, servers: servers, platforms: TrendStore.serverPlatforms,
+                                              counter: counter)
+            // A short list asks the switched-off servers too (BG).
+            let fallback = TrendStore.fallbackServers.filter { !servers.contains($0) }
+            if loaded.count < TrendStore.shortPostList, !fallback.isEmpty {
+                let more = await WordPosts.load(hashtag: item.key, servers: fallback, platforms: TrendStore.serverPlatforms,
+                                                counter: counter)
+                loaded = WordPosts.filter(loaded + more, counter: counter, skipCheck: false)
+            }
+            posts = loaded
         }
     }
 
@@ -220,7 +229,20 @@ struct WordDetailView: View {
             guard open.wrappedValue, sharers[headline.url] == nil else { return }
             // The servers the link trends on (BF); older snapshots: every Mastodon server in the list.
             let hosts = headline.servers ?? servers.filter { (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }
-            let result = await WordPosts.sharers(of: headline.url, servers: hosts, counter: TrendStore.counter())
+            // The switched-off servers (BG) are asked when the others haven't answered within 5 s or
+            // list nobody; their answer is used only then. Cancelled (no request) when the others list sharers.
+            let fallback = TrendStore.fallbackServers.filter { !hosts.contains($0) && (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }
+            let url = headline.url
+            let backup = Task<WordPosts.Sharers?, Never> {
+                guard !fallback.isEmpty, (try? await Task.sleep(for: .seconds(5))) != nil else { return nil }
+                return await WordPosts.sharers(of: url, servers: fallback, counter: TrendStore.counter())
+            }
+            var result = await WordPosts.sharers(of: url, servers: hosts, counter: TrendStore.counter())
+            if result.posts.isEmpty {
+                if let more = await backup.value, !more.posts.isEmpty { result = more }
+            } else {
+                backup.cancel()
+            }
             if !Task.isCancelled { sharers[headline.url] = result }
         }
     }
