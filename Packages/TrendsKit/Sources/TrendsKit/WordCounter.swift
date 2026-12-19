@@ -273,6 +273,13 @@ enum StopWords {
         """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)),
     ]
 
+    /// Words that are names only inside a longer name ("Justice Department", "Foreign Ministry"):
+    /// alone they say nothing, so they are no entry of their own (phrases with them still are).
+    public static let namePartsOnly: Set<String> = [
+        "department", "ministry", "agency", "committee", "institute", "university", "association",
+        "office", "administration", "commission", "council", "bureau", "authority", "service", "foundation",
+    ]
+
     /// Nouns too general to stand for a story ("users", "results", "minutes"), left out unless
     /// they are part of a name. Base forms.
     static let genericNouns: [String: Set<String>] = [

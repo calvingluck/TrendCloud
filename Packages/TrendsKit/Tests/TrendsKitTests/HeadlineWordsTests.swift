@@ -128,3 +128,42 @@ private func words(_ titles: [String], lexicon: (any Lexicon)? = lexicon, names:
     #expect(keys.contains("epstein files"))     // not a name
     #expect(keys.contains("stephen miller"))    // has a headline "Miller" doesn't
 }
+
+// "Sky-High" is two dictionary words, not a name ("Sky" and "High" were names before).
+@Test func compoundsOfDictionaryWordsAreNotNames() {
+    let keys = Set(words(["How Arbitration Firms Are Setting Sky-High Prices for Medical Care",
+                          "Long-Term Care Costs Keep Rising in Every State"]).keys)
+    #expect(!keys.contains("sky") && !keys.contains("high") && !keys.contains("long"))
+}
+
+@Test func pluralAbbreviationsFromPostsAreNotNames() {
+    var result = WordCounter.Result()
+    for (key, display) in [("ceos", "CEOs"), ("nasa", "NASA")] {
+        result.accounts[key] = ["a", "b", "c"]
+        result.displays[key] = [display: 3]
+        result.nameUses[key] = 3
+        result.soloNameAccounts[key] = ["a", "b", "c"]
+    }
+    let keys = Set(PostWords.select(result, backed: []).map(\.key))
+    #expect(keys == ["nasa"])
+}
+
+@Test func twoNamesShownApartJoinWhenWrittenTogether() {
+    var result = WordCounter.Result()
+    func add(_ key: String, _ display: String, _ users: [String], name: Bool = true) {
+        result.accounts[key] = Set(users)
+        result.displays[key] = [display: users.count]
+        if name { result.nameUses[key] = users.count; result.soloNameAccounts[key] = Set(users) }
+    }
+    add("luigi", "Luigi", ["a", "b", "c", "d"])
+    add("mangione", "Mangione", ["c", "d", "e", "f"])
+    add("luigi mangione", "Luigi Mangione", ["c", "d", "g"])
+    add("trump", "Trump", ["a", "b", "c", "d", "e"])
+    add("donald trump", "Donald Trump", ["a", "b", "c"])
+    add("department", "Department", ["a", "b", "c"])
+    let words = PostWords.select(result, backed: [])
+    let byKey = Dictionary(uniqueKeysWithValues: words.map { ($0.key, $0) })
+    #expect(byKey["luigi mangione"]?.accounts == 7 && byKey["luigi"] == nil && byKey["mangione"] == nil)
+    #expect(byKey["trump"] != nil && byKey["donald trump"] == nil)   // "Donald" isn't shown alone: Trump stays
+    #expect(byKey["department"] == nil)            // a name part only
+}

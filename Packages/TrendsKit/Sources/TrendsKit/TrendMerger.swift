@@ -182,6 +182,7 @@ public struct TrendMerger {
             }
         }
         var keep = nameKeys.union(nounKeys.subtracting(nameKeys).filter(sameStory))
+            .filter { !StopWords.namePartsOnly.contains($0) }
 
         // A single word used mostly inside a kept phrase folds into it ("Chuck" → "Chuck Schumer");
         // its headlines then count toward and are listed under the phrase.
@@ -310,11 +311,16 @@ public struct TrendMerger {
             return t.range(of: "['’]s$", options: .regularExpression).map { String(t[..<$0.lowerBound]) } ?? t
         }
         func shaped(_ w: String) -> Bool {   // capitals after the first letter: "NYC", "U.N.", "SpaceX"
-            w.dropFirst().contains(where: \.isUppercase)
+            // Each part of a compound on its own: "Sky-High" isn't shaped, "Sky-NYC" is.
+            w.split(separator: "-").contains { $0.dropFirst().contains(where: \.isUppercase) }
         }
         func unknown(_ w: String) -> Bool {
             let b = bare(w)
-            return b.first?.isUppercase == true && !lexicon.isWord(b.lowercased(), language: language)
+            guard b.first?.isUppercase == true, !lexicon.isWord(b.lowercased(), language: language) else { return false }
+            // A compound of dictionary words ("Sky-High", "Long-Term") isn't unknown; "Coca-Cola" is
+            // still kept when the tagger calls it a name (below).
+            let parts = b.split(separator: "-").map(String.init)
+            return parts.count < 2 || parts.contains { $0.count >= 2 && !lexicon.isWord($0.lowercased(), language: language) }
         }
         func taggedName(_ i: Int) -> Bool {
             guard let range = Range(matches[i].range, in: title) else { return false }
@@ -329,6 +335,7 @@ public struct TrendMerger {
             sentenceStarts.contains(i) || w.count < 2 || words[max(i - 1, 0)].hasSuffix(".") && i > 0
                 || (!titleCase && (i > 0 || taggedName(i))) || w.first?.isUppercase != true || shaped(bare(w)) || unknown(w)
                 || capitalized.contains(bare(w).lowercased())
+                || (bare(w).contains("-") && taggedName(i))   // "Coca-Cola", "Rolls-Royce"
         }
         for (i, w) in words.enumerated() where !keep[i] && w.first?.isUppercase == true {
             // After a name only when that name never stands alone mid-sentence elsewhere: first names

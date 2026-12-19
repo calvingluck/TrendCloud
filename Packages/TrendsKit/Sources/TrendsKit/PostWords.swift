@@ -17,8 +17,15 @@ public enum PostWords {
 
     /// `backed`: match keys (`TrendMerger.matchKey`) of the hashtags and headline words trending now.
     public static func select(_ result: WordCounter.Result, backed: Set<String>) -> [Word] {
+        joinNames(chosen(result, backed: backed), result)
+    }
+
+    static func chosen(_ result: WordCounter.Result, backed: Set<String>) -> [Word] {
         result.ranked().compactMap { entry in
-            let isName = result.isName(entry.key)
+            guard !StopWords.namePartsOnly.contains(entry.key) else { return nil }
+            // Plural abbreviations ("CEOs", "LLMs", "EVs") are tagged as names but are everyday nouns.
+            let pluralAbbreviation = entry.display.range(of: "^[A-Z]{2,}s$", options: .regularExpression) != nil
+            let isName = result.isName(entry.key) && !pluralAbbreviation
             let isBacked = backed.contains(TrendMerger.matchKey(entry.key))
             // A single name counts only from accounts using it on its own ("Los", "White" stay out).
             let nameAccounts = entry.key.contains(" ") ? entry.accounts : result.soloNameAccounts[entry.key]?.count ?? 0
@@ -26,6 +33,32 @@ public enum PostWords {
             return Word(display: entry.display, key: entry.key, accounts: entry.accounts, absorbs: entry.absorbs,
                         isName: isName, backed: isBacked)
         }
+    }
+
+    /// Two names shown apart that 3+ accounts also wrote together ("Luigi" 8, "Mangione" 7,
+    /// "Luigi Mangione" 3) become the full name, counting everyone who used either. A part that
+    /// isn't shown on its own ("Donald" next to "Trump") leaves the shorter entry alone (as BE).
+    static func joinNames(_ words: [Word], _ result: WordCounter.Result) -> [Word] {
+        var byKey = Dictionary(words.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        let phrases = result.accounts.filter { $0.key.split(separator: " ").count == 2 && $0.value.count >= minimumAccounts }
+            .sorted { $0.value.count > $1.value.count }
+        for (phrase, users) in phrases {
+            let parts = phrase.split(separator: " ").map(String.init)
+            if byKey[phrase] != nil, byKey[parts[0]] != nil || byKey[parts[1]] != nil {
+                // Only one part shown on its own, and everyone who wrote the full name is counted
+                // under it already: the shorter entry stays ("Trump", not "Donald Trump" too; BE).
+                let shown = parts.filter { byKey[$0] != nil }
+                if shown.count == 1, users.isSubset(of: result.accounts[shown[0]] ?? []) { byKey[phrase] = nil; continue }
+            }
+            guard let a = byKey[parts[0]], let b = byKey[parts[1]], a.isName, b.isName, !a.backed, !b.backed else { continue }
+            let everyone = users.union(result.accounts[parts[0]] ?? []).union(result.accounts[parts[1]] ?? [])
+            let display = result.displays[phrase]?.max { $0.value < $1.value }?.key ?? a.display + " " + b.display
+            byKey[parts[0]] = nil
+            byKey[parts[1]] = nil
+            byKey[phrase] = Word(display: display, key: phrase, accounts: everyone.count,
+                                 absorbs: parts + a.absorbs + b.absorbs, isName: true, backed: false)
+        }
+        return byKey.values.sorted { $0.accounts != $1.accounts ? $0.accounts > $1.accounts : $0.key < $1.key }
     }
 }
 
@@ -55,7 +88,9 @@ extension PostWords {
         let byURL = Dictionary(posts.compactMap { p in p.status.url.map { ($0, p) } }, uniquingKeysWith: { a, _ in a })
         var out: [String: [ListedPost]] = [:]
         for word in words {
-            let listed = (result.statusesPerWord[word.key] ?? []).compactMap { byURL[$0] }
+            // A joined name lists the posts of its parts too ("Luigi", "Mangione").
+            let urls = ([word.key] + word.absorbs).flatMap { result.statusesPerWord[$0] ?? [] }
+            let listed = urls.compactMap { byURL[$0] }
             let kept = Array(WordPosts.filter(listed, counter: counter, skipCheck: false).prefix(postsPerWord))
             if !kept.isEmpty { out[TrendMerger.matchKey(word.key)] = kept }
         }
