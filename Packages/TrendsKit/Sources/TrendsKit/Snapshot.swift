@@ -89,12 +89,14 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         public var community: String?
         public var votes: Int?
         public var comments: Int?
+        /// The servers the link trends on, most accounts first (BF): only they list who shared it.
+        public var servers: [String]?
         public var isLemmy: Bool { community != nil }
 
         public init(title: String, url: String, source: String, published: Date? = nil, accounts: Int = 0,
-                    community: String? = nil, votes: Int? = nil, comments: Int? = nil) {
+                    community: String? = nil, votes: Int? = nil, comments: Int? = nil, servers: [String]? = nil) {
             self.title = title; self.url = url; self.source = source; self.published = published; self.accounts = accounts
-            self.community = community; self.votes = votes; self.comments = comments
+            self.community = community; self.votes = votes; self.comments = comments; self.servers = servers
         }
     }
 

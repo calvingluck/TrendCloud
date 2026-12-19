@@ -123,6 +123,16 @@ public struct CloudSpeech: Sendable {
     public static func openIn(_ app: String) -> String { "Open in \(app)" }
     public static let hide = "Hide this word"
 
+    /// Why a headline's fold lists nobody (BF).
+    public static func sharersProblem(_ problem: WordPosts.Sharers.Problem) -> String {
+        switch problem {
+        case .slow(let host): "\(host) didn't answer in time."
+        case .needsLogin(let host): "\(host) only shows who shared it to people who are logged in."
+        case .allFiltered: "The posts that shared it are left out: bots, content warnings, or accounts that opted out of search."
+        case .notListed: "No server lists who shared it."
+        }
+    }
+
     /// Under a word's posts (AZ) when accounts that used it in recent posts opted out of search
     /// (`indexable: false`): they're counted but not listed (decision Z). nil when all are listed or
     /// Settings lists them anyway. `listed` = accounts among the listed posts; `capped` = the list hit

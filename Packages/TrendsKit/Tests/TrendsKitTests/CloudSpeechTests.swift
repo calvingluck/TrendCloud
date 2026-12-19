@@ -266,3 +266,9 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(CloudSpeech.unlistedPostsNote(accounts: 2, listed: 0, capped: false, listingOptedOut: true) == nil)
     #expect(CloudSpeech.unlistedPostsNote(accounts: 3, listed: 3, capped: false, listingOptedOut: false) == nil)
 }
+
+@Test func sharersProblems() {
+    #expect(CloudSpeech.sharersProblem(.slow("journa.host")) == "journa.host didn't answer in time.")
+    #expect(CloudSpeech.sharersProblem(.needsLogin("mastodon.art")) == "mastodon.art only shows who shared it to people who are logged in.")
+    #expect(CloudSpeech.sharersProblem(.notListed) == "No server lists who shared it.")
+}

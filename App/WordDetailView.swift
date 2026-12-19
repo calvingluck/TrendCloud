@@ -10,7 +10,8 @@ struct WordDetailView: View {
     @State private var posts: [ListedPost]? = nil
     /// Headlines unfolded, and who shared each (loaded on unfolding).
     @State private var unfolded: Set<String> = []
-    @State private var sharers: [String: [ListedPost]] = [:]
+    @State private var sharers: [String: WordPosts.Sharers] = [:]
+    @State private var sharerTries: [String: Int] = [:]
     @Environment(\.openURL) private var openURL
     /// A post or hashtag waiting for the "Open in" choice (first tap asks, decision H).
     @State private var openRequest: OpenRequest?
@@ -180,7 +181,8 @@ struct WordDetailView: View {
             get: { unfolded.contains(headline.url) },
             set: { if $0 { unfolded.insert(headline.url) } else { unfolded.remove(headline.url) } })
         DisclosureGroup(isExpanded: open) {
-            if let list = sharers[headline.url] {
+            if let result = sharers[headline.url] {
+                let list = result.posts
                 ForEach(list) { post in
                     Button {
                         if let s = post.status.url, let url = URL(string: s) { self.open(OpenRequest(source: post.source, target: .post(url))) }
@@ -196,8 +198,15 @@ struct WordDetailView: View {
                     .buttonStyle(.plain)
                 }
                 let more = headline.accounts - list.count
-                if list.isEmpty {
-                    Text("This server doesn't list who shared it.").font(.subheadline).foregroundStyle(.secondary)
+                if let problem = result.problem {
+                    Text(CloudSpeech.sharersProblem(problem)).font(.subheadline).foregroundStyle(.secondary)
+                    if case .slow = problem {
+                        Button("Try Again") {
+                            sharers[headline.url] = nil
+                            sharerTries[headline.url, default: 0] += 1
+                        }
+                        .font(.subheadline)
+                    }
                 } else if more > 0 {
                     Text("and \(more) more").font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -207,10 +216,12 @@ struct WordDetailView: View {
         } label: {
             Text(speech.sharedBy(headline.accounts)).font(.subheadline).foregroundStyle(.secondary)
         }
-        .task(id: open.wrappedValue) {
+        .task(id: "\(open.wrappedValue) \(sharerTries[headline.url] ?? 0)") {
             guard open.wrappedValue, sharers[headline.url] == nil else { return }
-            let list = await WordPosts.sharers(of: headline.url, servers: servers, counter: TrendStore.counter())
-            if !Task.isCancelled { sharers[headline.url] = list }
+            // The servers the link trends on (BF); older snapshots: every Mastodon server in the list.
+            let hosts = headline.servers ?? servers.filter { (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }
+            let result = await WordPosts.sharers(of: headline.url, servers: hosts, counter: TrendStore.counter())
+            if !Task.isCancelled { sharers[headline.url] = result }
         }
     }
 

@@ -44,19 +44,49 @@ public enum WordPosts {
         return filter(pages.flatMap { $0 }, counter: counter)
     }
 
+    /// Who shared a headline, or why nobody is listed (BF).
+    public struct Sharers: Sendable {
+        public enum Problem: Sendable, Equatable {
+            case slow(String)          // the server didn't answer in time
+            case needsLogin(String)    // its link feeds need a login
+            case allFiltered           // every post was left out (bots, content warnings, opted out of search)
+            case notListed             // no server lists it (the link doesn't trend there any more)
+        }
+        public var posts: [ListedPost]
+        public var problem: Problem?
+        public init(posts: [ListedPost], problem: Problem? = nil) { self.posts = posts; self.problem = problem }
+    }
+
     /// Who shared a trending headline (AL): posts linking to it, newest first, up to `limit`.
-    /// Tries the servers in turn; only servers whose link feeds are public answer.
-    public static func sharers(of url: String, servers: [String], counter: WordCounter, limit: Int = 10) async -> [ListedPost] {
+    /// Only servers where the link trends list it, so `servers` should be the headline's own (BF),
+    /// most accounts first. The person is waiting, so each server gets up to 30 s.
+    public static func sharers(of url: String, servers: [String], counter: WordCounter, limit: Int = 10,
+                               timeout: TimeInterval = 30) async -> Sharers {
+        var problems: [Sharers.Problem] = []
         for host in servers {
-            guard let posts = try? await MastodonClient(host: host).linkTimeline(url), !posts.isEmpty else { continue }
+            let posts: [Status]
+            do {
+                posts = try await MastodonClient(host: host, timeout: timeout).linkTimeline(url)
+            } catch let error as URLError where error.code == .timedOut {
+                problems.append(.slow(host)); continue
+            } catch ClientError.http(let code) where [401, 403, 422].contains(code) {
+                problems.append(.needsLogin(host)); continue
+            } catch {
+                continue   // 404: the link doesn't trend there
+            }
+            guard !posts.isEmpty else { continue }
             // Language doesn't matter here: anyone who shared the link counts.
             let listed = posts.map { ListedPost(status: $0, server: host) }.filter { post in
                 let reason = counter.skipReason(post.status)
                 return reason == nil || reason == "other language"
             }
-            return Array(filter(listed, counter: counter, skipCheck: false).prefix(limit))
+            let kept = Array(filter(listed, counter: counter, skipCheck: false).prefix(limit))
+            if !kept.isEmpty { return Sharers(posts: kept) }
+            problems.append(.allFiltered)
         }
-        return []
+        return Sharers(posts: [], problem: problems.first { $0 == .allFiltered }
+                       ?? problems.first { if case .slow = $0 { true } else { false } }
+                       ?? problems.first ?? .notListed)
     }
 
     /// Filtered, one copy of each post (the same post arrives from several servers), newest first.

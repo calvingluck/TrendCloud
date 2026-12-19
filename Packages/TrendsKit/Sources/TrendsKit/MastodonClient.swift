@@ -28,10 +28,11 @@ public actor MastodonClient {
     /// Bytes of response bodies received, for the feasibility test's cost.
     public private(set) var bytesReceived = 0
 
-    public init(host: String) {
+    /// `timeout`: 5 s for refreshes; longer for a request the person is waiting on (BF: who shared a link).
+    public init(host: String, timeout: TimeInterval = 5) {
         self.host = host
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 5
+        config.timeoutIntervalForRequest = timeout
         config.httpAdditionalHeaders = ["User-Agent": Self.userAgent, "Accept": "application/json"]
         config.urlCache = nil
         self.session = URLSession(configuration: config)

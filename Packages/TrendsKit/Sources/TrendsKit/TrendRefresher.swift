@@ -139,6 +139,15 @@ public struct TrendRefresher: Sendable {
 
         var links: [String: TrendLink] = [:]
         for host in servers { for link in results[host]?.links ?? [] where links[link.title] == nil { links[link.title] = link } }
+        var hours = 24
+        /// The servers each link trends on, most accounts first (BF).
+        func linkServers(_ title: String) -> [String] {
+            servers.compactMap { host -> (String, Double)? in
+                guard let link = results[host]?.links.first(where: { $0.title == title }) else { return nil }
+                return (host, Blend.accounts(link.history, now: now, hours: hours))
+            }
+            .sorted { $0.1 > $1.1 }.map(\.0)
+        }
         var lemmyByTitle: [String: LemmyPost] = [:]
         for post in lemmy where lemmyByTitle[post.post.name] == nil { lemmyByTitle[post.post.name] = post }
         /// A title can be both a trending link and a Lemmy post (same story, same title): list both,
@@ -149,7 +158,8 @@ public struct TrendRefresher: Sendable {
                 let site = URL(string: link.url)?.host()?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
                 let source = (link.providerName?.isEmpty == false ? link.providerName : site) ?? ""
                 out.append(TrendSnapshot.Headline(title: title, url: link.url, source: source, published: link.publishedAt,
-                                                  accounts: Int(Blend.accounts(link.history, now: now, hours: hours).rounded())))
+                                                  accounts: Int(Blend.accounts(link.history, now: now, hours: hours).rounded()),
+                                                  servers: linkServers(title)))
             }
             if let p = lemmyByTitle[title], lemmyCounted || out.isEmpty {
                 out.append(TrendSnapshot.Headline(title: title, url: p.post.apId, source: "Lemmy", published: p.post.published,
@@ -157,7 +167,6 @@ public struct TrendRefresher: Sendable {
             }
             return out
         }
-        var hours = 24
         func snapshotItems(_ items: [CloudItem]) -> [TrendSnapshot.Item] {
             let growthDirections = TrendMerger.directions(items.map(\.growth))
             return items.enumerated().map { i, item in
