@@ -67,3 +67,14 @@ private func post(_ id: Int, replyTo: Int? = nil) -> Status {
     #expect(String(s.richText.characters) == s.previewText)
     #expect(s.richText.runs.compactMap(\.link).map(\.absoluteString) == ["https://a.example/?x=1&y=2"])
 }
+
+@Test func aPostsOwnServerComesFromItsLink() {
+    func origin(_ url: String) -> String? {
+        let status = Status(id: "abc", createdAt: .now, language: nil, content: "", url: url, account: Account(id: "a", acct: "a"))
+        return ListedPost(status: status, server: "blahaj.zone").origin.map { "\($0.host) \($0.id)" }
+    }
+    #expect(origin("https://flipboard.social/@TechDesk/117841926277728955") == "flipboard.social 117841926277728955")
+    #expect(origin("https://blahaj.zone/notes/abc123") == nil)
+    #expect(origin("https://pixelfed.example/p/user/123") == nil)
+    #expect(origin("http://a.example/@b/1") == nil)
+}

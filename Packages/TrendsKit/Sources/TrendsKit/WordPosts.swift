@@ -12,6 +12,14 @@ public struct ListedPost: Sendable, Identifiable {
 
     public var id: String { status.url ?? server + "/" + status.id }
 
+    /// The server a post was written on and its ID there, from a Mastodon-style link
+    /// ("https://journa.host/@anna/1157…"); nil for other links (Misskey "/notes/…").
+    public var origin: (host: String, id: String)? {
+        guard let link = status.url.flatMap(URL.init), link.scheme == "https", let host = link.host(),
+              let match = link.path().wholeMatch(of: /\/@[^\/]+\/([0-9]+)/) else { return nil }
+        return (host, String(match.1))
+    }
+
     /// "@anna@journa.host": local accounts get the server's name added.
     public var author: String { full(status.account.acct) }
     /// "@ben@mastodon.social" for a reply, nil otherwise or when the account is unknown.

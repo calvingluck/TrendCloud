@@ -172,6 +172,14 @@ struct WordDetailView: View {
                 loaded = WordPosts.filter(loaded + more, counter: counter, skipCheck: false)
             }
             posts = loaded
+            #if DEBUG
+            // Debug builds: `-openMisskeyFound YES` opens the first post found through a Misskey server.
+            if UserDefaults.standard.string(forKey: "openMisskeyFound") == "YES",
+               let post = loaded.first(where: { TrendStore.serverPlatforms[$0.server] == .misskey && $0.origin != nil }) {
+                print("found on", post.server, "opens", post.status.url ?? "")
+                open(post)
+            }
+            #endif
         }
     }
 
@@ -266,10 +274,13 @@ struct WordDetailView: View {
         return headline.source + " · " + published.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
     }
 
-    /// Mastodon posts open on their own page (BQ); Misskey posts in the chosen app until that source is added.
+    /// Mastodon posts open on their own page (BQ). One found through a Misskey server is read from the
+    /// server it was written on. Posts written on Misskey open in the chosen app until that source is added.
     private func open(_ post: ListedPost) {
         if post.source == .mastodon, (TrendStore.serverPlatforms[post.server] ?? .mastodon) == .mastodon {
             openPost(post)
+        } else if post.source == .mastodon, let origin = post.origin {
+            openPost(post, as: PostRef(host: origin.host, id: origin.id))
         } else if let url = post.status.url.flatMap(URL.init) {
             open(OpenRequest(source: post.source, target: .post(url)))
         }

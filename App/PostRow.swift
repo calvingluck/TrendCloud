@@ -11,8 +11,9 @@ nonisolated struct PostRef: Codable, Hashable, Sendable {
 enum PostCache {
     private static var posts: [PostRef: ListedPost] = [:]
     static subscript(ref: PostRef) -> ListedPost? { posts[ref] }
-    static func keep(_ post: ListedPost) -> PostRef {
-        let ref = PostRef(host: post.server, id: post.status.id)
+    /// `ref`: where the page reads the post, when that isn't the server it was found on.
+    static func keep(_ post: ListedPost, as ref: PostRef? = nil) -> PostRef {
+        let ref = ref ?? PostRef(host: post.server, id: post.status.id)
         if posts.count > 200 { posts.removeAll() }
         posts[ref] = post
         return ref
@@ -22,7 +23,7 @@ enum PostCache {
 /// Opens a post's page (BK): a page on iPhone and iPad, a window on the Mac.
 nonisolated struct OpenPostAction: Sendable {
     var open: @MainActor @Sendable (PostRef) -> Void = { _ in }
-    @MainActor func callAsFunction(_ post: ListedPost) { open(PostCache.keep(post)) }
+    @MainActor func callAsFunction(_ post: ListedPost, as ref: PostRef? = nil) { open(PostCache.keep(post, as: ref)) }
 }
 
 extension EnvironmentValues {
@@ -141,7 +142,7 @@ struct PostRow: View {
         }
         if let card = status.card, !card.title.isEmpty, let url = URL(string: card.url), ["https", "http"].contains(url.scheme) {
             Link(destination: url) {
-                Label(card.title, systemImage: "link").font(.subheadline).lineLimit(2)
+                Label(card.title, systemImage: "link").font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
             }
             .buttonStyle(.borderless)
         }
