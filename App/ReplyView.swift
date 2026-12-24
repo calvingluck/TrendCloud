@@ -176,7 +176,8 @@ struct ReplyView: View {
                 }
             }
             if photos.count < limits.images {
-                PhotosPicker(selection: $picked, maxSelectionCount: limits.images - photos.count, matching: .images) {
+                PhotosPicker(selection: $picked, maxSelectionCount: limits.images - photos.count,
+                             selectionBehavior: .ordered, matching: .images) {   // sent in the order they were tapped (user)
                     Label("Add Photos", systemImage: "photo.badge.plus")
                 }
                 Button("Choose Files…", systemImage: "folder") { choosingFile = true }
