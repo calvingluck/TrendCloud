@@ -75,7 +75,7 @@ struct PostView: View {
                          s.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }].compactMap { $0 }
             if !extra.isEmpty { Text(extra.joined(separator: " · ")) }
             // Boosts and favorites are counted on their buttons (user).
-            if s.replies > 0 { Text(s.replies == 1 ? "1 reply" : "\(s.replies.formatted()) replies").foregroundStyle(.primary) }
+            if let replies = PostActionBar.replies(s) { Text(replies).foregroundStyle(.primary) }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)

@@ -114,6 +114,14 @@ struct PostRow: View {
     private var warned: Bool { !warning.isEmpty }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // The buttons have their own press and hold, so they're outside this menu.
+            content.contextMenu { PostMenuItems(post: post) }
+            if !full { PostActionBar(post: post, compact: true) }
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
             if full {
                 header
@@ -132,9 +140,8 @@ struct PostRow: View {
                 if warned { warningButton }
             }
             if !warned || revealed { attachments }
-            if !full, status.replies + status.boosts + status.favorites > 0 { counts }
         }
-        .contextMenu { PostMenuItems(post: post) }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var header: some View {
@@ -218,16 +225,6 @@ struct PostRow: View {
             }
             .buttonStyle(.borderless)
         }
-    }
-
-    /// "2 replies · 1 boost · 5 favorites", without zeros.
-    private var counts: some View {
-        Text(Self.countsLine(status)).font(.caption).foregroundStyle(.secondary)
-    }
-
-    static func countsLine(_ s: Status) -> String {
-        [(s.replies, "reply", "replies"), (s.boosts, "boost", "boosts"), (s.favorites, "favorite", "favorites")]
-            .filter { $0.0 > 0 }.map { "\($0.0.formatted()) \($0.0 == 1 ? $0.1 : $0.2)" }.joined(separator: " · ")
     }
 }
 

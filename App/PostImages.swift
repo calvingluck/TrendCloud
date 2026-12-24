@@ -7,12 +7,13 @@ struct PostImages: View {
     let images: [PostImage]
     /// Red outline on images without alt text: a setting per source (decision AP).
     var outlineMissingAlt = false
+    @Environment(\.openImages) private var openImages
 
     var body: some View {
         if images.count == 1, let image = images.first {
             // Whole image, never cropped (except extreme panoramas and strips).
             let shape = min(max(image.aspect ?? 4 / 3, 0.4), 3)
-            RemoteImage(image: image, outlineMissingAlt: outlineMissingAlt)
+            RemoteImage(image: image, outlineMissingAlt: outlineMissingAlt) { open(0) }
                 .aspectRatio(shape, contentMode: .fit)
                 // At most 360 high, limited by width: a height limit left empty space around wide images.
                 .frame(maxWidth: min(560, 360 * shape))
@@ -23,10 +24,10 @@ struct PostImages: View {
                     let row = Array(shown[start..<min(start + 2, shown.count)])
                     HStack(spacing: 4) {
                         ForEach(Array(row.enumerated()), id: \.offset) { offset, image in
-                            RemoteImage(image: image, outlineMissingAlt: outlineMissingAlt)
+                            RemoteImage(image: image, outlineMissingAlt: outlineMissingAlt) { open(start + offset) }
                                 .aspectRatio(row.count == 1 ? 8 / 3 : 4 / 3, contentMode: .fit)
                                 .overlay(alignment: .bottomTrailing) {
-                                    if start + offset == 3, images.count > 4 { more(images.count - 4) }
+                                    if start + offset == 3, images.count > 4 { more(images.count - 4).allowsHitTesting(false) }
                                 }
                         }
                     }
@@ -35,6 +36,8 @@ struct PostImages: View {
             .frame(maxWidth: 560)
         }
     }
+
+    private func open(_ index: Int) { openImages.open(ImagesRef(images: images, start: index)) }
 
     private func more(_ count: Int) -> some View {
         Text("+\(count)")
@@ -51,6 +54,7 @@ struct PostImages: View {
 private struct RemoteImage: View {
     let image: PostImage
     let outlineMissingAlt: Bool
+    let open: () -> Void
     @State private var loaded: CGImage?
     @State private var failed = false
 
@@ -72,22 +76,26 @@ private struct RemoteImage: View {
                 }
             }
             .contentShape(Rectangle())
+            .onTapGesture(perform: open)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(image.spoken)
-            .accessibilityAddTraits(.isImage)
+            .accessibilityAddTraits([.isImage, .isButton])
+            .accessibilityAction(.default, open)
             .task(id: image.url) {
                 guard loaded == nil else { return }
                 failed = false
-                let result = await Self.load(image.url)
+                let result = await ImageLoader.load(image.url, maxPixels: 1200)
                 // Scrolled away: try again when the row comes back.
                 guard !Task.isCancelled else { return }
                 loaded = result
                 failed = result == nil
             }
     }
+}
 
-    /// Decoded off the main thread, at most 1,200 pixels on the long side.
-    @concurrent nonisolated private static func load(_ url: URL) async -> CGImage? {
+enum ImageLoader {
+    /// Decoded off the main thread, at most `maxPixels` on the long side.
+    @concurrent nonisolated static func load(_ url: URL, maxPixels: Int) async -> CGImage? {
         guard let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
@@ -95,7 +103,7 @@ private struct RemoteImage: View {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: 1200,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }

@@ -46,6 +46,7 @@ struct SavedAccount: Codable, Identifiable, Hashable {
         #if DEBUG
         if Self.isDemo {
             MastodonClient.stub = DemoServer.self
+            URLProtocol.registerClass(DemoServer.self)   // images, through URLSession.shared
             accounts = DemoServer.accounts
             for a in accounts { secrets[a.id] = Secret(token: "demo-" + a.username, keys: .init(id: "", secret: "")) }
             return

@@ -89,25 +89,29 @@ struct WordDetailView: View {
                         }
                         ForEach(posts.filter { !PostStates.shared.hides($0) }) { post in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                if post.status.isReply {
-                                    Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                        .accessibilityLabel(CloudSpeech.spokenReplyLine(post.repliedTo))
+                                    if post.status.isReply {
+                                        Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityLabel(CloudSpeech.spokenReplyLine(post.repliedTo))
+                                    }
+                                    if post.status.isQuote {
+                                        Label(CloudSpeech.quoteLine(post.quoted), systemImage: "quote.opening")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
+                                    }
+                                    Text(post.status.richText)
+                                        .opensHashtags(host: post.server)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(6)
                                 }
-                                if post.status.isQuote {
-                                    Label(CloudSpeech.quoteLine(post.quoted), systemImage: "quote.opening")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
-                                }
-                                Text(post.status.richText)
-                                    .opensHashtags(host: post.server)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(6)
+                                .opensOnTap { open(post) }
+                                .accessibilityActions { copyButtons(post) }
                                 if !post.status.images.isEmpty {
                                     PostImages(images: post.status.images, outlineMissingAlt: TrendStore.outlinesMissingAlt(post.source)).padding(.top, 4)
                                 }
@@ -117,11 +121,9 @@ struct WordDetailView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                            .opensOnTap { open(post) }
                             .contextMenu {
                                 PostMenuItems(post: post)
                             }
-                            .accessibilityActions { copyButtons(post) }
                         }
                         if let unlistedNote {
                             Text(unlistedNote).font(.callout).foregroundStyle(.secondary)

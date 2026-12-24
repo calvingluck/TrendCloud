@@ -57,9 +57,11 @@ private struct PostWindow: View {
         NavigationStack(path: $path) {
             PostView(ref: ref)
                 .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) }
+                .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }
         }
             .environment(\.openPost, OpenPostAction { openWindow(value: $0) })
             .environment(\.openTag, OpenTagAction { path.append($0) })
+        .environment(\.openImages, OpenImagesAction { path.append($0) })
             .postActions(actions)
             .frame(minWidth: 360, minHeight: 300)
     }
@@ -134,6 +136,7 @@ struct ContentView: View {
             .navigationDestination(for: FeedRef.self) { FeedView(feed: $0) }
             .navigationDestination(for: PostRef.self) { PostView(ref: $0) }
             .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) { hide($0) } }
+            .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }
             .safeAreaInset(edge: .bottom) {
                 if let item = justHidden { undoBanner(item) }
             }
@@ -153,6 +156,7 @@ struct ContentView: View {
         .onOpenURL { open($0) }
         .environment(\.openPost, openPost)
         .environment(\.openTag, OpenTagAction { path.append($0) })
+        .environment(\.openImages, OpenImagesAction { path.append($0) })
         .postActions(actions)
         .task {
             if !AccountStore.isDemo { await model.refreshIfDue() }

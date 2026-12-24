@@ -143,13 +143,16 @@ public struct MediaAttachment: Decodable, Sendable {
     /// nil for other media and for addresses that aren't https.
     public var image: PostImage? {
         guard type == "image", let s = previewURL ?? url, let link = URL(string: s), link.scheme == "https" else { return nil }
-        return PostImage(url: link, alt: description, aspect: aspect)
+        let original = url.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+        return PostImage(url: link, full: original ?? link, alt: description, aspect: aspect)
     }
 }
 
 /// An image shown with a post.
-public struct PostImage: Sendable, Equatable {
+public struct PostImage: Sendable, Hashable {
     public let url: URL
+    /// The image at its full size; `url` when the server gives only that.
+    public let full: URL
     public let alt: String?
     public let aspect: Double?
 

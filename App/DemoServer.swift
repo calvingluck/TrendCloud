@@ -1,5 +1,7 @@
 #if DEBUG
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import TrendsKit
 
 /// Debug builds, `-demo YES`: a pretend Mastodon server with two logged-in accounts, so boosts,
@@ -25,6 +27,13 @@ nonisolated final class DemoServer: URLProtocol {
             body = String(decoding: buffer.prefix(max(0, stream.read(&buffer, maxLength: 4096))), as: UTF8.self)
         }
         if post { print("DEMO", me, path, body) }
+        if path.hasPrefix("/img/") {
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "image/png"])!,
+                                cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Self.picture(path))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let answer = Self.lock.withLock { url.host() == Self.host ? Self.answer(path, me: me, query: url.query() ?? "") : nil }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
@@ -55,6 +64,25 @@ nonisolated final class DemoServer: URLProtocol {
         }
     }
 
+    /// /img/1600x900.png: colored stripes of that size, with a border to show nothing is cut off.
+    private static func picture(_ path: String) -> Data {
+        let size = path.dropFirst(5).dropLast(4).split(separator: "x").compactMap { Int($0) }
+        let w = size[0], h = size[1]
+        let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        for i in 0..<8 {
+            c.setFillColor(CGColor(red: CGFloat(i) / 8, green: 0.5, blue: CGFloat(w % 700) / 700, alpha: 1))
+            c.fill(CGRect(x: w * i / 8, y: 0, width: w / 8 + 1, height: h))
+        }
+        c.setStrokeColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        c.stroke(CGRect(x: 0, y: 0, width: w, height: h), width: 30)
+        let data = NSMutableData()
+        let out = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(out, c.makeImage()!, nil)
+        CGImageDestinationFinalize(out)
+        return data as Data
+    }
+
     private static func relationship(_ id: String, _ me: String) -> String {
         func has(_ what: String) -> Bool { on.contains("\(me) \(what) \(id)") }
         return #"{"id":"\#(id)","following":\#(has("follow")),"requested":false,"muting":\#(has("mute")),"blocking":\#(has("block"))}"#
@@ -65,8 +93,12 @@ nonisolated final class DemoServer: URLProtocol {
                      "103": ("dana@far.example", "Second post by Dana.", "public"), "104": ("carl", "For followers only.", "private")]
         guard let (acct, text, visibility) = posts[id], !on.contains("\(me) mute \(acct)"), !on.contains("\(me) block \(acct)") else { return nil }
         func has(_ what: String) -> Bool { on.contains("\(me) \(what) \(id)") }
+        func image(_ w: Int, _ h: Int, _ alt: String) -> String {
+            #"{"type":"image","url":"https://\#(host)/img/\#(w)x\#(h).png","preview_url":"https://\#(host)/img/\#(w / 4)x\#(h / 4).png","description":\#(alt),"meta":{"small":{"aspect":\#(Double(w) / Double(h))}}}"#
+        }
+        let media = id == "102" ? [image(1600, 900, #""A desk by the window with a cup of tea.""#), image(900, 1600, "null"), image(1200, 1200, #""A cat asleep on the keyboard.""#)] : []
         let link = acct.contains("@") ? "https://far.example/@dana/\(id)" : "https://\(host)/@\(acct)/\(id)"
-        return #"{"id":"\#(id)","created_at":"2026-12-24T10:00:00.000Z","content":"<p>\#(text)</p>","url":"\#(link)","visibility":"\#(visibility)","replies_count":0,"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)"}}"#
+        return #"{"id":"\#(id)","created_at":"2026-12-24T10:00:00.000Z","content":"<p>\#(text)</p>","url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(media.isEmpty ? 0 : 2),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)"}}"#
     }
 }
 #endif

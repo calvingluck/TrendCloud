@@ -267,12 +267,35 @@ import TrendsKit
 /// and holding (the arrow on the Mac) picks another (BJ, BS).
 struct PostActionBar: View {
     let post: ListedPost
+    /// In feeds and threads: one line, with the replies and the account beside the buttons.
+    var compact = false
     @Environment(PostActions.self) private var actions
+    @Environment(\.dynamicTypeSize) private var textSize
     private let accounts = AccountStore.shared
     private let states = PostStates.shared
 
     var body: some View {
         let account = accounts.acting(for: post)
+        if compact {
+            let line = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+            line {
+                buttons(account)
+                VStack(alignment: .leading, spacing: 1) {
+                    if let replies = Self.replies(post.status) { Text(replies) }
+                    if let account { Text("As \(account.handle)").truncationMode(.middle).accessibilityHidden(true) }
+                }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        } else {
+            whole(account)
+        }
+    }
+
+    static func replies(_ s: Status) -> String? {
+        s.replies == 0 ? nil : s.replies == 1 ? "1 reply" : "\(s.replies.formatted()) replies"
+    }
+
+    private func whole(_ account: SavedAccount?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let account {
                 Text("As \(account.handle)").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)

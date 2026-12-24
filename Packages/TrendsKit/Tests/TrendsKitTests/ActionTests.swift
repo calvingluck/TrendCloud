@@ -56,3 +56,11 @@ private final class Recorder: URLProtocol {
     #expect(try post("public").canBeBoosted && post("unlisted").canBeBoosted)
     #expect(try !post("private").canBeBoosted && !post("direct").canBeBoosted)
 }
+
+@Test func imagesKeepTheirOriginal() {
+    func image(_ url: String?, _ preview: String?) -> PostImage? { MediaAttachment(type: "image", url: url, previewURL: preview).image }
+    #expect(image("https://a.example/big.jpg", "https://a.example/small.jpg")?.full.lastPathComponent == "big.jpg")
+    #expect(image("https://a.example/big.jpg", "https://a.example/small.jpg")?.url.lastPathComponent == "small.jpg")
+    #expect(image("http://a.example/big.jpg", "https://a.example/small.jpg")?.full.lastPathComponent == "small.jpg")
+    #expect(image(nil, nil) == nil)
+}
