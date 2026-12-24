@@ -28,6 +28,11 @@ struct TrendCloudApp: App {
                 .environment(model)
         }
         #if os(macOS)
+        // Each post in its own window (BK).
+        WindowGroup("Post", for: PostRef.self) { $ref in
+            if let ref { PostWindow(ref: ref).environment(model) }
+        }
+        .defaultSize(width: 560, height: 700)
         Settings {
             SettingsView()
                 .environment(model)
@@ -37,15 +42,34 @@ struct TrendCloudApp: App {
     }
 }
 
+#if os(macOS)
+/// A post's window; posts opened from it get their own.
+private struct PostWindow: View {
+    let ref: PostRef
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        PostView(ref: ref)
+            .environment(\.openPost, OpenPostAction { openWindow(value: $0) })
+            .frame(minWidth: 360, minHeight: 300)
+    }
+}
+#endif
+
 /// The main screen: the cloud or the list (decision R), word pages; settings come next.
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
-    @State private var path: [TrendSnapshot.Item] = []
+    @State private var path = NavigationPath()
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
     /// The word just hidden, for the Undo banner.
     @State private var justHidden: TrendSnapshot.Item?
     /// Cloud or List, kept per device.
     @AppStorage("mainView") private var savedView: MainView = .cloud
+    /// Sources is showing instead of the words; kept apart so Cloud or List is still remembered.
+    @AppStorage("showsSources") private var showsSources = false
     /// Picked while the list is automatic (large text, few words): kept for this launch only.
     @State private var autoOverride: MainView?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -63,9 +87,11 @@ struct ContentView: View {
     var body: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                if model.visible.map({ !$0.items.isEmpty }) == true { pickers }
+                if !showsSources, model.visible.map({ !$0.items.isEmpty }) == true { pickers }
                 Group {
-                    if let snapshot = shown, !snapshot.items.isEmpty {
+                    if showsSources {
+                        SourcesView()
+                    } else if let snapshot = shown, !snapshot.items.isEmpty {
                         if shownView(snapshot) == .list {
                             list(snapshot)
                         } else {
@@ -94,12 +120,14 @@ struct ContentView: View {
             .navigationDestination(for: TrendSnapshot.Item.self) { item in
                 WordDetailView(item: item, servers: model.snapshot?.servers ?? []) { hide($0) }
             }
+            .navigationDestination(for: FeedRef.self) { FeedView(feed: $0) }
+            .navigationDestination(for: PostRef.self) { PostView(ref: $0) }
             .safeAreaInset(edge: .bottom) {
                 if let item = justHidden { undoBanner(item) }
             }
             .toolbar {
                 ToolbarItem(placement: .principal) { viewPicker }
-                ToolbarItem(placement: .primaryAction) { refreshButton }
+                if !showsSources { ToolbarItem(placement: .primaryAction) { refreshButton } }
                 #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showingSettings = true } label: { Label("Settings", systemImage: "gearshape") }
@@ -110,6 +138,7 @@ struct ContentView: View {
                 SettingsView().environment(model)
             }
         }
+        .environment(\.openPost, openPost)
         .task {
             await model.refreshIfDue()
             #if DEBUG
@@ -118,13 +147,27 @@ struct ContentView: View {
             // Debug builds: `-openWord <rank>` opens that word's page (simulator screenshots).
             if let i = UserDefaults.standard.object(forKey: "openWord") as? Int ?? Int(UserDefaults.standard.string(forKey: "openWord") ?? ""),
                let items = shown?.top(40), items.indices.contains(i) {
-                path = [items[i]]
+                path.append(items[i])
+            }
+            // Debug builds: `-openFeed journa.host` opens that server's local timeline,
+            // `-openPost journa.host/123` a post (simulator screenshots).
+            if let host = UserDefaults.standard.string(forKey: "openFeed") { path.append(FeedRef(host: host)) }
+            if let post = UserDefaults.standard.string(forKey: "openPost")?.split(separator: "/"), post.count == 2 {
+                openPost.open(PostRef(host: String(post[0]), id: String(post[1])))
             }
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshIfDue() } }
         }
+    }
+
+    private var openPost: OpenPostAction {
+        #if os(macOS)
+        OpenPostAction { openWindow(value: $0) }
+        #else
+        OpenPostAction { path.append($0) }
+        #endif
     }
 
     private var refreshButton: some View {
@@ -158,8 +201,10 @@ struct ContentView: View {
     /// The Cloud/List switch (AH).
     private var viewPicker: some View {
         Picker("View", selection: Binding(
-            get: { shown.map(shownView) ?? savedView },
+            get: { showsSources ? .sources : shown.map(shownView) ?? savedView },
             set: { view in
+                showsSources = view == .sources
+                if view == .sources { return }
                 if let snapshot = shown, listIsAutomatic(snapshot) { autoOverride = view } else { savedView = view }
             })) {
             ForEach(MainView.allCases) { Text($0.title).tag($0) }

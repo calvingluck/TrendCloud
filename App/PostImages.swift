@@ -11,9 +11,11 @@ struct PostImages: View {
     var body: some View {
         if images.count == 1, let image = images.first {
             // Whole image, never cropped (except extreme panoramas and strips).
+            let shape = min(max(image.aspect ?? 4 / 3, 0.4), 3)
             RemoteImage(image: image, outlineMissingAlt: outlineMissingAlt)
-                .aspectRatio(min(max(image.aspect ?? 4 / 3, 0.4), 3), contentMode: .fit)
-                .frame(maxWidth: 560, maxHeight: 360, alignment: .leading)
+                .aspectRatio(shape, contentMode: .fit)
+                // At most 360 high, limited by width: a height limit left empty space around wide images.
+                .frame(maxWidth: min(560, 360 * shape))
         } else {
             let shown = Array(images.prefix(4))
             VStack(spacing: 4) {

@@ -1,0 +1,109 @@
+import SwiftUI
+import TrendsKit
+
+/// A post's page (BK): earlier posts of the thread above it, all its details, then its replies.
+struct PostView: View {
+    let ref: PostRef
+    @State private var post: ListedPost?
+    @State private var thread: ThreadContext?
+    @State private var problem: String?
+    @State private var tries = 0
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List {
+                ForEach(thread?.ancestors ?? [], id: \.id) { PostRow(post: listed($0)) }
+                if let post {
+                    VStack(alignment: .leading, spacing: 10) {
+                        PostRow(post: post, full: true)
+                        details(post.status)
+                        Menu {
+                            PostMenuItems(post: post)
+                        } label: {
+                            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 32)
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.bordered)
+                        .fixedSize()
+                    }
+                    .padding(.vertical, 6)
+                    .id(ref.id)
+                    .listRowBackground(Color.accentColor.opacity(0.08))
+                }
+                if let thread {
+                    let replies = FeedThreads.nested(thread.descendants, under: ref.id)
+                    ForEach(replies) { ReplyRow(post: listed($0.status), depth: $0.depth) }
+                    if thread.descendants.count >= ThreadContext.publicDescendants, let link = post?.status.url.flatMap(URL.init) {
+                        Link("There may be more replies on \(ref.host)", destination: link)
+                    }
+                }
+                if let problem {
+                    Text(problem).foregroundStyle(.secondary)
+                    Button("Try Again") { tries += 1 }
+                } else if thread == nil {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+            .listStyle(.plain)
+            .task(id: tries) {
+                guard thread == nil else { return }
+                await load()
+                guard thread?.ancestors.isEmpty == false else { return }
+                try? await Task.sleep(for: .milliseconds(100))   // after the earlier posts are in the list
+                proxy.scrollTo(ref.id, anchor: .top)
+            }
+        }
+        .navigationTitle(post.map { "Post by \($0.status.account.name)" } ?? "Post")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+
+    private func listed(_ status: Status) -> ListedPost { ListedPost(status: status, server: ref.host) }
+
+    private func details(_ s: Status) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(s.createdAt.formatted(date: .long, time: .shortened))
+            if let edited = s.editedAt { Text("Edited \(edited.formatted(date: .long, time: .shortened))") }
+            let extra = [Self.visibility(s.visibility), s.application.map { "Posted with \($0.name)" },
+                         s.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }].compactMap { $0 }
+            if !extra.isEmpty { Text(extra.joined(separator: " · ")) }
+            let counts = PostRow.countsLine(s)
+            if !counts.isEmpty { Text(counts).foregroundStyle(.primary) }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+    }
+
+    private static func visibility(_ value: String?) -> String? {
+        switch value {
+        case "public": "Public"
+        case "unlisted": "Quiet public"
+        case "private": "Followers only"
+        case "direct": "Private mention"
+        default: nil
+        }
+    }
+
+    private func load() async {
+        problem = nil
+        let client = MastodonClient(host: ref.host, timeout: 20)
+        do {
+            if post == nil { post = PostCache[ref] }
+            let known = post != nil
+            if !known { post = listed(try await client.status(ref.id)) }
+            thread = try await client.context(ref.id)
+            // The counts may be old, and posts saved with a word lack some details.
+            if known, let fresh = try? await client.status(ref.id) { post = listed(fresh) }
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch ClientError.http(404) {
+            problem = "This post isn't on \(ref.host) any more."
+        } catch ClientError.http(let code) where [401, 403, 422].contains(code) {
+            problem = "\(ref.host) only shows this to people who are logged in."
+        } catch {
+            problem = "Couldn't load this from \(ref.host)."
+        }
+    }
+}

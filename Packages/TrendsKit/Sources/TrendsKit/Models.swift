@@ -86,9 +86,25 @@ public struct Account: Decodable, Sendable {
     public let note: String?
     /// The profile page ("https://journa.host/@anna").
     public let url: String?
+    public let displayName: String?
+    public let avatar: String?
 
-    public init(id: String, acct: String, bot: Bool? = nil, indexable: Bool? = nil, note: String? = nil, url: String? = nil) {
+    public init(id: String, acct: String, bot: Bool? = nil, indexable: Bool? = nil, note: String? = nil, url: String? = nil,
+                displayName: String? = nil, avatar: String? = nil) {
         self.id = id; self.acct = acct; self.bot = bot; self.indexable = indexable; self.note = note; self.url = url
+        self.displayName = displayName; self.avatar = avatar
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, acct, bot, indexable, note, url, displayName = "display_name", avatar = "avatar_static"
+    }
+
+    /// The display name without custom-emoji codes (":verified:"); the user name when there is none.
+    public var name: String {
+        let plain = (displayName ?? "")
+            .replacingOccurrences(of: ":[A-Za-z0-9_]+:", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        return plain.isEmpty ? String(acct.split(separator: "@").first ?? Substring(acct)) : plain
     }
 }
 
@@ -153,23 +169,57 @@ public struct Mention: Decodable, Sendable {
     public init(id: String, acct: String) { self.id = id; self.acct = acct }
 }
 
-/// The account a quote post quotes (Mastodon 4.5+). Only the quoted post's author is kept.
+/// What a quote post quotes (Mastodon 4.5+): the author, and the post's text and ID when given.
 public struct QuoteInfo: Decodable, Sendable {
     public let quotedAcct: String?
-    public init(quotedAcct: String?) { self.quotedAcct = quotedAcct }
+    public let quotedID: String?
+    /// Plain text; the content warning instead when the quoted post has one.
+    public let quotedText: String?
+    public init(quotedAcct: String?, quotedID: String? = nil, quotedText: String? = nil) {
+        self.quotedAcct = quotedAcct; self.quotedID = quotedID; self.quotedText = quotedText
+    }
 
-    enum Keys: String, CodingKey { case quotedStatus = "quoted_status", account, acct }
+    enum Keys: String, CodingKey { case quotedStatus = "quoted_status", account, acct, id, content, spoiler = "spoiler_text" }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         let status = try? c.nestedContainer(keyedBy: Keys.self, forKey: .quotedStatus)
         let account = try? status?.nestedContainer(keyedBy: Keys.self, forKey: .account)
         quotedAcct = try? account?.decodeIfPresent(String.self, forKey: .acct)
+        quotedID = try? status?.decodeIfPresent(String.self, forKey: .id)
+        let warning = (try? status?.decodeIfPresent(String.self, forKey: .spoiler)) ?? ""
+        let content = (try? status?.decodeIfPresent(String.self, forKey: .content)).map(PostText.plain)
+        quotedText = warning.isEmpty ? content : warning
     }
 }
 
 public struct StatusTag: Decodable, Sendable {
     public let name: String
 }
+
+/// The preview card of a link in a post.
+public struct LinkCard: Decodable, Sendable {
+    public let url: String
+    public let title: String
+    public let providerName: String?
+    enum CodingKeys: String, CodingKey { case url, title, providerName = "provider_name" }
+}
+
+/// A poll in a post, shown read-only.
+public struct Poll: Decodable, Sendable {
+    public struct Option: Decodable, Sendable {
+        public let title: String
+        /// nil when the server hides results until the poll ends.
+        public let votes: Int?
+        enum CodingKeys: String, CodingKey { case title, votes = "votes_count" }
+    }
+    public let options: [Option]
+    public let votes: Int
+    public let expired: Bool
+    enum CodingKeys: String, CodingKey { case options, votes = "votes_count", expired }
+}
+
+/// The app a post was written with, when its author shares that.
+public struct PostApplication: Decodable, Sendable { public let name: String }
 
 public struct Status: Decodable, Sendable {
     public let id: String
@@ -187,17 +237,31 @@ public struct Status: Decodable, Sendable {
     public let mentions: [Mention]
     /// Set on quote posts.
     public let quote: QuoteInfo?
+    /// Set on replies: the post replied to.
+    public let inReplyToID: String?
+    public let replies: Int
+    public let boosts: Int
+    public let favorites: Int
+    public let editedAt: Date?
+    public let visibility: String?
+    public let application: PostApplication?
+    public let card: LinkCard?
+    public let poll: Poll?
 
     public init(id: String, createdAt: Date, language: String?, content: String, url: String? = nil,
                 sensitive: Bool = false, spoilerText: String = "", account: Account, tags: [StatusTag] = [],
                 media: [MediaAttachment] = [], inReplyToAccountID: String? = nil, mentions: [Mention] = [],
-                quote: QuoteInfo? = nil) {
+                quote: QuoteInfo? = nil, inReplyToID: String? = nil, replies: Int = 0) {
         self.id = id; self.createdAt = createdAt; self.language = language; self.content = content; self.url = url
         self.sensitive = sensitive; self.spoilerText = spoilerText; self.account = account; self.tags = tags
         self.media = media; self.inReplyToAccountID = inReplyToAccountID; self.mentions = mentions; self.quote = quote
+        self.inReplyToID = inReplyToID; self.replies = replies
+        boosts = 0; favorites = 0; editedAt = nil; visibility = nil; application = nil; card = nil; poll = nil
     }
 
     enum CodingKeys: String, CodingKey {
+        case inReplyToID = "in_reply_to_id", replies = "replies_count", boosts = "reblogs_count", favorites = "favourites_count"
+        case editedAt = "edited_at", visibility, application, card, poll
         case id, createdAt = "created_at", language, content, url, sensitive, spoilerText = "spoiler_text", account, tags
         case media = "media_attachments", inReplyToAccountID = "in_reply_to_account_id", mentions, quote
     }
@@ -228,6 +292,15 @@ public struct Status: Decodable, Sendable {
         inReplyToAccountID = try? c.decodeIfPresent(String.self, forKey: .inReplyToAccountID)
         mentions = (try? c.decodeIfPresent([Mention].self, forKey: .mentions)) ?? []
         quote = try? c.decodeIfPresent(QuoteInfo.self, forKey: .quote)
+        inReplyToID = try? c.decodeIfPresent(String.self, forKey: .inReplyToID)
+        replies = (try? c.decodeIfPresent(Int.self, forKey: .replies)) ?? 0
+        boosts = (try? c.decodeIfPresent(Int.self, forKey: .boosts)) ?? 0
+        favorites = (try? c.decodeIfPresent(Int.self, forKey: .favorites)) ?? 0
+        editedAt = try? c.decodeIfPresent(Date.self, forKey: .editedAt)
+        visibility = try? c.decodeIfPresent(String.self, forKey: .visibility)
+        application = try? c.decodeIfPresent(PostApplication.self, forKey: .application)
+        card = try? c.decodeIfPresent(LinkCard.self, forKey: .card)
+        poll = try? c.decodeIfPresent(Poll.self, forKey: .poll)
     }
 
     /// "2 photos", "1 video", "1 photo, 1 video"; nil without attachments.
@@ -257,16 +330,50 @@ public struct Status: Decodable, Sendable {
 
     /// The post as plain text for a preview: paragraphs and line breaks kept, links and
     /// hashtags kept as their visible text ("#SilentSunday", "@anna").
-    public var previewText: String {
-        var s = content
+    public var previewText: String { PostText.plain(content) }
+
+    /// The post's text with its links, hashtags and mentions tappable.
+    public var richText: AttributedString { PostText.rich(content) }
+}
+
+/// Mastodon's post HTML as text.
+enum PostText {
+    static func plain(_ html: String) -> String { text(html).trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Text with links; only https and http links are kept.
+    static func rich(_ html: String) -> AttributedString {
+        var out = AttributedString()
+        var rest = Substring(html)
+        while let match = rest.firstMatch(of: /(?is)<a\s[^>]*?href="([^"]*)"[^>]*>(.*?)<\/a>/) {
+            out += AttributedString(text(String(rest[..<match.range.lowerBound])))
+            var link = AttributedString(text(String(match.2)))
+            if let url = URL(string: unescape(String(match.1))), ["https", "http"].contains(url.scheme?.lowercased()) { link.link = url }
+            out += link
+            rest = rest[match.range.upperBound...]
+        }
+        out += AttributedString(text(String(rest)))
+        while let c = out.characters.last, c.isWhitespace { out.characters.removeLast() }
+        while let c = out.characters.first, c.isWhitespace { out.characters.removeFirst() }
+        return out
+    }
+
+    private static func text(_ html: String) -> String {
+        var s = html
         s = s.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
         s = s.replacingOccurrences(of: "</p>\\s*<p[^>]*>", with: "\n\n", options: [.regularExpression, .caseInsensitive])
         // Mastodon hides the middle of long links in <span class="invisible">.
         s = s.replacingOccurrences(of: "<span class=\"invisible\">[^<]*</span>", with: "", options: [.regularExpression, .caseInsensitive])
         s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        let entities = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&nbsp;": " "]
-        for (k, v) in entities { s = s.replacingOccurrences(of: k, with: v) }
-        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return unescape(s)
+    }
+
+    /// "&amp;" last, so "&amp;lt;" stays "&lt;".
+    private static func unescape(_ html: String) -> String {
+        var s = html
+        for (k, v) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&nbsp;", " "), ("&amp;", "&")] {
+            s = s.replacingOccurrences(of: k, with: v)
+        }
+        return s
     }
 }
 

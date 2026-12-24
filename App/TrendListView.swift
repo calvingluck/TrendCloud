@@ -1,11 +1,11 @@
 import SwiftUI
 import TrendsKit
 
-/// Cloud or list on the main screen (decision R, AH).
+/// Cloud, list or sources on the main screen (decision R, AH; Sources 2026-12-24).
 enum MainView: String, CaseIterable, Identifiable {
-    case cloud, list
+    case cloud, list, sources
     var id: String { rawValue }
-    var title: String { self == .cloud ? "Cloud" : "List" }
+    var title: String { rawValue.capitalized }
 }
 
 /// The same words as the cloud, one per row, most mentioned first (decision R).

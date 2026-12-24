@@ -66,6 +66,15 @@ public actor MastodonClient {
         try await get("/api/v1/timelines/link", ["url": url, "limit": "\(limit)"])
     }
 
+    public func status(_ id: String) async throws -> Status {
+        try await get("/api/v1/statuses/\(id)", [:])
+    }
+
+    /// The posts before and after one in its thread. Without a login, at most 40 before and 60 after.
+    public func context(_ id: String) async throws -> ThreadContext {
+        try await get("/api/v1/statuses/\(id)/context", [:])
+    }
+
     public func instance() async throws -> InstanceInfo {
         try await get("/api/v2/instance", [:])
     }
@@ -92,11 +101,11 @@ public actor MastodonClient {
 
     private func fetch<T: Decodable>(_ url: URL) async throws -> T {
 
-        if let lastRequest {
-            let wait = minimumSpacing - (ContinuousClock.now - lastRequest)
-            if wait > .zero { try await Task.sleep(for: wait) }
-        }
-        lastRequest = .now
+        // The slot is taken before waiting, so requests asked for together still go out one by one.
+        let now = ContinuousClock.now
+        let slot = max(now, lastRequest.map { $0 + minimumSpacing } ?? now)
+        lastRequest = slot
+        if slot > now { try await Task.sleep(until: slot, clock: .continuous) }
 
         let (data, response) = try await session.data(from: url)
         bytesReceived += data.count

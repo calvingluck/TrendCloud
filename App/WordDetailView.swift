@@ -18,6 +18,7 @@ struct WordDetailView: View {
     /// Re-read when the page appears, so a change in Settings shows.
     @State private var tagApp = OpenApp.current(for: .mastodon)
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPost) private var openPost
     private let speech = CloudSpeech()
 
     var body: some View {
@@ -87,9 +88,7 @@ struct WordDetailView: View {
                             Text("No posts to show.").foregroundStyle(.secondary)
                         }
                         ForEach(posts) { post in
-                            Button {
-                                if let s = post.status.url, let url = URL(string: s) { open(OpenRequest(source: post.source, target: .post(url))) }
-                            } label: {
+                            Button { open(post) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
                                         .font(.caption)
@@ -121,7 +120,7 @@ struct WordDetailView: View {
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                Menu("Copy", systemImage: "doc.on.doc") { copyButtons(post) }
+                                PostMenuItems(post: post)
                             }
                             .accessibilityActions { copyButtons(post) }
                         }
@@ -193,9 +192,7 @@ struct WordDetailView: View {
             if let result = sharers[headline.url] {
                 let list = result.posts
                 ForEach(list) { post in
-                    Button {
-                        if let s = post.status.url, let url = URL(string: s) { self.open(OpenRequest(source: post.source, target: .post(url))) }
-                    } label: {
+                    Button { self.open(post) } label: {
                         HStack {
                             // Wraps rather than cutting the name.
                             Text("\(post.author) \(Text("· " + post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))).foregroundStyle(.secondary))")
@@ -269,6 +266,15 @@ struct WordDetailView: View {
         return headline.source + " · " + published.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
     }
 
+    /// Mastodon posts open on their own page (BQ); Misskey posts in the chosen app until that source is added.
+    private func open(_ post: ListedPost) {
+        if post.source == .mastodon, (TrendStore.serverPlatforms[post.server] ?? .mastodon) == .mastodon {
+            openPost(post)
+        } else if let url = post.status.url.flatMap(URL.init) {
+            open(OpenRequest(source: post.source, target: .post(url)))
+        }
+    }
+
     /// Opens in the chosen app, or asks first (decision H).
     private func open(_ request: OpenRequest) {
         if let app = OpenApp.current(for: request.source) {
@@ -286,12 +292,5 @@ struct WordDetailView: View {
         if let profile = post.status.account.url { Button("Copy Link to Profile") { copy(profile) } }
     }
 
-    private func copy(_ text: String) {
-        #if os(iOS)
-        UIPasteboard.general.string = text
-        #else
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #endif
-    }
+    private func copy(_ text: String) { Pasteboard.copy(text) }
 }

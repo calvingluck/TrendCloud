@@ -13,8 +13,6 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    @State private var servers = TrendStore.servers
-    @State private var disabled = TrendStore.disabledServers
     @State private var platforms = TrendStore.serverPlatforms
     @AppStorage("blockUnreviewedTags", store: group) private var blockUnreviewedTags = false
     @AppStorage("lemmyOn", store: group) private var lemmyOn = false
@@ -23,6 +21,7 @@ struct SettingsView: View {
     @AppStorage("cloudStyle", store: group) private var cloudStyle: CloudLayoutEngine.Style = .ranked
     @AppStorage("includeReplies", store: group) private var includeReplies = false
     @AppStorage("includeQuotes", store: group) private var includeQuotes = false
+    @AppStorage("feedOrder", store: group) private var feedOrder: FeedOrder = .newestFirst
     @AppStorage("listNonIndexable", store: group) private var listNonIndexable = false
     @AppStorage(TrendStore.missingAltKey(.mastodon), store: group) private var outlineFediverse = false
     @AppStorage(TrendStore.missingAltKey(.bluesky), store: group) private var outlineBluesky = false
@@ -55,6 +54,17 @@ struct SettingsView: View {
                         Text("Ranked").tag(CloudLayoutEngine.Style.ranked)
                         Text("Centered").tag(CloudLayoutEngine.Style.centered)
                     }
+                }
+
+                Section {
+                    Picker("Order", selection: $feedOrder) {
+                        Text("Newest first").tag(FeedOrder.newestFirst)
+                        Text("Oldest first").tag(FeedOrder.oldestFirst)
+                    }
+                } header: {
+                    Text("Feeds")
+                } footer: {
+                    Text("Oldest first continues where you left off. Replies are always below the post they answer, oldest first.")
                 }
 
                 Section {
@@ -120,39 +130,12 @@ struct SettingsView: View {
             }
             #endif
         }
+        .onAppear { platforms = TrendStore.serverPlatforms }
         .onDisappear { Task { await model.refreshIfSettingsChanged() } }
     }
 
     private var sources: some View {
         Section {
-            ForEach(servers, id: \.self) { host in
-                Toggle(host, isOn: Binding(
-                    get: { !disabled.contains(host) },
-                    set: { on in
-                        if on { disabled.remove(host) } else { disabled.insert(host) }
-                        TrendStore.disabledServers = disabled
-                    }))
-                .disabled(!disabled.contains(host) && servers.count - disabled.count <= 1)   // keep one on
-            }
-            .onDelete { offsets in
-                let removed = offsets.map { servers[$0] }
-                servers.remove(atOffsets: offsets)
-                disabled.subtract(removed)
-                for host in removed { platforms[host] = nil }
-                TrendStore.servers = servers
-                TrendStore.disabledServers = disabled
-                TrendStore.serverPlatforms = platforms
-            }
-            .deleteDisabled(servers.count <= 1)
-            NavigationLink(CloudSpeech.addServer + "…") {
-                AddServerView { host, platform in
-                    guard !servers.contains(host) else { return }
-                    servers.append(host)
-                    platforms[host] = platform == .mastodon ? nil : platform
-                    TrendStore.servers = servers
-                    TrendStore.serverPlatforms = platforms
-                }
-            }
             Toggle(isOn: $lemmyOn) {
                 VStack(alignment: .leading) {
                     Text("Lemmy")
@@ -171,12 +154,10 @@ struct SettingsView: View {
                 Toggle("Leave out adult and opt-out tags from Misskey trends", isOn: $blockUnreviewedTags)
             }
         } header: {
-            Text("Sources")
+            Text("Other sources")
         } footer: {
-            Text((platforms.values.contains(.misskey)
-                 ? "Trends are merged from the servers that are on. Misskey servers count the last 3 hours, and nobody reviews their trends."
-                 : "Trends are merged from the servers that are on.")
-                 + " Servers that are switched off aren't counted, but Trend Cloud still asks them for posts and for who shared a headline when the others can't say.")
+            Text("Servers are in the Sources view, next to Cloud and List."
+                 + (platforms.values.contains(.misskey) ? " Misskey servers count the last 3 hours, and nobody reviews their trends." : ""))
         }
     }
 }

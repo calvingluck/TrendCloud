@@ -136,6 +136,12 @@ public struct TrendStore: Sendable {
     /// Fewer posts than this on a hashtag's page asks the switched-off servers too (BG).
     public static let shortPostList = 10
 
+    /// Settings › Feeds: the order of posts in the Local timeline and home feeds.
+    public static var feedOrder: FeedOrder {
+        get { (UserDefaults(suiteName: appGroup)?.string(forKey: "feedOrder")).flatMap(FeedOrder.init) ?? .newestFirst }
+        set { UserDefaults(suiteName: appGroup)?.set(newValue.rawValue, forKey: "feedOrder") }
+    }
+
     /// Word languages (language codes); nil = the device's language (default).
     public static var languages: Set<String>? {
         get { (UserDefaults(suiteName: appGroup)?.stringArray(forKey: "languages")).map(Set.init) }
