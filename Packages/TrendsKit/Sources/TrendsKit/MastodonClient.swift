@@ -101,11 +101,12 @@ public actor MastodonClient {
 
     private func fetch<T: Decodable>(_ url: URL) async throws -> T {
 
-        // The slot is taken before waiting, so requests asked for together still go out one by one.
-        let now = ContinuousClock.now
-        let slot = max(now, lastRequest.map { $0 + minimumSpacing } ?? now)
-        lastRequest = slot
-        if slot > now { try await Task.sleep(until: slot, clock: .continuous) }
+        // Requests asked for together go out one by one: each checks again after waiting, and a
+        // cancelled one (scrolled away) doesn't hold up the others.
+        while let next = lastRequest.map({ $0 + minimumSpacing }), next > .now {
+            try await Task.sleep(until: next, clock: .continuous)
+        }
+        lastRequest = .now
 
         let (data, response) = try await session.data(from: url)
         bytesReceived += data.count

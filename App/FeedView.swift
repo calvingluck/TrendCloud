@@ -18,6 +18,8 @@ struct FeedRef: Hashable {
     private(set) var atEnd = false
     /// Earlier posts can be loaded above (oldest first).
     private(set) var hasEarlier = false
+    /// Finished loads, whatever they brought.
+    private(set) var loads = 0
     /// Where the list should scroll to after loading.
     var scrollTarget: String?
 
@@ -115,7 +117,7 @@ struct FeedRef: Hashable {
     private func run(_ load: () async throws -> Void) async {
         guard !loading else { return }
         loading = true
-        defer { loading = false }
+        defer { loading = false; loads += 1 }
         do {
             try await load()
             problem = nil
@@ -165,6 +167,17 @@ struct FeedView: View {
                     proxy.scrollTo(target, anchor: .top)
                 }
             }
+            #if DEBUG
+            // Debug builds: `-scrollFeed YES` keeps scrolling to the end and prints the number of posts.
+            .task {
+                guard UserDefaults.standard.string(forKey: "scrollFeed") == "YES" else { return }
+                for _ in 0..<8 {
+                    try? await Task.sleep(for: .seconds(4))
+                    print("feed posts:", model?.entries.count ?? 0)
+                    withAnimation { if let last = model?.entries.last?.id { proxy.scrollTo(last, anchor: .top) } }
+                }
+            }
+            #endif
         }
         .navigationTitle("Local timeline")
         #if os(iOS)
@@ -236,12 +249,14 @@ struct FeedView: View {
         }
         if let problem = model.problem {
             Text(problem).foregroundStyle(.secondary)
-            Button("Try Again") { Task { await model.refresh() } }
+            Button("Try Again") { Task { if model.entries.isEmpty { await model.refresh() } else { await model.more() } } }
         } else if !model.atEnd {
             ProgressView()
                 .frame(maxWidth: .infinity)
-                .id("more \(model.entries.count) \(model.loading)")
-                .task { if !model.entries.isEmpty { await model.more() } }
+                // A new row after each load asks for the next page if it's still on screen. The load isn't
+                // tied to the row: a row that changed while loading used to cancel its own request.
+                .id("more \(model.loads)")
+                .onAppear { if !model.entries.isEmpty { Task { await model.more() } } }
         } else if model.entries.isEmpty {
             Text("No posts yet.").foregroundStyle(.secondary)
         } else if order == .oldestFirst {
