@@ -1,4 +1,3 @@
-import AuthenticationServices
 import SwiftUI
 import TrendsKit
 
@@ -10,8 +9,6 @@ struct SourcesView: View {
     @State private var disabled = TrendStore.disabledServers
     @State private var platforms = TrendStore.serverPlatforms
     private let accounts = AccountStore.shared
-    /// The server a login is running for.
-    @State private var loggingIn: String?
     @State private var loginProblem: String?
     /// A server with accounts, waiting for "Remove" to be confirmed.
     @State private var removing: String?
@@ -27,9 +24,9 @@ struct SourcesView: View {
                         .accessibilityLabel("Local timeline, \(host)")
                         ForEach(accounts.accounts(on: host)) { account in accountRow(account) }
                         Button { Task { await logIn(host) } } label: {
-                            Label(loggingIn == host ? "Logging in…" : "Add account", systemImage: "person.badge.plus")
+                            Label(accounts.loggingIn == host ? "Logging in…" : "Add account", systemImage: "person.badge.plus")
                         }
-                        .disabled(loggingIn != nil || accounts.accounts.count >= AccountStore.limit)
+                        .disabled(accounts.loggingIn != nil || accounts.accounts.count >= AccountStore.limit)
                         .accessibilityLabel("Add account on \(host)")
                     }
                     Toggle("Count its trends", isOn: Binding(
@@ -118,31 +115,7 @@ struct SourcesView: View {
         Button("Log Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { accounts.logOut(account) }
     }
 
-    /// Opens the server's own login page; the password never reaches Trend Cloud. A private browser
-    /// session, so a second account on the same server can log in too.
-    private func logIn(_ host: String) async {
-        guard loggingIn == nil else { return }
-        loggingIn = host
-        defer { loggingIn = nil }
-        do {
-            let login = try await accounts.startLogin(host)
-            let callback = try await LoginSheet.open(login.page, scheme: MastodonLogin.callbackScheme)
-            let account = try await accounts.add(login, callback: callback)
-            AccessibilityNotification.Announcement("Logged in as \(account.handle)").post()
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-        } catch is CancellationError {
-        } catch MastodonLogin.Problem.denied {
-        } catch ClientError.rateLimited {
-            loginProblem = "\(host) allows only a few login attempts in a row. Try again in 10 minutes."
-        } catch AccountStore.LoginError.keychain {
-            loginProblem = "This device's Keychain didn't save the login."
-        } catch {
-            #if DEBUG
-            print("login failed:", error)
-            #endif
-            loginProblem = "\(host) didn't finish the login. Try again in a few minutes."
-        }
-    }
+    private func logIn(_ host: String) async { loginProblem = await accounts.logIn(host) }
 
     /// At least one server stays, and at least one that's counted.
     private func canRemove(_ host: String) -> Bool {

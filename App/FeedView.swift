@@ -170,6 +170,7 @@ struct FeedView: View {
     @State private var unfolded: Set<String> = []
     @State private var onScreen: Set<String> = []
     private static let shownReplies = 3
+    private let states = PostStates.shared
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -246,7 +247,7 @@ struct FeedView: View {
         if model.hasEarlier, order == .oldestFirst {
             Button("Load earlier posts") { Task { await model.earlier() } }.disabled(model.loading)
         }
-        ForEach(model.entries) { entry in
+        ForEach(model.entries.filter { !hides($0) }) { entry in
             PostRow(post: listed(entry.shown), context: feed.context,
                     boostedBy: entry.status.isBoost ? entry.status.account.name : nil)
                 .id(entry.id)
@@ -254,14 +255,15 @@ struct FeedView: View {
                 .task(id: entry.shown.replies) { await model.loadReplies(of: entry.status) }
                 .onAppear { onScreen.insert(entry.id) }
                 .onDisappear { onScreen.remove(entry.id) }
-            let all = unfolded.contains(entry.id) || entry.replies.count <= Self.shownReplies
-            let shown = all ? entry.replies : Array(entry.replies.prefix(Self.shownReplies))
+            let replies = entry.replies.filter { !states.hides(listed($0.status)) }
+            let all = unfolded.contains(entry.id) || replies.count <= Self.shownReplies
+            let shown = all ? replies : Array(replies.prefix(Self.shownReplies))
             ForEach(shown) { reply in
                 ReplyRow(post: listed(reply.status), depth: reply.depth)
                     .listRowSeparator(all && reply.id == shown.last?.id ? .automatic : .hidden, edges: .bottom)
             }
             if !all {
-                let more = entry.replies.count - shown.count
+                let more = replies.count - shown.count
                 Button("Show \(more) more \(more == 1 ? "reply" : "replies")") { unfolded.insert(entry.id) }
                     .font(.subheadline)
                     .padding(.leading, 16)
@@ -282,6 +284,11 @@ struct FeedView: View {
         } else if order == .oldestFirst {
             Text("You're up to date.").foregroundStyle(.secondary)
         }
+    }
+
+    /// Muted or blocked a moment ago: the author, or who boosted it.
+    private func hides(_ entry: FeedThreads.Entry) -> Bool {
+        states.hides(listed(entry.shown)) || states.hides(listed(entry.status))
     }
 
     private func listed(_ status: Status) -> ListedPost {

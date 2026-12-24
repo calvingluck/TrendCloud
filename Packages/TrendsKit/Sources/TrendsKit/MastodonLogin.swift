@@ -100,7 +100,7 @@ public struct MastodonLogin: Sendable {
     static func form(_ fields: [String: String]) -> Data {
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         return Data(fields.sorted { $0.key < $1.key }
-            .map { $0.key + "=" + ($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "") }
+            .map { [$0.key, $0.value].map { $0.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }.joined(separator: "=") }
             .joined(separator: "&").utf8)
     }
 

@@ -9,23 +9,18 @@ struct PostView: View {
     @State private var problem: String?
     @State private var tries = 0
     @Environment(\.openTag) private var openTag
+    @Environment(PostActions.self) private var actions
+    private let states = PostStates.shared
 
     var body: some View {
         ScrollViewReader { proxy in
             List {
-                ForEach(thread?.ancestors ?? [], id: \.id) { PostRow(post: listed($0)) }
+                ForEach((thread?.ancestors ?? []).filter { !states.hides(listed($0)) }, id: \.id) { PostRow(post: listed($0)) }
                 if let post {
                     VStack(alignment: .leading, spacing: 10) {
                         PostRow(post: post, full: true)
                         details(post.status)
-                        Menu {
-                            PostMenuItems(post: post)
-                        } label: {
-                            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 32)
-                        }
-                        .menuStyle(.button)
-                        .buttonStyle(.bordered)
-                        .fixedSize()
+                        PostActionBar(post: post)
                     }
                     .padding(.vertical, 6)
                     .id(ref.id)
@@ -33,7 +28,7 @@ struct PostView: View {
                 }
                 if let thread {
                     let replies = FeedThreads.nested(thread.descendants, under: ref.id)
-                    ForEach(replies) { ReplyRow(post: listed($0.status), depth: $0.depth) }
+                    ForEach(replies.filter { !states.hides(listed($0.status)) }) { ReplyRow(post: listed($0.status), depth: $0.depth) }
                     if thread.descendants.count >= ThreadContext.publicDescendants,
                        AccountStore.shared.reader(host: ref.host, account: ref.account) == nil, let link = post?.status.url.flatMap(URL.init) {
                         Link("There may be more replies on \(ref.host)", destination: link)
@@ -79,8 +74,8 @@ struct PostView: View {
             let extra = [Self.visibility(s.visibility), s.application.map { "Posted with \($0.name)" },
                          s.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }].compactMap { $0 }
             if !extra.isEmpty { Text(extra.joined(separator: " · ")) }
-            let counts = PostRow.countsLine(s)
-            if !counts.isEmpty { Text(counts).foregroundStyle(.primary) }
+            // Boosts and favorites are counted on their buttons (user).
+            if s.replies > 0 { Text(s.replies == 1 ? "1 reply" : "\(s.replies.formatted()) replies").foregroundStyle(.primary) }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
@@ -108,6 +103,7 @@ struct PostView: View {
             thread = ThreadContext(ancestors: whole.ancestors.filter { !$0.isHidden(in: "thread") },
                                    descendants: whole.descendants.filter { !$0.isHidden(in: "thread") })
             // The counts may be old, and posts saved with a word lack some details.
+            if let post { Task { await actions.loadRelationship(post) } }
             if known, let fresh = try? await client.status(ref.id) { post = listed(fresh) }
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {

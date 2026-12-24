@@ -87,7 +87,7 @@ struct WordDetailView: View {
                         if posts.isEmpty && unlistedNote == nil {
                             Text("No posts to show.").foregroundStyle(.secondary)
                         }
-                        ForEach(posts) { post in
+                        ForEach(posts.filter { !PostStates.shared.hides($0) }) { post in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
                                     .font(.caption)

@@ -1,6 +1,8 @@
+import AuthenticationServices
 import Foundation
 import Observation
 import Security
+import SwiftUI
 import TrendsKit
 
 /// A logged-in account. Its token is in the Keychain, not here.
@@ -30,17 +32,74 @@ struct SavedAccount: Codable, Identifiable, Hashable {
 
     enum LoginError: Error { case keychain(OSStatus) }
 
+    /// Debug builds: `-demo YES` uses a pretend server and accounts (DemoServer).
+    static let isDemo: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "demo") == "YES"
+        #else
+        return false
+        #endif
+    }()
+
     private init() {
+        defaultID = UserDefaults.standard.string(forKey: Self.defaultKey)
+        #if DEBUG
+        if Self.isDemo {
+            MastodonClient.stub = DemoServer.self
+            accounts = DemoServer.accounts
+            for a in accounts { secrets[a.id] = Secret(token: "demo-" + a.username, keys: .init(id: "", secret: "")) }
+            return
+        }
+        #endif
         let data = UserDefaults.standard.data(forKey: Self.listKey)
         accounts = data.flatMap { try? JSONDecoder().decode([SavedAccount].self, from: $0) } ?? []
     }
 
     func accounts(on host: String) -> [SavedAccount] { accounts.filter { $0.host == host } }
 
-    /// The account to read a server with: the given one, or the first one there.
+    /// The account to read a server with: the given one, the default if it's there, or the first one there.
     func reader(host: String, account: String?) -> SavedAccount? {
         let there = accounts(on: host)
-        return there.first { $0.id == account } ?? there.first
+        return there.first { $0.id == account } ?? there.first { $0.id == defaultID } ?? there.first
+    }
+
+    private static let defaultKey = "defaultAccount"
+    /// Settings › Accounts: used on servers without an account (BJ); the first one until chosen.
+    var defaultID: String? { didSet { UserDefaults.standard.set(defaultID, forKey: Self.defaultKey) } }
+    var defaultAccount: SavedAccount? { accounts.first { $0.id == defaultID } ?? accounts.first }
+
+    /// Who boosts, follows and so on for this post: the account it was read with, one on its server,
+    /// else the default account.
+    func acting(for post: ListedPost) -> SavedAccount? { reader(host: post.server, account: post.account) ?? defaultAccount }
+
+    /// The server a login is running for.
+    private(set) var loggingIn: String?
+
+    /// Opens the server's own login page; the password never reaches Trend Cloud. Returns what went
+    /// wrong, or nil (also when the person cancelled).
+    func logIn(_ host: String) async -> String? {
+        guard loggingIn == nil, accounts.count < Self.limit else { return nil }
+        loggingIn = host
+        defer { loggingIn = nil }
+        do {
+            let login = try await startLogin(host)
+            let callback = try await LoginSheet.open(login.page, scheme: MastodonLogin.callbackScheme)
+            let account = try await add(login, callback: callback)
+            AccessibilityNotification.Announcement("Logged in as \(account.handle)").post()
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+        } catch is CancellationError {
+        } catch MastodonLogin.Problem.denied {
+        } catch ClientError.rateLimited {
+            return "\(host) allows only a few login attempts in a row. Try again in 10 minutes."
+        } catch LoginError.keychain {
+            return "This device's Keychain didn't save the login."
+        } catch {
+            #if DEBUG
+            print("login failed:", error)
+            #endif
+            return "\(host) didn't finish the login. Try again in a few minutes."
+        }
+        return nil
     }
 
     func client(host: String, account: String?, timeout: TimeInterval = 20) -> MastodonClient {
@@ -82,11 +141,14 @@ struct SavedAccount: Codable, Identifiable, Hashable {
         saveList()
         secrets[account.id] = nil
         SecItemDelete(Self.query(account.id) as CFDictionary)
+        PostStates.shared.forget(account: account.id)
+        if defaultID == account.id { defaultID = nil }
         FeedPosition.forget(FeedRef(host: account.host, account: account.id))
         if let old { Task { try? await MastodonLogin.revoke(host: account.host, keys: old.keys, token: old.token) } }
     }
 
     private func saveList() {
+        guard !Self.isDemo else { return }
         UserDefaults.standard.set(try? JSONEncoder().encode(accounts), forKey: Self.listKey)
     }
 

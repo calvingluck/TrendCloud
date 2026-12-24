@@ -49,6 +49,7 @@ struct TrendCloudApp: App {
 private struct PostWindow: View {
     let ref: PostRef
     @Environment(\.openWindow) private var openWindow
+    @State private var actions = PostActions()
     /// Hashtags open in the post's window, with Back.
     @State private var path = NavigationPath()
 
@@ -59,6 +60,7 @@ private struct PostWindow: View {
         }
             .environment(\.openPost, OpenPostAction { openWindow(value: $0) })
             .environment(\.openTag, OpenTagAction { path.append($0) })
+            .postActions(actions)
             .frame(minWidth: 360, minHeight: 300)
     }
 }
@@ -84,6 +86,7 @@ struct ContentView: View {
     @AppStorage("cloudStyle", store: UserDefaults(suiteName: TrendStore.appGroup))
     private var cloudStyle: CloudLayoutEngine.Style = .ranked
     @State private var showingSettings = false
+    @State private var actions = PostActions()
     /// The Both/Hashtags/Words and time pickers (AH), kept per device; 6 h from the app's own counts (AX).
     @AppStorage("kinds") private var kinds: TrendSnapshot.Kinds = .both
     @AppStorage("windowHours") private var windowHours = 24
@@ -150,8 +153,9 @@ struct ContentView: View {
         .onOpenURL { open($0) }
         .environment(\.openPost, openPost)
         .environment(\.openTag, OpenTagAction { path.append($0) })
+        .postActions(actions)
         .task {
-            await model.refreshIfDue()
+            if !AccountStore.isDemo { await model.refreshIfDue() }
             #if DEBUG
             // Debug builds: `-openSettings YES` opens Settings (simulator screenshots).
             if UserDefaults.standard.string(forKey: "openSettings") == "YES" { showingSettings = true }
@@ -163,6 +167,10 @@ struct ContentView: View {
             // Debug builds: `-openFeed journa.host` opens that server's local timeline,
             // `-openPost journa.host/123` a post (simulator screenshots).
             if let host = UserDefaults.standard.string(forKey: "openFeed") { path.append(FeedRef(host: host)) }
+            // `-openHome anna@demo.example` an account's home feed (with `-demo YES`: DemoServer).
+            if let account = UserDefaults.standard.string(forKey: "openHome"), let host = account.split(separator: "@").last {
+                path.append(FeedRef(host: String(host), account: account))
+            }
             if let post = UserDefaults.standard.string(forKey: "openPost")?.split(separator: "/"), post.count == 2 {
                 openPost.open(PostRef(host: String(post[0]), id: String(post[1])))
             }

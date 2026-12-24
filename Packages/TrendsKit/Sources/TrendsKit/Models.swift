@@ -269,6 +269,9 @@ public struct Status: Decodable, Sendable {
     public let card: LinkCard?
     public let poll: Poll?
     public let filtered: [FilterMatch]
+    /// Whether the logged-in reader boosted or favorited it; nil without a login.
+    public let boostedByMe: Bool?
+    public let favoritedByMe: Bool?
     /// The boosted post, when this is a boost (an array, as a struct can't hold itself).
     private let boosted: [Status]
 
@@ -294,12 +297,12 @@ public struct Status: Decodable, Sendable {
         self.media = media; self.inReplyToAccountID = inReplyToAccountID; self.mentions = mentions; self.quote = quote
         self.inReplyToID = inReplyToID; self.replies = replies
         boosts = 0; favorites = 0; editedAt = nil; visibility = nil; application = nil; card = nil; poll = nil
-        filtered = []; boosted = []
+        filtered = []; boosted = []; boostedByMe = nil; favoritedByMe = nil
     }
 
     enum CodingKeys: String, CodingKey {
         case inReplyToID = "in_reply_to_id", replies = "replies_count", boosts = "reblogs_count", favorites = "favourites_count"
-        case editedAt = "edited_at", visibility, application, card, poll, filtered, boosted = "reblog"
+        case editedAt = "edited_at", visibility, application, card, poll, filtered, boosted = "reblog", boostedByMe = "reblogged", favoritedByMe = "favourited"
         case id, createdAt = "created_at", language, content, url, sensitive, spoilerText = "spoiler_text", account, tags
         case media = "media_attachments", inReplyToAccountID = "in_reply_to_account_id", mentions, quote
     }
@@ -340,6 +343,8 @@ public struct Status: Decodable, Sendable {
         card = try? c.decodeIfPresent(LinkCard.self, forKey: .card)
         poll = try? c.decodeIfPresent(Poll.self, forKey: .poll)
         filtered = (try? c.decodeIfPresent([FilterMatch].self, forKey: .filtered)) ?? []
+        boostedByMe = try? c.decodeIfPresent(Bool.self, forKey: .boostedByMe)
+        favoritedByMe = try? c.decodeIfPresent(Bool.self, forKey: .favoritedByMe)
         boosted = (try? c.decodeIfPresent(Status.self, forKey: .boosted)).map { [$0] } ?? []
     }
 

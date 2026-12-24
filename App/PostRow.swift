@@ -231,14 +231,17 @@ struct PostRow: View {
     }
 }
 
-/// The "…" menu of a post. Profile, Follow, Mute, Block and Report come next.
+/// The "…" menu of a post. Profile comes later.
 struct PostMenuItems: View {
     let post: ListedPost
     @Environment(\.openURL) private var openURL
 
+    @Environment(PostActions.self) private var actions: PostActions?
+
     private var link: URL? { post.status.url.flatMap(URL.init) }
 
     var body: some View {
+        if let actions { FollowItems(post: post, actions: actions) }
         if let link {
             ShareLink("Share Link", item: link)
             Button("Copy Link", systemImage: "link") { Pasteboard.copy(link.absoluteString) }
@@ -256,6 +259,7 @@ struct PostMenuItems: View {
                 }
             }
         }
+        if let actions { SafetyItems(post: post, actions: actions) }
     }
 }
 

@@ -56,6 +56,22 @@ struct SettingsView: View {
                     }
                 }
 
+                if !AccountStore.shared.accounts.isEmpty {
+                    Section {
+                        Picker("Default account", selection: Binding(
+                            get: { AccountStore.shared.defaultAccount?.id ?? "" }, set: { AccountStore.shared.defaultID = $0 })) {
+                            ForEach(AccountStore.shared.accounts) { Text($0.handle).tag($0.id) }
+                        }
+                        NavigationLink { HiddenPeopleView() } label: {
+                            LabeledContent("Muted and blocked", value: PostStates.shared.hidden.count.formatted())
+                        }
+                    } header: {
+                        Text("Accounts")
+                    } footer: {
+                        Text("The default account boosts, favorites and follows on servers where you have no account. Press and hold a button to pick another.")
+                    }
+                }
+
                 Section {
                     Picker("Order", selection: $feedOrder) {
                         Text("Newest first").tag(FeedOrder.newestFirst)

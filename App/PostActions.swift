@@ -1,0 +1,564 @@
+import Observation
+import SwiftUI
+import TrendsKit
+
+/// What the reader's accounts did to posts and people, shared by every page and window.
+@Observable final class PostStates {
+    static let shared = PostStates()
+
+    struct State { var id: String?; var authorID: String?; var boosted: Bool?; var favorited: Bool? }
+
+    /// Someone muted or blocked in Trend Cloud. Servers leave them out of feeds read with that account;
+    /// Trend Cloud also leaves them out of pages read without one.
+    struct Hidden: Codable, Hashable, Identifiable {
+        var account: String
+        var author: String
+        var authorID: String
+        var blocked: Bool
+        var id: String { account + "|" + author + "|\(blocked)" }
+    }
+
+    private(set) var posts: [String: State] = [:]
+    private(set) var people: [String: Relationship] = [:]
+    private(set) var hidden: [Hidden]
+    @ObservationIgnored private var hiddenNow: Set<Hidden> = []
+    private static let key = "hiddenPeople"
+
+    private init() {
+        hidden = AccountStore.isDemo ? [] : UserDefaults.standard.data(forKey: Self.key)
+            .flatMap { try? JSONDecoder().decode([Hidden].self, from: $0) } ?? []
+    }
+
+    private func key(_ post: ListedPost, _ account: SavedAccount) -> String { account.id + "|" + (post.status.url ?? post.id) }
+    private func key(author post: ListedPost, _ account: SavedAccount) -> String { account.id + "|" + post.author }
+
+    func state(_ post: ListedPost, _ account: SavedAccount) -> State {
+        var s = posts[key(post, account)] ?? State()
+        // On its own server the page already has the IDs, and whether this account boosted it.
+        if account.host == post.server { s.id = post.status.id; s.authorID = post.status.account.id }
+        if account.id == post.account {
+            s.boosted = s.boosted ?? post.status.boostedByMe
+            s.favorited = s.favorited ?? post.status.favoritedByMe
+        }
+        return s
+    }
+    func set(_ state: State, _ post: ListedPost, _ account: SavedAccount) { posts[key(post, account)] = state }
+
+    func relationship(_ post: ListedPost, _ account: SavedAccount) -> Relationship? { people[key(author: post, account)] }
+    func set(_ r: Relationship, _ post: ListedPost, _ account: SavedAccount) {
+        people[key(author: post, account)] = r
+        for (blocked, on) in [(false, r.muting), (true, r.blocking)] {
+            let entry = Hidden(account: account.id, author: post.author, authorID: r.id, blocked: blocked)
+            if on { if !hidden.contains(entry) { hidden.append(entry) }; hiddenNow.insert(entry) } else { remove(entry) }
+        }
+        save()
+    }
+
+    func remove(_ entry: Hidden) {
+        hidden.removeAll { $0 == entry }
+        hiddenNow.remove(entry)
+        save()
+    }
+    func forget(account: String) {
+        hidden.removeAll { $0.account == account }
+        hiddenNow = hiddenNow.filter { $0.account != account }
+        posts = posts.filter { !$0.key.hasPrefix(account + "|") }
+        people = people.filter { !$0.key.hasPrefix(account + "|") }
+        save()
+    }
+
+    /// Whether a list leaves this post out. Read with an account, its server decides from the next
+    /// load on, so only this session's changes count; read without one, any account's do.
+    func hides(_ post: ListedPost) -> Bool {
+        hidden.contains { entry in
+            entry.author == post.author && (post.account == nil || (post.account == entry.account && hiddenNow.contains(entry)))
+        }
+    }
+
+    private func save() {
+        guard !AccountStore.isDemo else { return }
+        UserDefaults.standard.set(try? JSONEncoder().encode(hidden), forKey: Self.key)
+    }
+}
+
+/// Boost, favorite, follow, mute, block and report, with their questions and messages. One per window.
+@Observable final class PostActions {
+    enum Toggle { case boost, favorite }
+    /// A change to confirm first.
+    struct Question: Identifiable {
+        let id = UUID()
+        var action: AccountAction
+        var post: ListedPost
+        var account: SavedAccount
+
+        var title: String {
+            switch action {
+            case .unfollow: "Unfollow \(post.author)?"
+            case .mute: "Mute \(post.author)?"
+            default: "Block \(post.author)?"
+            }
+        }
+        var button: String { action == .unfollow ? "Unfollow" : action == .mute ? "Mute" : "Block" }
+        var message: String {
+            switch action {
+            case .unfollow: "\(account.handle) won't see their posts in Home any more."
+            case .mute: "\(account.handle) won't see their posts. They aren't told."
+            default: "\(account.handle) and \(post.author) won't see each other's posts, and neither will follow the other."
+            }
+        }
+    }
+    struct ReportRequest: Identifiable { let id = UUID(); var post: ListedPost; var account: SavedAccount }
+    struct Notice { let id = UUID(); var text: String; var undo: (() -> Void)? }
+
+    var question: Question?
+    var report: ReportRequest?
+    var needsAccount = false
+    var problem: String?
+    private(set) var notice: Notice?
+
+    private let states = PostStates.shared
+    private let accounts = AccountStore.shared
+    @ObservationIgnored private var busy: Set<String> = []
+
+    private struct NotFound: Error {}
+
+    // MARK: Boost and favorite
+
+    /// Shown at once, put back if the server refuses.
+    func toggle(_ kind: Toggle, _ post: ListedPost, as account: SavedAccount) {
+        let before = states.state(post, account)
+        let on = !((kind == .boost ? before.boosted : before.favorited) ?? false)
+        let lock = "\(kind)|\(account.id)|\(post.id)"
+        guard busy.insert(lock).inserted else { return }
+        var shown = before
+        if kind == .boost { shown.boosted = on } else { shown.favorited = on }
+        states.set(shown, post, account)
+        let word = kind == .boost ? (on ? "Boosted" : "Boost undone") : (on ? "Favorited" : "Favorite undone")
+        Task {
+            defer { busy.remove(lock) }
+            do {
+                let client = accounts.client(host: account.host, account: account.id)
+                let place = try await locate(post, account, client)
+                let action: PostAction = kind == .boost ? (on ? .boost : .undoBoost) : (on ? .favorite : .undoFavorite)
+                let now = try await client.act(action, on: place.id)
+                var after = states.state(post, account)
+                if kind == .boost { after.boosted = now.boostedByMe ?? on } else { after.favorited = now.favoritedByMe ?? on }
+                states.set(after, post, account)
+                AccessibilityNotification.Announcement("\(word) as \(account.handle)").post()
+            } catch {
+                var back = states.state(post, account)
+                if kind == .boost { back.boosted = before.boosted } else { back.favorited = before.favorited }
+                states.set(back, post, account)
+                fail(error, account)
+            }
+        }
+    }
+
+    // MARK: People
+
+    func follow(_ post: ListedPost, as account: SavedAccount) {
+        person(post, account) { client, id in
+            // Following again would reset the choices made for someone already followed.
+            let now = try await client.relationship(with: id)
+            if now.following || now.requested { return now }
+            return try await client.act(AccountAction.follow, on: id)
+        } done: { r in
+            self.show(r.requested && !r.following ? "Asked to follow \(post.author)." : "Following \(post.author) as \(account.handle).")
+        }
+    }
+
+    func confirmed(_ q: Question) {
+        person(q.post, q.account) { try await $0.act(q.action, on: $1) } done: { _ in
+            switch q.action {
+            case .unfollow: self.show("Unfollowed \(q.post.author).")
+            case .mute: self.show("Muted \(q.post.author).") { self.undo(.unmute, q) }
+            default: self.show("Blocked \(q.post.author).") { self.undo(.unblock, q) }
+            }
+        }
+    }
+
+    func undo(_ action: AccountAction, _ q: Question) {
+        notice = nil
+        person(q.post, q.account) { try await $0.act(action, on: $1) } done: { _ in
+            self.show(action == .unmute ? "\(q.post.author) isn't muted any more." : "\(q.post.author) isn't blocked any more.")
+        }
+    }
+
+    /// From Settings › Muted and blocked, where there's no post at hand.
+    func undo(_ entry: PostStates.Hidden) async {
+        guard let account = accounts.accounts.first(where: { $0.id == entry.account }) else { return states.remove(entry) }
+        do {
+            _ = try await accounts.client(host: account.host, account: account.id).act(entry.blocked ? .unblock : .unmute, on: entry.authorID)
+            states.remove(entry)
+        } catch { fail(error, account) }
+    }
+
+    /// Loads how the account stands to the author, for the menu's Follow or Unfollow. Only on the
+    /// post's own page and server, so it costs one small request.
+    func loadRelationship(_ post: ListedPost) async {
+        guard let account = accounts.acting(for: post), account.host == post.server, post.author != account.handle,
+              let r = try? await accounts.client(host: account.host, account: account.id).relationship(with: post.status.account.id)
+        else { return }
+        states.set(r, post, account)
+    }
+
+    func send(_ r: ReportRequest, category: ReportCategory, comment: String, forward: Bool) async -> Bool {
+        do {
+            let client = accounts.client(host: r.account.host, account: r.account.id)
+            let place = try await locate(r.post, r.account, client)
+            try await client.report(account: place.author, post: place.id, category: category, comment: comment, forward: forward)
+            show("Report sent to \(r.account.host)'s moderators.")
+            return true
+        } catch {
+            fail(error, r.account)
+            return false
+        }
+    }
+
+    // MARK: Helpers
+
+    private func person(_ post: ListedPost, _ account: SavedAccount,
+                        _ change: @escaping (MastodonClient, String) async throws -> Relationship,
+                        done: @escaping (Relationship) -> Void) {
+        Task {
+            do {
+                let client = accounts.client(host: account.host, account: account.id)
+                let place = try await locate(post, account, client)
+                let r = try await change(client, place.author)
+                states.set(r, post, account)
+                done(r)
+            } catch { fail(error, account) }
+        }
+    }
+
+    /// The post's and author's IDs on the account's server, which looks the post up first if it's from elsewhere.
+    private func locate(_ post: ListedPost, _ account: SavedAccount, _ client: MastodonClient) async throws -> (id: String, author: String) {
+        var state = states.state(post, account)
+        if let id = state.id, let author = state.authorID { return (id, author) }
+        guard let url = post.status.url, let found = try await client.find(postAt: url) else { throw NotFound() }
+        state.id = found.id
+        state.authorID = found.account.id
+        states.set(state, post, account)
+        return (found.id, found.account.id)
+    }
+
+    private func fail(_ error: Error, _ account: SavedAccount) {
+        switch error {
+        case is NotFound: problem = "\(account.host) couldn't find this post."
+        case ClientError.http(401): problem = "\(account.host) didn't accept the login for \(account.handle) any more. Add the account again in Sources."
+        case ClientError.http(403), ClientError.http(404), ClientError.http(422): problem = "\(account.host) didn't allow this."
+        case ClientError.rateLimited: problem = "\(account.host) asked Trend Cloud to slow down. Try again in a few minutes."
+        default: problem = "Couldn't reach \(account.host). Nothing was changed."
+        }
+    }
+
+    private func show(_ text: String, undo: (() -> Void)? = nil) {
+        let new = Notice(text: text, undo: undo)
+        notice = new
+        AccessibilityNotification.Announcement(text + (undo == nil ? "" : " Undo, button.")).post()
+        Task {
+            try? await Task.sleep(for: .seconds(undo == nil ? 4 : 8))
+            if notice?.id == new.id { notice = nil }
+        }
+    }
+}
+
+/// Boost, Favorite and "…" under a post. A tap uses the account named above the buttons; pressing
+/// and holding (the arrow on the Mac) picks another (BJ, BS).
+struct PostActionBar: View {
+    let post: ListedPost
+    @Environment(PostActions.self) private var actions
+    private let accounts = AccountStore.shared
+    private let states = PostStates.shared
+
+    var body: some View {
+        let account = accounts.acting(for: post)
+        VStack(alignment: .leading, spacing: 6) {
+            if let account {
+                Text("As \(account.handle)").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            buttons(account)
+            if !post.status.canBeBoosted {
+                Text("Only posts for everyone can be boosted.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func buttons(_ account: SavedAccount?) -> some View {
+        HStack(spacing: 10) {
+            button(.boost, account).disabled(!post.status.canBeBoosted)
+            button(.favorite, account)
+            Menu {
+                PostMenuItems(post: post)
+            } label: {
+                Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(minWidth: 30, minHeight: 24)
+            }
+            .menuStyle(.button)
+        }
+        .buttonStyle(.bordered)
+        .fixedSize()
+    }
+
+    @ViewBuilder private func button(_ kind: PostActions.Toggle, _ account: SavedAccount?) -> some View {
+        if let account {
+            let on = isOn(kind, account)
+            Menu {
+                Section(kind == .boost ? "Boost as" : "Favorite as") {
+                    ForEach(accounts.accounts) { other in
+                        Button { actions.toggle(kind, post, as: other) } label: {
+                            if isOn(kind, other) { Label("Undo for \(other.handle)", systemImage: "checkmark") } else { Text(other.handle) }
+                        }
+                    }
+                    Button("Add account…", systemImage: "person.badge.plus") { actions.needsAccount = true }
+                }
+            } label: {
+                label(kind, on)
+            } primaryAction: {
+                actions.toggle(kind, post, as: account)
+            }
+            .menuStyle(.button)
+            .tint(on ? (kind == .boost ? .green : .orange) : .accentColor)
+            .accessibilityLabel(on ? "\(name(kind, on)) as \(account.handle). Undo" : "\(name(kind, on)) as \(account.handle)")
+            .accessibilityValue(spokenCount(kind))
+            .accessibilityActions {
+                ForEach(accounts.accounts.filter { $0 != account }) { other in
+                    Button("\(isOn(kind, other) ? "Undo" : name(kind, false)) as \(other.handle)") { actions.toggle(kind, post, as: other) }
+                }
+            }
+        } else {
+            Button { actions.needsAccount = true } label: { label(kind, false) }
+                .accessibilityLabel(name(kind, false))
+                .accessibilityValue(spokenCount(kind))
+        }
+    }
+
+    private func isOn(_ kind: PostActions.Toggle, _ account: SavedAccount) -> Bool {
+        let s = states.state(post, account)
+        return (kind == .boost ? s.boosted : s.favorited) ?? false
+    }
+    private func name(_ kind: PostActions.Toggle, _ on: Bool) -> String {
+        kind == .boost ? (on ? "Boosted" : "Boost") : (on ? "Favorited" : "Favorite")
+    }
+    /// The server's count, with the reader's own boost or favorite when it isn't in there yet.
+    private func count(_ kind: PostActions.Toggle) -> Int {
+        let s = post.status, base = kind == .boost ? s.boosts : s.favorites
+        guard let account = accounts.acting(for: post) else { return base }
+        let state = states.state(post, account)
+        guard let now = kind == .boost ? state.boosted : state.favorited else { return base }
+        let before = (kind == .boost ? s.boostedByMe : s.favoritedByMe) ?? false
+        return max(0, base + (now ? 1 : 0) - (before ? 1 : 0))
+    }
+    private func spokenCount(_ kind: PostActions.Toggle) -> String {
+        let n = count(kind)
+        return "\(n.formatted()) \(kind == .boost ? "boost" : "favorite")\(n == 1 ? "" : "s")"
+    }
+
+    /// The symbol and its count; done: a filled star, or a checkmark after the boosts, not color alone.
+    private func label(_ kind: PostActions.Toggle, _ on: Bool) -> some View {
+        let n = count(kind)
+        return Label {
+            if n > 0 { Text(n.formatted() + (on && kind == .boost ? " ✓" : "")) }
+        } icon: {
+            Image(systemName: kind == .boost ? "arrow.2.squarepath" : (on ? "star.fill" : "star"))
+        }
+        .labelStyle(.titleAndIcon)
+        .fontWeight(on ? .semibold : .regular)
+        .foregroundStyle(on ? Color.primary : .accentColor)   // readable on the green or orange
+        .lineLimit(1)
+        .fixedSize()
+        .frame(minHeight: 24)
+    }
+}
+
+/// Follow, and Mute, Block and Report, in a post's "…" menu.
+struct FollowItems: View {
+    let post: ListedPost
+    let actions: PostActions
+    private let accounts = AccountStore.shared
+    private let states = PostStates.shared
+
+    var body: some View {
+        if let account = accounts.acting(for: post) {
+            if account.handle != post.author {
+                let r = states.relationship(post, account)
+                if r?.following == true || r?.requested == true {
+                    Button(r?.following == true ? "Unfollow \(post.author)" : "Cancel Follow Request", systemImage: "person.badge.minus") {
+                        actions.question = .init(action: .unfollow, post: post, account: account)
+                    }
+                } else {
+                    Button("Follow \(post.author)", systemImage: "person.badge.plus") { actions.follow(post, as: account) }
+                }
+            }
+            if accounts.accounts.count > 1 {
+                Menu("Follow from", systemImage: "person.2") {
+                    ForEach(accounts.accounts.filter { $0.handle != post.author }) { other in
+                        Button(other.handle) { actions.follow(post, as: other) }
+                    }
+                }
+            }
+        } else {
+            Button("Follow \(post.author)", systemImage: "person.badge.plus") { actions.needsAccount = true }
+        }
+    }
+}
+
+struct SafetyItems: View {
+    let post: ListedPost
+    let actions: PostActions
+
+    var body: some View {
+        let account = AccountStore.shared.acting(for: post)
+        if account?.handle != post.author {
+            Section {
+                Button("Mute…", systemImage: "speaker.slash") { ask(.mute, account) }
+                Button("Block…", systemImage: "hand.raised", role: .destructive) { ask(.block, account) }
+                Button("Report Post…", systemImage: "flag", role: .destructive) {
+                    if let account { actions.report = .init(post: post, account: account) } else { actions.needsAccount = true }
+                }
+            }
+        }
+    }
+
+    private func ask(_ action: AccountAction, _ account: SavedAccount?) {
+        if let account { actions.question = .init(action: action, post: post, account: account) } else { actions.needsAccount = true }
+    }
+}
+
+/// Reports a post to the moderators of the account's server.
+struct ReportView: View {
+    let request: PostActions.ReportRequest
+    let actions: PostActions
+    @Environment(\.dismiss) private var dismiss
+    @State private var category: ReportCategory = .spam
+    @State private var comment = ""
+    @State private var forward = false
+    @State private var sending = false
+
+    private var otherServer: String? {
+        let host = request.post.author.split(separator: "@").last.map(String.init)
+        return host == request.account.host ? nil : host
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Post by", value: request.post.author)
+                    Text(request.post.status.previewText).lineLimit(4).foregroundStyle(.secondary)
+                }
+                Section {
+                    Picker("Reason", selection: $category) {
+                        Text("Spam").tag(ReportCategory.spam)
+                        Text("Breaks a server rule").tag(ReportCategory.violation)
+                        Text("Illegal content").tag(ReportCategory.legal)
+                        Text("Something else").tag(ReportCategory.other)
+                    }
+                    TextField("Details for the moderators (optional)", text: $comment, axis: .vertical).lineLimit(3...8)
+                } footer: {
+                    Text("Goes to \(request.account.host)'s moderators, from \(request.account.handle).")
+                }
+                if let otherServer {
+                    Section {
+                        Toggle("Also send to \(otherServer)", isOn: $forward)
+                    } footer: {
+                        Text("Their moderators get a copy without your name.")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Report Post")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(sending ? "Sending…" : "Send") {
+                        sending = true
+                        Task {
+                            let sent = await actions.send(request, category: category, comment: comment, forward: forward)
+                            sending = false
+                            if sent { dismiss() }
+                        }
+                    }
+                    .disabled(sending)
+                }
+            }
+            // Over the form, so a failed report keeps what was written.
+            .alert("That didn't work", isPresented: Binding(get: { actions.problem != nil }, set: { if !$0 { actions.problem = nil } })) {
+                Button("OK") {}
+            } message: { Text(actions.problem ?? "") }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 380)
+        #endif
+    }
+}
+
+/// People muted or blocked in Trend Cloud (Settings), to undo it.
+struct HiddenPeopleView: View {
+    private let states = PostStates.shared
+    @State private var actions = PostActions()
+
+    var body: some View {
+        List {
+            if states.hidden.isEmpty { Text("Nobody you muted or blocked in Trend Cloud.").foregroundStyle(.secondary) }
+            ForEach(states.hidden) { entry in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(entry.author)
+                        Text("\(entry.blocked ? "Blocked" : "Muted") by @\(entry.account)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(entry.blocked ? "Unblock" : "Unmute") { Task { await actions.undo(entry) } }
+                        .accessibilityLabel("\(entry.blocked ? "Unblock" : "Unmute") \(entry.author)")
+                }
+            }
+        }
+        .navigationTitle("Muted and Blocked")
+        .postActions(actions)
+    }
+}
+
+/// The questions, messages and forms of `PostActions`, once per window.
+private struct PostActionsHost: ViewModifier {
+    @Bindable var actions: PostActions
+    private let accounts = AccountStore.shared
+
+    func body(content: Content) -> some View {
+        content
+            .environment(actions)
+            .safeAreaInset(edge: .bottom) {
+                if let notice = actions.notice {
+                    HStack {
+                        Text(notice.text).font(.subheadline)
+                        Spacer()
+                        if let undo = notice.undo { Button("Undo", action: undo).fontWeight(.semibold) }
+                    }
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal)
+                    .accessibilityElement(children: .contain)
+                }
+            }
+            .confirmationDialog(actions.question?.title ?? "", isPresented: Binding(
+                get: { actions.question != nil }, set: { if !$0 { actions.question = nil } }),
+                titleVisibility: .visible, presenting: actions.question) { q in
+                Button(q.button, role: .destructive) { actions.confirmed(q) }
+            } message: { Text($0.message) }
+            .confirmationDialog("Add an account to do this", isPresented: $actions.needsAccount, titleVisibility: .visible) {
+                ForEach(TrendStore.servers.filter { (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }, id: \.self) { host in
+                    Button("Log in to \(host)") { Task { actions.problem = await accounts.logIn(host) } }
+                }
+            } message: { Text("Other servers can be added in Sources.") }
+            .sheet(item: $actions.report) { ReportView(request: $0, actions: actions) }
+            .alert("That didn't work", isPresented: Binding(
+                get: { actions.problem != nil && actions.report == nil }, set: { if !$0 { actions.problem = nil } })) {
+                Button("OK") {}
+            } message: { Text(actions.problem ?? "") }
+    }
+}
+
+extension View {
+    func postActions(_ actions: PostActions) -> some View { modifier(PostActionsHost(actions: actions)) }
+}

@@ -14,11 +14,16 @@ public enum ClientError: Error, CustomStringConvertible {
     }
 }
 
-/// Client for one Mastodon server, with or without a login. Read-only so far.
+/// Client for one Mastodon server, with or without a login. Changes (`act`, `report` …) need one.
 ///
 /// Politeness (design decision O): an identifying User-Agent, at most one request per second,
 /// a 5 s timeout, stop on HTTP 429, and slow down when the remaining allowance runs low.
 public actor MastodonClient {
+    #if DEBUG
+    /// Tests and the app's demo account: answers instead of the network. Not in release builds.
+    public nonisolated(unsafe) static var stub: URLProtocol.Type?
+    #endif
+
     public static let userAgent = "TrendCloud/0.1 (prototype)"
 
     public let host: String
@@ -38,6 +43,9 @@ public actor MastodonClient {
         config.timeoutIntervalForRequest = timeout
         config.httpAdditionalHeaders = ["User-Agent": Self.userAgent, "Accept": "application/json"]
         config.urlCache = nil
+        #if DEBUG
+        if let stub = Self.stub { config.protocolClasses = [stub] }
+        #endif
         self.session = URLSession(configuration: config)
     }
 
@@ -103,6 +111,47 @@ public actor MastodonClient {
         return try await fetch(url)
     }
 
+    // MARK: With a login
+
+    /// Boosts, favorites, or undoes either; returns the post as it is now.
+    public func act(_ action: PostAction, on id: String) async throws -> Status {
+        // Boosting answers with the boost, whose `shown` is the post.
+        let answer: Status = try await post("/api/v1/statuses/\(id)/\(action.rawValue)")
+        return answer.shown
+    }
+
+    /// Follows, mutes, blocks, or undoes one of them; returns how the reader stands to the account now.
+    public func act(_ action: AccountAction, on id: String) async throws -> Relationship {
+        try await post("/api/v1/accounts/\(id)/\(action.rawValue)")
+    }
+
+    public func relationship(with id: String) async throws -> Relationship {
+        let all: [Relationship] = try await get("/api/v1/accounts/relationships", ["id[]": id])
+        guard let one = all.first else { throw ClientError.http(404) }
+        return one
+    }
+
+    /// The same post on this server, fetched from its own server if this one doesn't have it yet.
+    public func find(postAt url: String) async throws -> Status? {
+        struct Results: Decodable { let statuses: [Status] }
+        let found: Results = try await get("/api/v2/search", ["q": url, "resolve": "true", "type": "statuses", "limit": "1"])
+        return found.statuses.first
+    }
+
+    /// Reports a post to this server's moderators; `forward` also sends it, without the reporter's name,
+    /// to the moderators of the account's own server.
+    public func report(account: String, post id: String, category: ReportCategory, comment: String, forward: Bool) async throws {
+        struct Report: Decodable { let id: String }
+        let _: Report = try await post("/api/v1/reports", [
+            "account_id": account, "status_ids[]": id, "category": category.rawValue,
+            "comment": String(comment.prefix(1000)), "forward": forward ? "true" : "false"])
+    }
+
+    private func post<T: Decodable>(_ path: String, _ fields: [String: String] = [:]) async throws -> T {
+        guard let url = URL(string: "https://\(host)\(path)") else { throw ClientError.badURL }
+        return try await fetch(url, form: fields)
+    }
+
     private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
         var parts = URLComponents()
         parts.scheme = "https"
@@ -115,7 +164,8 @@ public actor MastodonClient {
         return try await fetch(url)
     }
 
-    private func fetch<T: Decodable>(_ url: URL) async throws -> T {
+    /// `form`: sends these fields with POST instead of reading.
+    private func fetch<T: Decodable>(_ url: URL, form: [String: String]? = nil) async throws -> T {
 
         // Requests asked for together go out one by one: each checks again after waiting, and a
         // cancelled one (scrolled away) doesn't hold up the others.
@@ -126,6 +176,11 @@ public actor MastodonClient {
 
         var request = URLRequest(url: url)
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        if let form {
+            request.httpMethod = "POST"
+            request.httpBody = MastodonLogin.form(form)
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        }
         let (data, response) = try await session.data(for: request, delegate: token == nil ? nil : SameHostOnly())
         bytesReceived += data.count
         let http = response as? HTTPURLResponse
