@@ -120,6 +120,16 @@ struct FeedRef: Hashable {
         rebuild()
     }
 
+    /// A reply just written here: under its post at once.
+    func add(sent reply: Status) {
+        guard let parent = reply.inReplyToID,
+              let entry = entries.first(where: { $0.shown.id == parent || $0.replies.contains { $0.id == parent } }) else { return }
+        // Replies not loaded yet come with the new one.
+        if replies[entry.shown.id] == nil, entry.shown.replies > 0 { return }
+        replies[entry.shown.id, default: []].append(reply)
+        rebuild()
+    }
+
     private var oldestID: String? { posts.min { Self.older($0, $1) }?.id }
     private var newestID: String? { posts.max { Self.older($0, $1) }?.id }
     private static func older(_ a: Status, _ b: Status) -> Bool {
@@ -179,6 +189,9 @@ struct FeedView: View {
             }
             .listStyle(.plain)
             .refreshable { await model?.refresh() }
+            .onChange(of: states.sent.count) {
+                if let reply = states.sent.last, reply.server == feed.host { model?.add(sent: reply.status) }
+            }
             .onChange(of: model?.scrollTarget) { _, target in
                 guard let target else { return }
                 model?.scrollTarget = nil

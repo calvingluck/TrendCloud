@@ -116,7 +116,7 @@ struct PostRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // The buttons have their own press and hold, so they're outside this menu.
-            content.contextMenu { PostMenuItems(post: post) }
+            content.contextMenu { PostMenuItems(post: post, whole: !full) }
             if !full { PostActionBar(post: post, compact: true) }
         }
     }
@@ -231,6 +231,8 @@ struct PostRow: View {
 /// The "…" menu of a post. Profile comes later.
 struct PostMenuItems: View {
     let post: ListedPost
+    /// With Reply, Boost and Favorite: when a post is pressed and held, not beside those buttons.
+    var whole = false
     @Environment(\.openURL) private var openURL
 
     @Environment(PostActions.self) private var actions: PostActions?
@@ -238,7 +240,10 @@ struct PostMenuItems: View {
     private var link: URL? { post.status.url.flatMap(URL.init) }
 
     var body: some View {
-        if let actions { FollowItems(post: post, actions: actions) }
+        if let actions {
+            if whole { ReactItems(post: post, actions: actions) }
+            FollowItems(post: post, actions: actions)
+        }
         if let link {
             ShareLink("Share Link", item: link)
             Button("Copy Link", systemImage: "link") { Pasteboard.copy(link.absoluteString) }

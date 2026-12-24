@@ -35,8 +35,22 @@ public struct InstanceInfo: Decodable, Sendable {
         }
     }
     public struct Configuration: Decodable, Sendable {
+        public struct Statuses: Decodable, Sendable {
+            public let maxCharacters: Int?
+            public let maxMediaAttachments: Int?
+            public let charactersReservedPerURL: Int?
+            enum CodingKeys: String, CodingKey {
+                case maxCharacters = "max_characters", maxMediaAttachments = "max_media_attachments", charactersReservedPerURL = "characters_reserved_per_url"
+            }
+        }
+        public struct Media: Decodable, Sendable {
+            public let descriptionLimit: Int?
+            enum CodingKeys: String, CodingKey { case descriptionLimit = "description_limit" }
+        }
         public let timelinesAccess: TimelinesAccess?
-        enum CodingKeys: String, CodingKey { case timelinesAccess = "timelines_access" }
+        public let statuses: Statuses?
+        public let mediaAttachments: Media?
+        enum CodingKeys: String, CodingKey { case timelinesAccess = "timelines_access", statuses, mediaAttachments = "media_attachments" }
     }
 
     public let domain: String?

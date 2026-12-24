@@ -20,6 +20,10 @@ import TrendsKit
 
     private(set) var posts: [String: State] = [:]
     private(set) var people: [String: Relationship] = [:]
+    /// Replies written this launch, shown under their post at once.
+    private(set) var sent: [ListedPost] = []
+    func add(sent post: ListedPost) { sent.append(post) }
+    func sent(on host: String) -> [Status] { sent.filter { $0.server == host }.map(\.status) }
     private(set) var hidden: [Hidden]
     @ObservationIgnored private var hiddenNow: Set<Hidden> = []
     private static let key = "hiddenPeople"
@@ -64,6 +68,7 @@ import TrendsKit
         hiddenNow = hiddenNow.filter { $0.account != account }
         posts = posts.filter { !$0.key.hasPrefix(account + "|") }
         people = people.filter { !$0.key.hasPrefix(account + "|") }
+        sent.removeAll { $0.account == account }
         save()
     }
 
@@ -108,10 +113,12 @@ import TrendsKit
         }
     }
     struct ReportRequest: Identifiable { let id = UUID(); var post: ListedPost; var account: SavedAccount }
+    struct ReplyRequest: Identifiable { let id = UUID(); var post: ListedPost; var account: SavedAccount }
     struct Notice { let id = UUID(); var text: String; var undo: (() -> Void)? }
 
     var question: Question?
     var report: ReportRequest?
+    var reply: ReplyRequest?
     var needsAccount = false
     var problem: String?
     private(set) var notice: Notice?
@@ -215,6 +222,55 @@ import TrendsKit
         }
     }
 
+    // MARK: Reply
+
+    @ObservationIgnored private var limits: [String: PostLimits] = [:]
+    /// Photos uploaded for a reply that then failed, by photo, account and alt text.
+    @ObservationIgnored private var uploads: [String: String] = [:]
+
+    func limits(of host: String) async -> PostLimits {
+        if let known = limits[host] { return known }
+        guard let info = try? await accounts.client(host: host, account: nil).instance() else { return PostLimits() }
+        limits[host] = PostLimits(info)
+        return PostLimits(info)
+    }
+
+    func names(in post: ListedPost, from account: SavedAccount) -> String {
+        ReplyText.mentions(answering: post.status, on: post.server, from: account.id)
+    }
+
+    func reply(_ r: ReplyRequest, from account: SavedAccount, text: String, warning: String, visibility: PostVisibility,
+               photos: [(id: UUID, image: UploadImage, alt: String)], progress: (String) -> Void) async -> Bool {
+        do {
+            let client = accounts.client(host: account.host, account: account.id, timeout: 60)
+            let place = try await locate(r.post, account, client)
+            var media: [String] = []
+            for (n, photo) in photos.enumerated() {
+                let key = "\(photo.id)|\(account.id)|\(photo.alt)"
+                if uploads[key] == nil {
+                    progress(photos.count == 1 ? "Sending the photo…" : "Sending photo \(n + 1) of \(photos.count)…")
+                    uploads[key] = try await client.upload(photo.image, alt: photo.alt)
+                }
+                media.append(uploads[key]!)
+            }
+            progress("Sending the reply…")
+            let new = NewPost(text: text.trimmingCharacters(in: .whitespacesAndNewlines), warning: warning.isEmpty ? nil : warning,
+                              visibility: visibility, replyTo: place.id, mediaIDs: media)
+            // The same reply sent again after a lost connection isn't posted twice; a changed one is new.
+            var hash = Hasher()
+            hash.combine(new.text); hash.combine(new.warning); hash.combine(new.visibility); hash.combine(new.mediaIDs)
+            let status = try await client.publish(new, key: "\(r.id)-\(account.id)-\(hash.finalize())")
+            uploads = [:]
+            states.add(sent: ListedPost(status: status, server: account.host, account: account.id))
+            show(account.host == r.post.server ? "Reply sent as \(account.handle)."
+                 : "Reply sent as \(account.handle). It can take a while to show up on \(r.post.server).")
+            return true
+        } catch {
+            fail(error, account)
+            return false
+        }
+    }
+
     // MARK: Helpers
 
     private func person(_ post: ListedPost, _ account: SavedAccount,
@@ -263,11 +319,11 @@ import TrendsKit
     }
 }
 
-/// Boost, Favorite and "…" under a post. A tap uses the account named above the buttons; pressing
+/// Reply, Boost, Favorite and "…" under a post. A tap uses the account named above the buttons; pressing
 /// and holding (the arrow on the Mac) picks another (BJ, BS).
 struct PostActionBar: View {
     let post: ListedPost
-    /// In feeds and threads: one line, with the replies and the account beside the buttons.
+    /// In feeds and threads: one line; the account beside the buttons only when it's on another server.
     var compact = false
     @Environment(PostActions.self) private var actions
     @Environment(\.dynamicTypeSize) private var textSize
@@ -280,11 +336,11 @@ struct PostActionBar: View {
             let line = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
             line {
                 buttons(account)
-                VStack(alignment: .leading, spacing: 1) {
-                    if let replies = Self.replies(post.status) { Text(replies) }
-                    if let account { Text("As \(account.handle)").truncationMode(.middle).accessibilityHidden(true) }
+                // Only where another server's account steps in: on the account's own server it's clear (user).
+                if let account, account.host != post.server {
+                    Text("As \(short(account))").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        .accessibilityHidden(true)
                 }
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         } else {
             whole(account)
@@ -309,6 +365,7 @@ struct PostActionBar: View {
 
     private func buttons(_ account: SavedAccount?) -> some View {
         HStack(spacing: 10) {
+            replyButton(account)
             button(.boost, account).disabled(!post.status.canBeBoosted)
             button(.favorite, account)
             Menu {
@@ -355,6 +412,35 @@ struct PostActionBar: View {
         }
     }
 
+    @ViewBuilder private func replyButton(_ account: SavedAccount?) -> some View {
+        let label = Label { if post.status.replies > 0 { Text(post.status.replies.formatted()) } } icon: { Image(systemName: "arrowshape.turn.up.left") }
+            .labelStyle(.titleAndIcon).lineLimit(1).fixedSize().frame(minHeight: 24)
+        let count = Self.replies(post.status) ?? "0 replies"
+        if let account {
+            Menu {
+                Section("Reply as") {
+                    ForEach(accounts.accounts) { other in Button(other.handle) { actions.reply = .init(post: post, account: other) } }
+                    Button("Add account…", systemImage: "person.badge.plus") { actions.needsAccount = true }
+                }
+            } label: { label } primaryAction: { actions.reply = .init(post: post, account: account) }
+            .menuStyle(.button)
+            .accessibilityLabel("Reply as \(account.handle)")
+            .accessibilityValue(count)
+            .accessibilityActions {
+                ForEach(accounts.accounts.filter { $0 != account }) { other in
+                    Button("Reply as \(other.handle)") { actions.reply = .init(post: post, account: other) }
+                }
+            }
+        } else {
+            Button { actions.needsAccount = true } label: { label }.accessibilityLabel("Reply").accessibilityValue(count)
+        }
+    }
+
+    /// "@anna"; with the server when two accounts have the same name.
+    private func short(_ account: SavedAccount) -> String {
+        accounts.accounts.count { $0.username == account.username } > 1 ? account.handle : "@" + account.username
+    }
+
     private func isOn(_ kind: PostActions.Toggle, _ account: SavedAccount) -> Bool {
         let s = states.state(post, account)
         return (kind == .boost ? s.boosted : s.favorited) ?? false
@@ -390,6 +476,42 @@ struct PostActionBar: View {
         .lineLimit(1)
         .fixedSize()
         .frame(minHeight: 24)
+    }
+}
+
+/// Reply, Boost and Favorite in the menu of a pressed and held post, like the buttons under it.
+struct ReactItems: View {
+    let post: ListedPost
+    let actions: PostActions
+    private let accounts = AccountStore.shared
+    private let states = PostStates.shared
+
+    var body: some View {
+        Section {
+            if let account = accounts.acting(for: post) {
+                items(account)
+                let others = accounts.accounts.filter { $0 != account }
+                if !others.isEmpty {
+                    Menu("With another account", systemImage: "person.2") {
+                        ForEach(others) { other in Menu(other.handle) { items(other) } }
+                    }
+                }
+            } else {
+                Button("Reply…", systemImage: "arrowshape.turn.up.left") { actions.needsAccount = true }
+                Button("Boost", systemImage: "arrow.2.squarepath") { actions.needsAccount = true }.disabled(!post.status.canBeBoosted)
+                Button("Favorite", systemImage: "star") { actions.needsAccount = true }
+            }
+        }
+    }
+
+    @ViewBuilder private func items(_ account: SavedAccount) -> some View {
+        let state = states.state(post, account)
+        Button("Reply…", systemImage: "arrowshape.turn.up.left") { actions.reply = .init(post: post, account: account) }
+        Button(state.boosted == true ? "Undo Boost" : "Boost", systemImage: "arrow.2.squarepath") { actions.toggle(.boost, post, as: account) }
+            .disabled(!post.status.canBeBoosted)
+        Button(state.favorited == true ? "Undo Favorite" : "Favorite", systemImage: state.favorited == true ? "star.slash" : "star") {
+            actions.toggle(.favorite, post, as: account)
+        }
     }
 }
 
@@ -574,9 +696,10 @@ private struct PostActionsHost: ViewModifier {
                     Button("Log in to \(host)") { Task { actions.problem = await accounts.logIn(host) } }
                 }
             } message: { Text("Other servers can be added in Sources.") }
+            .sheet(item: $actions.reply) { ReplyView(request: $0, actions: actions) }
             .sheet(item: $actions.report) { ReportView(request: $0, actions: actions) }
             .alert("That didn't work", isPresented: Binding(
-                get: { actions.problem != nil && actions.report == nil }, set: { if !$0 { actions.problem = nil } })) {
+                get: { actions.problem != nil && actions.report == nil && actions.reply == nil }, set: { if !$0 { actions.problem = nil } })) {
                 Button("OK") {}
             } message: { Text(actions.problem ?? "") }
     }

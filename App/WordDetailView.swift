@@ -122,7 +122,7 @@ struct WordDetailView: View {
                                 }
                             }
                             .contextMenu {
-                                PostMenuItems(post: post)
+                                PostMenuItems(post: post, whole: true)
                             }
                         }
                         if let unlistedNote {

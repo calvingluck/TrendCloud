@@ -149,8 +149,15 @@ public actor MastodonClient {
 
     private func post<T: Decodable>(_ path: String, _ fields: [String: String] = [:]) async throws -> T {
         guard let url = URL(string: "https://\(host)\(path)") else { throw ClientError.badURL }
-        return try await fetch(url, form: fields)
+        return try await fetch(url, body: (MastodonLogin.form(fields), "application/x-www-form-urlencoded"))
     }
+
+    func send<T: Decodable>(_ path: String, body: Data, type: String, headers: [String: String] = [:]) async throws -> T {
+        guard let url = URL(string: "https://\(host)\(path)") else { throw ClientError.badURL }
+        return try await fetch(url, body: (body, type), headers: headers)
+    }
+
+    func read<T: Decodable>(_ path: String) async throws -> T { try await get(path, [:]) }
 
     private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
         var parts = URLComponents()
@@ -164,8 +171,8 @@ public actor MastodonClient {
         return try await fetch(url)
     }
 
-    /// `form`: sends these fields with POST instead of reading.
-    private func fetch<T: Decodable>(_ url: URL, form: [String: String]? = nil) async throws -> T {
+    /// `body` and its content type: sends it with POST instead of reading.
+    private func fetch<T: Decodable>(_ url: URL, body: (Data, String)? = nil, headers: [String: String] = [:]) async throws -> T {
 
         // Requests asked for together go out one by one: each checks again after waiting, and a
         // cancelled one (scrolled away) doesn't hold up the others.
@@ -176,11 +183,12 @@ public actor MastodonClient {
 
         var request = URLRequest(url: url)
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
-        if let form {
+        if let body {
             request.httpMethod = "POST"
-            request.httpBody = MastodonLogin.form(form)
-            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body.0
+            request.setValue(body.1, forHTTPHeaderField: "Content-Type")
         }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await session.data(for: request, delegate: token == nil ? nil : SameHostOnly())
         bytesReceived += data.count
         let http = response as? HTTPURLResponse

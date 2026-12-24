@@ -27,7 +27,7 @@ struct PostView: View {
                     .listRowBackground(Color.accentColor.opacity(0.08))
                 }
                 if let thread {
-                    let replies = FeedThreads.nested(thread.descendants, under: ref.id)
+                    let replies = FeedThreads.nested(thread.descendants + states.sent(on: ref.host), under: ref.id)
                     ForEach(replies.filter { !states.hides(listed($0.status)) }) { ReplyRow(post: listed($0.status), depth: $0.depth) }
                     if thread.descendants.count >= ThreadContext.publicDescendants,
                        AccountStore.shared.reader(host: ref.host, account: ref.account) == nil, let link = post?.status.url.flatMap(URL.init) {
@@ -42,6 +42,11 @@ struct PostView: View {
                 }
             }
             .listStyle(.plain)
+            .onChange(of: states.sent.count) {
+                Task {   // the count on the Reply button
+                    if let fresh = try? await AccountStore.shared.client(host: ref.host, account: ref.account).status(ref.id) { post = listed(fresh) }
+                }
+            }
             .task(id: tries) {
                 guard thread == nil else { return }
                 await load()
@@ -74,8 +79,6 @@ struct PostView: View {
             let extra = [Self.visibility(s.visibility), s.application.map { "Posted with \($0.name)" },
                          s.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }].compactMap { $0 }
             if !extra.isEmpty { Text(extra.joined(separator: " · ")) }
-            // Boosts and favorites are counted on their buttons (user).
-            if let replies = PostActionBar.replies(s) { Text(replies).foregroundStyle(.primary) }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
