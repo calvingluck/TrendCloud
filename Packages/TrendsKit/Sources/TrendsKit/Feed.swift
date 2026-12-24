@@ -47,10 +47,12 @@ public enum FeedThreads {
         public let status: Status
         public let replies: [ThreadedReply]
         public var id: String { status.id }
+        /// The post itself; `status` is the boost when someone boosted it.
+        public var shown: Status { status.shown }
     }
 
     /// The feed's posts in order, each with its replies below it. A reply shown under its post isn't
-    /// repeated as a post of its own (BI). `loaded`: the replies fetched for each post.
+    /// repeated as a post of its own (BI). `loaded`: the replies fetched for each post, by its own ID (not the boost's).
     public static func entries(_ posts: [Status], loaded: [String: [Status]], order: FeedOrder) -> [Entry] {
         var unique: Set<String> = []
         // Oldest first here, so a thread's first post claims its replies before they get entries.
@@ -58,8 +60,8 @@ public enum FeedThreads {
         let feedReplies = sorted.filter { $0.inReplyToID != nil }
         var claimed: Set<String> = []
         var out: [Entry] = []
-        for post in sorted where !claimed.contains(post.id) {
-            let replies = nested(feedReplies + (loaded[post.id] ?? []), under: post.id)
+        for post in sorted where !claimed.contains(post.shown.id) {
+            let replies = nested(feedReplies + (loaded[post.shown.id] ?? []), under: post.shown.id)
             claimed.formUnion(replies.map(\.id))
             out.append(Entry(status: post, replies: replies))
         }

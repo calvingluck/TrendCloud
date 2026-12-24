@@ -5,6 +5,8 @@ import TrendsKit
 nonisolated struct PostRef: Codable, Hashable, Sendable {
     var host: String
     var id: String
+    /// The account it was read with, so followers-only posts open too.
+    var account: String?
 }
 
 /// Posts already on screen somewhere, so their page shows at once while it loads the thread.
@@ -13,7 +15,7 @@ enum PostCache {
     static subscript(ref: PostRef) -> ListedPost? { posts[ref] }
     /// `ref`: where the page reads the post, when that isn't the server it was found on.
     static func keep(_ post: ListedPost, as ref: PostRef? = nil) -> PostRef {
-        let ref = ref ?? PostRef(host: post.server, id: post.status.id)
+        let ref = ref ?? PostRef(host: post.server, id: post.status.id, account: post.account)
         if posts.count > 200 { posts.removeAll() }
         posts[ref] = post
         return ref
@@ -26,7 +28,37 @@ nonisolated struct OpenPostAction: Sendable {
     @MainActor func callAsFunction(_ post: ListedPost, as ref: PostRef? = nil) { open(PostCache.keep(post, as: ref)) }
 }
 
+/// A hashtag tapped in a post, and the server the post was read from.
+nonisolated struct TagRef: Hashable, Sendable {
+    var name: String
+    var host: String
+}
+
+/// Opens a hashtag's page in Trend Cloud.
+nonisolated struct OpenTagAction: Sendable {
+    var open: @MainActor @Sendable (TagRef) -> Void = { _ in }
+}
+
+/// A hashtag's page from a post: the cloud's entry when it has one, else its posts alone.
+struct HashtagPage: View {
+    let tag: TagRef
+    @Environment(AppModel.self) private var model
+    var onHide: ((TrendSnapshot.Item) -> Void)?
+
+    var body: some View {
+        let key = tag.name.lowercased()
+        let known = ((model.snapshot?.items ?? []) + (model.snapshot?.week ?? [])).first { $0.kind == .hashtag && $0.key == key }
+        let servers = model.snapshot?.servers ?? TrendStore.enabledServers
+        // The post's server too: it surely knows the hashtag.
+        WordDetailView(item: known ?? TrendSnapshot.Item(key: key, kind: .hashtag, name: tag.name, score: 0, accounts: 0, servers: 0),
+                       servers: servers.contains(tag.host) ? servers : servers + [tag.host]) { item in
+            if let onHide { onHide(item) } else { model.hide(item) }
+        }
+    }
+}
+
 extension EnvironmentValues {
+    @Entry var openTag = OpenTagAction()
     @Entry var openPost = OpenPostAction()
 }
 
@@ -36,25 +68,41 @@ struct PostRow: View {
     let post: ListedPost
     /// The post page's own post: larger, full text with links, not a button.
     var full = false
+    /// Where the reader's server filters are checked: "home", "public" or "thread".
+    var context = "thread"
+    /// Who boosted it, in a home feed.
+    var boostedBy: String?
     @State private var revealed = false
     @Environment(\.openPost) private var openPost
+    @Environment(\.openTag) private var openTag
 
     private var status: Status { post.status }
-    private var warned: Bool { !status.spoilerText.isEmpty }
+    /// The content warning, or the names of the reader's own filters it matches.
+    private var warning: String {
+        if !status.spoilerText.isEmpty { return status.spoilerText }
+        let filters = status.warnings(in: context)
+        return filters.isEmpty ? "" : "Filtered: " + filters.joined(separator: ", ")
+    }
+    private var warned: Bool { !warning.isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if full {
                 header
-                if warned { Text(status.spoilerText).font(.headline); warningButton }
+                if warned { Text(warning).font(.headline); warningButton }
                 if !warned || revealed {
                     Text(status.richText).font(.title3).textSelection(.enabled)
+                        .environment(\.openURL, OpenURLAction { url in
+                            guard let name = Status.hashtag(in: url) else { return .systemAction }
+                            openTag.open(TagRef(name: name, host: post.server))
+                            return .handled
+                        })
                 }
             } else {
                 Button { openPost(post) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         header
-                        if warned { Text(status.spoilerText).font(.headline) }
+                        if warned { Text(warning).font(.headline) }
                         if !warned || revealed { Text(status.previewText).lineLimit(12) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -71,6 +119,10 @@ struct PostRow: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
+            if let boostedBy {
+                Label("Boosted by \(boostedBy)", systemImage: "arrow.2.squarepath")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             HStack(alignment: .top, spacing: 8) {
                 AsyncImage(url: status.account.avatar.flatMap(URL.init)) { $0.resizable().scaledToFill() } placeholder: {
                     Rectangle().fill(.quaternary)
@@ -96,7 +148,7 @@ struct PostRow: View {
         Button(revealed ? "Hide post" : "Show post") { revealed.toggle() }
             .buttonStyle(.bordered)
             .font(.subheadline)
-            .accessibilityHint("Content warning: \(status.spoilerText)")
+            .accessibilityHint("Content warning: \(warning)")
     }
 
     @ViewBuilder private var attachments: some View {
@@ -159,7 +211,7 @@ struct PostRow: View {
     }
 }
 
-/// The "…" menu of a post. Profile, Follow, Mute, Block and Report come with login.
+/// The "…" menu of a post. Profile, Follow, Mute, Block and Report come next.
 struct PostMenuItems: View {
     let post: ListedPost
     @Environment(\.openURL) private var openURL

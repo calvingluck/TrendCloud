@@ -14,7 +14,7 @@ public enum ClientError: Error, CustomStringConvertible {
     }
 }
 
-/// Read-only client for one Mastodon server.
+/// Client for one Mastodon server, with or without a login. Read-only so far.
 ///
 /// Politeness (design decision O): an identifying User-Agent, at most one request per second,
 /// a 5 s timeout, stop on HTTP 429, and slow down when the remaining allowance runs low.
@@ -23,14 +23,17 @@ public actor MastodonClient {
 
     public let host: String
     private let session: URLSession
+    private let token: String?
     private var lastRequest: ContinuousClock.Instant?
     private var minimumSpacing: Duration = .seconds(1)
     /// Bytes of response bodies received, for the feasibility test's cost.
     public private(set) var bytesReceived = 0
 
     /// `timeout`: 5 s for refreshes; longer for a request the person is waiting on (BF: who shared a link).
-    public init(host: String, timeout: TimeInterval = 5) {
+    /// `token`: a logged-in account's; sent only to `host`.
+    public init(host: String, token: String? = nil, timeout: TimeInterval = 5) {
         self.host = host
+        self.token = token
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
         config.httpAdditionalHeaders = ["User-Agent": Self.userAgent, "Accept": "application/json"]
@@ -53,6 +56,19 @@ public actor MastodonClient {
         if let minID { query["min_id"] = minID }
         if let maxID { query["max_id"] = maxID }
         return try await get("/api/v1/timelines/public", query)
+    }
+
+    /// One page of the logged-in account's home feed, newest first.
+    public func homeTimeline(limit: Int = 40, minID: String? = nil, maxID: String? = nil) async throws -> [Status] {
+        var query = ["limit": "\(limit)"]
+        if let minID { query["min_id"] = minID }
+        if let maxID { query["max_id"] = maxID }
+        return try await get("/api/v1/timelines/home", query)
+    }
+
+    /// The account the token belongs to.
+    public func verifyCredentials() async throws -> Account {
+        try await get("/api/v1/accounts/verify_credentials", [:])
     }
 
     /// One page of a hashtag's feed (needs the server's hashtag feeds to be public).
@@ -108,7 +124,9 @@ public actor MastodonClient {
         }
         lastRequest = .now
 
-        let (data, response) = try await session.data(from: url)
+        var request = URLRequest(url: url)
+        if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await session.data(for: request, delegate: token == nil ? nil : SameHostOnly())
         bytesReceived += data.count
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
@@ -121,5 +139,14 @@ public actor MastodonClient {
             minimumSpacing = .seconds(5)
         }
         return try MastodonJSON.decoder().decode(T.self, from: data)
+    }
+}
+
+/// Refuses redirects to another server, so a login token never leaves its own.
+final class SameHostOnly: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        guard request.url?.scheme == "https", request.url?.host() == task.originalRequest?.url?.host() else { return nil }
+        return request
     }
 }

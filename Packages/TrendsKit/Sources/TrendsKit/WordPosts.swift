@@ -6,8 +6,11 @@ public struct ListedPost: Sendable, Identifiable {
     public var server: String
     public var source: SourceKind
 
-    public init(status: Status, server: String, source: SourceKind = .mastodon) {
-        self.status = status; self.server = server; self.source = source
+    /// The logged-in account it was read with ("calvin@gluck.cc"), if any.
+    public var account: String?
+
+    public init(status: Status, server: String, source: SourceKind = .mastodon, account: String? = nil) {
+        self.status = status; self.server = server; self.source = source; self.account = account
     }
 
     public var id: String { status.url ?? server + "/" + status.id }

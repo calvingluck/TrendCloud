@@ -97,6 +97,8 @@ public struct CloudSpeech: Sendable {
     /// "… and 3 Lemmy posts"); only on Lemmy: "3 Lemmy posts".
     /// With sampled posts (AZ): "… · 14 accounts in recent posts"; only there: "14 accounts in recent posts".
     func reach(_ item: TrendSnapshot.Item, spoken: Bool = false) -> String {
+        // A hashtag opened from a post, not from the cloud.
+        if item.accounts == 0, item.servers == 0, item.lemmyPosts == nil, item.postAccounts == nil { return "Not in the cloud right now" }
         var parts: [String] = []
         if item.servers > 0 { parts.append(count(item.accounts, "account") + " on " + places(item, spoken: spoken)) }
         if let n = item.lemmyPosts, n > 0 { parts.append(count(n, "Lemmy post")) }

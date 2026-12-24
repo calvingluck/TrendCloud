@@ -47,10 +47,16 @@ struct TrendCloudApp: App {
 private struct PostWindow: View {
     let ref: PostRef
     @Environment(\.openWindow) private var openWindow
+    /// Hashtags open in the post's window, with Back.
+    @State private var path = NavigationPath()
 
     var body: some View {
-        PostView(ref: ref)
+        NavigationStack(path: $path) {
+            PostView(ref: ref)
+                .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) }
+        }
             .environment(\.openPost, OpenPostAction { openWindow(value: $0) })
+            .environment(\.openTag, OpenTagAction { path.append($0) })
             .frame(minWidth: 360, minHeight: 300)
     }
 }
@@ -122,6 +128,7 @@ struct ContentView: View {
             }
             .navigationDestination(for: FeedRef.self) { FeedView(feed: $0) }
             .navigationDestination(for: PostRef.self) { PostView(ref: $0) }
+            .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) { hide($0) } }
             .safeAreaInset(edge: .bottom) {
                 if let item = justHidden { undoBanner(item) }
             }
@@ -139,6 +146,7 @@ struct ContentView: View {
             }
         }
         .environment(\.openPost, openPost)
+        .environment(\.openTag, OpenTagAction { path.append($0) })
         .task {
             await model.refreshIfDue()
             #if DEBUG

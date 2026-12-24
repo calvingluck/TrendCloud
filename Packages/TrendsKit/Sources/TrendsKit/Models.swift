@@ -218,6 +218,23 @@ public struct Poll: Decodable, Sendable {
     enum CodingKeys: String, CodingKey { case options, votes = "votes_count", expired }
 }
 
+/// One of the reader's own server filters that a post matches (only when logged in).
+public struct FilterMatch: Decodable, Sendable {
+    public let title: String
+    /// "warn", "hide" or "blur".
+    public let action: String
+    /// Where the filter applies: "home", "public", "thread" …
+    public let contexts: [String]
+
+    enum Keys: String, CodingKey { case filter, title, action = "filter_action", contexts = "context" }
+    public init(from decoder: Decoder) throws {
+        let filter = try decoder.container(keyedBy: Keys.self).nestedContainer(keyedBy: Keys.self, forKey: .filter)
+        title = try filter.decode(String.self, forKey: .title)
+        action = try filter.decodeIfPresent(String.self, forKey: .action) ?? "warn"
+        contexts = try filter.decodeIfPresent([String].self, forKey: .contexts) ?? []
+    }
+}
+
 /// The app a post was written with, when its author shares that.
 public struct PostApplication: Decodable, Sendable { public let name: String }
 
@@ -247,6 +264,22 @@ public struct Status: Decodable, Sendable {
     public let application: PostApplication?
     public let card: LinkCard?
     public let poll: Poll?
+    public let filtered: [FilterMatch]
+    /// The boosted post, when this is a boost (an array, as a struct can't hold itself).
+    private let boosted: [Status]
+
+    /// The post to show: the boosted one for a boost, else this one.
+    public var shown: Status { boosted.first ?? self }
+    public var isBoost: Bool { !boosted.isEmpty }
+
+    /// Left out by one of the reader's "hide" filters.
+    public func isHidden(in context: String) -> Bool {
+        shown.filtered.contains { $0.action == "hide" && $0.contexts.contains(context) }
+    }
+    /// The filters that fold this post behind their name.
+    public func warnings(in context: String) -> [String] {
+        shown.filtered.filter { $0.action == "warn" && $0.contexts.contains(context) }.map(\.title)
+    }
 
     public init(id: String, createdAt: Date, language: String?, content: String, url: String? = nil,
                 sensitive: Bool = false, spoilerText: String = "", account: Account, tags: [StatusTag] = [],
@@ -257,11 +290,12 @@ public struct Status: Decodable, Sendable {
         self.media = media; self.inReplyToAccountID = inReplyToAccountID; self.mentions = mentions; self.quote = quote
         self.inReplyToID = inReplyToID; self.replies = replies
         boosts = 0; favorites = 0; editedAt = nil; visibility = nil; application = nil; card = nil; poll = nil
+        filtered = []; boosted = []
     }
 
     enum CodingKeys: String, CodingKey {
         case inReplyToID = "in_reply_to_id", replies = "replies_count", boosts = "reblogs_count", favorites = "favourites_count"
-        case editedAt = "edited_at", visibility, application, card, poll
+        case editedAt = "edited_at", visibility, application, card, poll, filtered, boosted = "reblog"
         case id, createdAt = "created_at", language, content, url, sensitive, spoilerText = "spoiler_text", account, tags
         case media = "media_attachments", inReplyToAccountID = "in_reply_to_account_id", mentions, quote
     }
@@ -301,6 +335,8 @@ public struct Status: Decodable, Sendable {
         application = try? c.decodeIfPresent(PostApplication.self, forKey: .application)
         card = try? c.decodeIfPresent(LinkCard.self, forKey: .card)
         poll = try? c.decodeIfPresent(Poll.self, forKey: .poll)
+        filtered = (try? c.decodeIfPresent([FilterMatch].self, forKey: .filtered)) ?? []
+        boosted = (try? c.decodeIfPresent(Status.self, forKey: .boosted)).map { [$0] } ?? []
     }
 
     /// "2 photos", "1 video", "1 photo, 1 video"; nil without attachments.
@@ -332,8 +368,16 @@ public struct Status: Decodable, Sendable {
     /// hashtags kept as their visible text ("#SilentSunday", "@anna").
     public var previewText: String { PostText.plain(content) }
 
-    /// The post's text with its links, hashtags and mentions tappable.
+    /// The post's text with its links, hashtags and mentions tappable. Hashtags get the app's own
+    /// links; `hashtag(in:)` reads them.
     public var richText: AttributedString { PostText.rich(content) }
+
+    /// The hashtag of a `richText` link, without "#"; nil for other links.
+    public static func hashtag(in link: URL) -> String? {
+        guard link.scheme == "trendcloud", link.host() == "tag" else { return nil }
+        let name = link.lastPathComponent
+        return name.isEmpty || name == "/" ? nil : name
+    }
 }
 
 /// Mastodon's post HTML as text.
@@ -347,7 +391,9 @@ enum PostText {
         while let match = rest.firstMatch(of: /(?is)<a\s[^>]*?href="([^"]*)"[^>]*>(.*?)<\/a>/) {
             out += AttributedString(text(String(rest[..<match.range.lowerBound])))
             var link = AttributedString(text(String(match.2)))
-            if let url = URL(string: unescape(String(match.1))), ["https", "http"].contains(url.scheme?.lowercased()) { link.link = url }
+            if let tag = hashtag(String(link.characters)) {
+                link.link = tag
+            } else if let url = URL(string: unescape(String(match.1))), ["https", "http"].contains(url.scheme?.lowercased()) { link.link = url }
             out += link
             rest = rest[match.range.upperBound...]
         }
@@ -355,6 +401,12 @@ enum PostText {
         while let c = out.characters.last, c.isWhitespace { out.characters.removeLast() }
         while let c = out.characters.first, c.isWhitespace { out.characters.removeFirst() }
         return out
+    }
+
+    /// Hashtags open inside the app: "#SilentSunday" → trendcloud://tag/SilentSunday.
+    private static func hashtag(_ text: String) -> URL? {
+        guard let name = text.wholeMatch(of: /[#＃](\w+)/)?.1 else { return nil }
+        return URL(string: "trendcloud://tag")?.appending(path: String(name))
     }
 
     private static func text(_ html: String) -> String {

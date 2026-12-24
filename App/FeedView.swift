@@ -2,15 +2,23 @@ import Observation
 import SwiftUI
 import TrendsKit
 
-/// A feed page to open from Sources. Home feeds join it with login.
+/// A feed to open from Sources: a server's local timeline, or an account's home feed.
 struct FeedRef: Hashable {
     var host: String
+    /// "calvin@gluck.cc" for a home feed.
+    var account: String?
+
+    var title: String { account == nil ? "Local timeline" : "Home" }
+    var subtitle: String { account.map { "@" + $0 } ?? host }
+    /// Mastodon's name for where a filter applies.
+    var context: String { account == nil ? "public" : "home" }
 }
 
-/// Loads a server's local timeline page by page, with the replies of the posts on screen (BI).
+/// Loads a feed page by page, with the replies of the posts on screen (BI).
 @Observable final class FeedModel {
-    let host: String
+    let feed: FeedRef
     let order: FeedOrder
+    private var host: String { feed.host }
     private(set) var entries: [FeedThreads.Entry] = []
     private(set) var problem: String?
     private(set) var loading = false
@@ -27,10 +35,16 @@ struct FeedRef: Hashable {
     @ObservationIgnored private var replies: [String: [Status]] = [:]
     @ObservationIgnored private let client: MastodonClient
 
-    init(host: String, order: FeedOrder) {
-        self.host = host
+    init(feed: FeedRef, order: FeedOrder) {
+        self.feed = feed
         self.order = order
-        client = MastodonClient(host: host, timeout: 20)
+        // A local timeline is read with an account there too, if any: some servers need it.
+        client = AccountStore.shared.client(host: feed.host, account: feed.account)
+    }
+
+    private func page(minID: String? = nil, maxID: String? = nil) async throws -> [Status] {
+        feed.account == nil ? try await client.publicTimeline(local: true, minID: minID, maxID: maxID)
+            : try await client.homeTimeline(minID: minID, maxID: maxID)
     }
 
     /// Newest first: the latest page. Oldest first (BP): from the last read post, or 24 hours back;
@@ -38,15 +52,15 @@ struct FeedRef: Hashable {
     func start() async {
         await run {
             guard self.order == .oldestFirst else {
-                self.posts = try await self.client.publicTimeline(local: true)
+                self.posts = try await self.page()
                 self.atEnd = self.posts.isEmpty
                 return
             }
-            let saved = FeedPosition.read(self.host)
+            let saved = FeedPosition.read(self.feed)
             let from = saved.map(FeedThreads.id(before:)) ?? FeedThreads.id(at: .now - 24 * 3600)
-            let page = try await self.client.publicTimeline(local: true, minID: from)
+            let page = try await self.page(minID: from)
             if page.count < 20 {
-                self.posts = try await self.client.publicTimeline(local: true)
+                self.posts = try await self.page()
                 self.atEnd = true
                 self.rebuild()
                 self.scrollTarget = self.entries.first { entry in
@@ -65,8 +79,8 @@ struct FeedRef: Hashable {
         guard !loading, !atEnd else { return }
         await run {
             let page = self.order == .newestFirst
-                ? try await self.client.publicTimeline(local: true, maxID: self.oldestID)
-                : try await self.client.publicTimeline(local: true, minID: self.newestID)
+                ? try await self.page(maxID: self.oldestID)
+                : try await self.page(minID: self.newestID)
             self.atEnd = page.isEmpty
             self.posts += page
         }
@@ -80,7 +94,7 @@ struct FeedRef: Hashable {
     func earlier() async {
         let top = entries.first?.id
         await run {
-            let page = try await self.client.publicTimeline(local: true, maxID: self.oldestID)
+            let page = try await self.page(maxID: self.oldestID)
             self.hasEarlier = !page.isEmpty
             self.posts += page
             self.scrollTarget = top
@@ -89,7 +103,7 @@ struct FeedRef: Hashable {
 
     func jumpToNewest() async {
         await run {
-            self.posts = try await self.client.publicTimeline(local: true)
+            self.posts = try await self.page()
             self.atEnd = true
             self.hasEarlier = true
             self.rebuild()
@@ -99,9 +113,10 @@ struct FeedRef: Hashable {
 
     /// Fetches a post's replies once; a failed or cancelled try runs again when it comes back on screen.
     func loadReplies(of post: Status) async {
-        guard post.replies > 0, replies[post.id] == nil,
-              let thread = try? await client.context(post.id) else { return }
-        replies[post.id] = thread.descendants
+        let shown = post.shown
+        guard shown.replies > 0, replies[shown.id] == nil,
+              let thread = try? await client.context(shown.id) else { return }
+        replies[shown.id] = thread.descendants.filter { !$0.isHidden(in: "thread") }
         rebuild()
     }
 
@@ -112,7 +127,7 @@ struct FeedRef: Hashable {
         return a.createdAt < b.createdAt
     }
 
-    private func rebuild() { entries = FeedThreads.entries(posts, loaded: replies, order: order) }
+    private func rebuild() { entries = FeedThreads.entries(posts.filter { !$0.isHidden(in: feed.context) }, loaded: replies, order: order) }
 
     private func run(_ load: () async throws -> Void) async {
         guard !loading else { return }
@@ -125,7 +140,8 @@ struct FeedRef: Hashable {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch ClientError.http(let code) where [401, 403, 422].contains(code) {
-            problem = "\(host) only shows its local timeline to people who are logged in."
+            problem = feed.account == nil ? "\(host) only shows its local timeline to people who are logged in."
+                : "\(host) didn't accept this login any more. Add the account again in Sources."
         } catch ClientError.rateLimited {
             problem = "\(host) asked Trend Cloud to slow down. Try again in a few minutes."
         } catch {
@@ -137,12 +153,15 @@ struct FeedRef: Hashable {
 /// The post at the top of each oldest-first feed, to continue there (BP). On this device for now;
 /// iCloud comes later.
 enum FeedPosition {
-    private static func key(_ host: String) -> String { "feedPosition.local." + host }
-    static func read(_ host: String) -> String? { UserDefaults.standard.string(forKey: key(host)) }
-    static func save(_ id: String, host: String) { UserDefaults.standard.set(id, forKey: key(host)) }
+    private static func key(_ feed: FeedRef) -> String {
+        feed.account.map { "feedPosition.home." + $0 } ?? "feedPosition.local." + feed.host
+    }
+    static func read(_ feed: FeedRef) -> String? { UserDefaults.standard.string(forKey: key(feed)) }
+    static func save(_ id: String, feed: FeedRef) { UserDefaults.standard.set(id, forKey: key(feed)) }
+    static func forget(_ feed: FeedRef) { UserDefaults.standard.removeObject(forKey: key(feed)) }
 }
 
-/// A server's local timeline, with replies directly below the posts they answer.
+/// A local timeline or home feed, with replies directly below the posts they answer.
 struct FeedView: View {
     let feed: FeedRef
     @AppStorage("feedOrder", store: UserDefaults(suiteName: TrendStore.appGroup)) private var order: FeedOrder = .newestFirst
@@ -179,21 +198,21 @@ struct FeedView: View {
             }
             #endif
         }
-        .navigationTitle("Local timeline")
+        .navigationTitle(feed.title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
-                    Text("Local timeline").font(.headline)
-                    Text(feed.host).font(.caption).foregroundStyle(.secondary)
+                    Text(feed.title).font(.headline)
+                    Text(feed.subtitle).font(.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
         }
         #else
-        .navigationSubtitle(feed.host)
+        .navigationSubtitle(feed.subtitle)
         #endif
         .toolbar {
             if order == .oldestFirst {
@@ -209,7 +228,7 @@ struct FeedView: View {
         .task(id: order) {
             guard model?.order != order || model?.entries.isEmpty == true else { return }
             onScreen = []
-            let fresh = FeedModel(host: feed.host, order: order)
+            let fresh = FeedModel(feed: feed, order: order)
             model = fresh
             await fresh.start()
         }
@@ -217,7 +236,7 @@ struct FeedView: View {
         .task(id: topPost) {
             guard order == .oldestFirst, let topPost,
                   (try? await Task.sleep(for: .seconds(1))) != nil else { return }
-            FeedPosition.save(topPost, host: feed.host)
+            FeedPosition.save(topPost, feed: feed)
         }
     }
 
@@ -228,10 +247,11 @@ struct FeedView: View {
             Button("Load earlier posts") { Task { await model.earlier() } }.disabled(model.loading)
         }
         ForEach(model.entries) { entry in
-            PostRow(post: listed(entry.status))
+            PostRow(post: listed(entry.shown), context: feed.context,
+                    boostedBy: entry.status.isBoost ? entry.status.account.name : nil)
                 .id(entry.id)
                 .listRowSeparator(entry.replies.isEmpty ? .automatic : .hidden, edges: .bottom)
-                .task(id: entry.status.replies) { await model.loadReplies(of: entry.status) }
+                .task(id: entry.shown.replies) { await model.loadReplies(of: entry.status) }
                 .onAppear { onScreen.insert(entry.id) }
                 .onDisappear { onScreen.remove(entry.id) }
             let all = unfolded.contains(entry.id) || entry.replies.count <= Self.shownReplies
@@ -264,7 +284,9 @@ struct FeedView: View {
         }
     }
 
-    private func listed(_ status: Status) -> ListedPost { ListedPost(status: status, server: feed.host) }
+    private func listed(_ status: Status) -> ListedPost {
+        ListedPost(status: status, server: feed.host, account: AccountStore.shared.reader(host: feed.host, account: feed.account)?.id)
+    }
 }
 
 /// A reply, set in from the post it answers.

@@ -8,6 +8,7 @@ struct PostView: View {
     @State private var thread: ThreadContext?
     @State private var problem: String?
     @State private var tries = 0
+    @Environment(\.openTag) private var openTag
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -33,7 +34,8 @@ struct PostView: View {
                 if let thread {
                     let replies = FeedThreads.nested(thread.descendants, under: ref.id)
                     ForEach(replies) { ReplyRow(post: listed($0.status), depth: $0.depth) }
-                    if thread.descendants.count >= ThreadContext.publicDescendants, let link = post?.status.url.flatMap(URL.init) {
+                    if thread.descendants.count >= ThreadContext.publicDescendants,
+                       AccountStore.shared.reader(host: ref.host, account: ref.account) == nil, let link = post?.status.url.flatMap(URL.init) {
                         Link("There may be more replies on \(ref.host)", destination: link)
                     }
                 }
@@ -48,6 +50,13 @@ struct PostView: View {
             .task(id: tries) {
                 guard thread == nil else { return }
                 await load()
+                #if DEBUG
+                // Debug builds: `-tapTag YES` opens the post's first hashtag (simulator screenshots).
+                if UserDefaults.standard.string(forKey: "tapTag") == "YES",
+                   let name = post?.status.richText.runs.compactMap(\.link).compactMap(Status.hashtag).first {
+                    openTag.open(TagRef(name: name, host: ref.host))
+                }
+                #endif
                 guard thread?.ancestors.isEmpty == false else { return }
                 try? await Task.sleep(for: .milliseconds(100))   // after the earlier posts are in the list
                 proxy.scrollTo(ref.id, anchor: .top)
@@ -59,7 +68,9 @@ struct PostView: View {
         #endif
     }
 
-    private func listed(_ status: Status) -> ListedPost { ListedPost(status: status, server: ref.host) }
+    private func listed(_ status: Status) -> ListedPost {
+        ListedPost(status: status, server: ref.host, account: AccountStore.shared.reader(host: ref.host, account: ref.account)?.id)
+    }
 
     private func details(_ s: Status) -> some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -88,12 +99,14 @@ struct PostView: View {
 
     private func load() async {
         problem = nil
-        let client = MastodonClient(host: ref.host, timeout: 20)
+        let client = AccountStore.shared.client(host: ref.host, account: ref.account)
         do {
             if post == nil { post = PostCache[ref] }
             let known = post != nil
             if !known { post = listed(try await client.status(ref.id)) }
-            thread = try await client.context(ref.id)
+            let whole = try await client.context(ref.id)
+            thread = ThreadContext(ancestors: whole.ancestors.filter { !$0.isHidden(in: "thread") },
+                                   descendants: whole.descendants.filter { !$0.isHidden(in: "thread") })
             // The counts may be old, and posts saved with a word lack some details.
             if known, let fresh = try? await client.status(ref.id) { post = listed(fresh) }
         } catch is CancellationError {

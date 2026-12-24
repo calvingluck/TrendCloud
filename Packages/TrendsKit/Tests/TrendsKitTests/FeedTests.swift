@@ -78,3 +78,12 @@ private func post(_ id: Int, replyTo: Int? = nil) -> Status {
     #expect(origin("https://pixelfed.example/p/user/123") == nil)
     #expect(origin("http://a.example/@b/1") == nil)
 }
+
+@Test func hashtagsInPostsOpenInTheApp() {
+    let html = #"<p><a href="https://hachyderm.io/tags/Frauen" class="mention hashtag" rel="tag">#<span>Frauen</span></a> <a href="https://b.example/tags/caf%C3%A9">#café</a> <a href="https://b.example/@ben">@<span>ben</span></a> <a href="https://c.example/#top">c.example/#top</a></p>"#
+    let status = Status(id: "1", createdAt: .now, language: nil, content: html, account: Account(id: "a", acct: "a"))
+    let links = status.richText.runs.compactMap(\.link)
+    #expect(links.map { Status.hashtag(in: $0) } == ["Frauen", "café", nil, nil])
+    #expect(links[2].absoluteString == "https://b.example/@ben" && links[3].host() == "c.example")
+    #expect(Status.hashtag(in: URL(string: "trendcloud://login?code=1")!) == nil)
+}
