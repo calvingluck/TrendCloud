@@ -57,6 +57,35 @@ struct HashtagPage: View {
     }
 }
 
+/// Hashtags in a post's text open their page in Trend Cloud; other links as usual.
+private struct HashtagLinks: ViewModifier {
+    let host: String
+    @Environment(\.openTag) private var openTag
+
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, OpenURLAction { url in
+            guard let name = Status.hashtag(in: url) else { return .systemAction }
+            openTag.open(TagRef(name: name, host: host))
+            return .handled
+        })
+    }
+}
+
+extension View {
+    func opensHashtags(host: String) -> some View { modifier(HashtagLinks(host: host)) }
+
+    /// A post's text area: a tap opens the post, a tap on a link in it opens the link. (In a button,
+    /// links can't be tapped.) VoiceOver: one button.
+    func opensOnTap(_ open: @escaping () -> Void) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, open)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var openTag = OpenTagAction()
     @Entry var openPost = OpenPostAction()
@@ -74,7 +103,6 @@ struct PostRow: View {
     var boostedBy: String?
     @State private var revealed = false
     @Environment(\.openPost) private var openPost
-    @Environment(\.openTag) private var openTag
 
     private var status: Status { post.status }
     /// The content warning, or the names of the reader's own filters it matches.
@@ -92,23 +120,15 @@ struct PostRow: View {
                 if warned { Text(warning).font(.headline); warningButton }
                 if !warned || revealed {
                     Text(status.richText).font(.title3).textSelection(.enabled)
-                        .environment(\.openURL, OpenURLAction { url in
-                            guard let name = Status.hashtag(in: url) else { return .systemAction }
-                            openTag.open(TagRef(name: name, host: post.server))
-                            return .handled
-                        })
+                        .opensHashtags(host: post.server)
                 }
             } else {
-                Button { openPost(post) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        header
-                        if warned { Text(warning).font(.headline) }
-                        if !warned || revealed { Text(status.previewText).lineLimit(12) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 4) {
+                    header
+                    if warned { Text(warning).font(.headline) }
+                    if !warned || revealed { Text(status.richText).lineLimit(12).opensHashtags(host: post.server) }
                 }
-                .buttonStyle(.plain)
+                .opensOnTap { openPost(post) }
                 if warned { warningButton }
             }
             if !warned || revealed { attachments }
@@ -173,8 +193,8 @@ struct PostRow: View {
                 Label(CloudSpeech.quoteLine(post.quoted), systemImage: "quote.opening")
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
-                if let text = status.quote?.quotedText, !text.isEmpty {
-                    Text(text).font(.subheadline).lineLimit(full ? nil : 4)
+                if let text = status.quote?.quotedRichText ?? status.quote?.quotedText.map({ AttributedString($0) }), !text.characters.isEmpty {
+                    Text(text).opensHashtags(host: post.server).font(.subheadline).lineLimit(full ? nil : 4)
                 }
             }
             .padding(8)

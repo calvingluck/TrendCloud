@@ -3,6 +3,18 @@
 <plist version="1.0">
 <dict>
 	<!-- Apps "Open in" can check for (decision H); add a scheme here with each new app. -->
+	<!-- The app's own links, from its widgets. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>cc.gluck.trendcloud</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>trendcloud</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>mona</string>

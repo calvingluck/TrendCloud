@@ -88,37 +88,36 @@ struct WordDetailView: View {
                             Text("No posts to show.").foregroundStyle(.secondary)
                         }
                         ForEach(posts) { post in
-                            Button { open(post) } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if post.status.isReply {
+                                    Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                    if post.status.isReply {
-                                        Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .accessibilityLabel(CloudSpeech.spokenReplyLine(post.repliedTo))
-                                    }
-                                    if post.status.isQuote {
-                                        Label(CloudSpeech.quoteLine(post.quoted), systemImage: "quote.opening")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
-                                    }
-                                    Text(post.status.previewText)
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(6)
-                                    if !post.status.images.isEmpty {
-                                        PostImages(images: post.status.images, outlineMissingAlt: TrendStore.outlinesMissingAlt(post.source)).padding(.top, 4)
-                                    }
-                                    if let note = post.status.otherMediaNote {
-                                        Label(note, systemImage: "photo.on.rectangle")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
+                                        .accessibilityLabel(CloudSpeech.spokenReplyLine(post.repliedTo))
+                                }
+                                if post.status.isQuote {
+                                    Label(CloudSpeech.quoteLine(post.quoted), systemImage: "quote.opening")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
+                                }
+                                Text(post.status.richText)
+                                    .opensHashtags(host: post.server)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(6)
+                                if !post.status.images.isEmpty {
+                                    PostImages(images: post.status.images, outlineMissingAlt: TrendStore.outlinesMissingAlt(post.source)).padding(.top, 4)
+                                }
+                                if let note = post.status.otherMediaNote {
+                                    Label(note, systemImage: "photo.on.rectangle")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .opensOnTap { open(post) }
                             .contextMenu {
                                 PostMenuItems(post: post)
                             }

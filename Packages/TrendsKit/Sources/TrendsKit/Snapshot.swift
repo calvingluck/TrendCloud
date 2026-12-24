@@ -74,6 +74,26 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         /// As drawn: "#SilentSunday" or "Chuck Schumer".
         public var shown: String { kind == .hashtag ? "#" + name : name }
 
+        /// The widget's link to this word: trendcloud://word?id=hashtag:meta&name=Meta.
+        public var link: URL {
+            var parts = URLComponents()
+            parts.scheme = "trendcloud"
+            parts.host = "word"
+            parts.queryItems = [.init(name: "id", value: id), .init(name: "name", value: name)]
+            return parts.url!
+        }
+
+        /// The word of a widget link, without its counts; nil for other links.
+        public init?(link: URL) {
+            guard link.scheme == "trendcloud", link.host() == "word",
+                  let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
+                  let id = items.first(where: { $0.name == "id" })?.value, let colon = id.firstIndex(of: ":"),
+                  let kind = CloudItem.Kind(rawValue: String(id[..<colon])) else { return nil }
+            let key = String(id[id.index(after: colon)...])
+            guard !key.isEmpty else { return nil }
+            self.init(key: key, kind: kind, name: items.first { $0.name == "name" }?.value ?? key, score: 0, accounts: 0, servers: 0)
+        }
+
         public init(key: String, kind: CloudItem.Kind, name: String, guessed: Bool = false, score: Double,
                     accounts: Int, servers: Int, direction: TrendDirection = .steady, growth: Double? = nil,
                     headlines: [Headline] = [], recentServers: Int? = nil, lemmyPosts: Int? = nil, postAccounts: Int? = nil) {

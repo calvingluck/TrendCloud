@@ -175,8 +175,11 @@ public struct QuoteInfo: Decodable, Sendable {
     public let quotedID: String?
     /// Plain text; the content warning instead when the quoted post has one.
     public let quotedText: String?
+    /// `quotedText` with tappable hashtags and links; nil behind a content warning.
+    public let quotedRichText: AttributedString?
     public init(quotedAcct: String?, quotedID: String? = nil, quotedText: String? = nil) {
         self.quotedAcct = quotedAcct; self.quotedID = quotedID; self.quotedText = quotedText
+        quotedRichText = nil
     }
 
     enum Keys: String, CodingKey { case quotedStatus = "quoted_status", account, acct, id, content, spoiler = "spoiler_text" }
@@ -187,8 +190,9 @@ public struct QuoteInfo: Decodable, Sendable {
         quotedAcct = try? account?.decodeIfPresent(String.self, forKey: .acct)
         quotedID = try? status?.decodeIfPresent(String.self, forKey: .id)
         let warning = (try? status?.decodeIfPresent(String.self, forKey: .spoiler)) ?? ""
-        let content = (try? status?.decodeIfPresent(String.self, forKey: .content)).map(PostText.plain)
-        quotedText = warning.isEmpty ? content : warning
+        let content = try? status?.decodeIfPresent(String.self, forKey: .content)
+        quotedText = warning.isEmpty ? content.map(PostText.plain) : warning
+        quotedRichText = warning.isEmpty ? content.map(PostText.rich) : nil
     }
 }
 
@@ -389,7 +393,7 @@ enum PostText {
         var out = AttributedString()
         var rest = Substring(html)
         while let match = rest.firstMatch(of: /(?is)<a\s[^>]*?href="([^"]*)"[^>]*>(.*?)<\/a>/) {
-            out += AttributedString(text(String(rest[..<match.range.lowerBound])))
+            out += tagged(text(String(rest[..<match.range.lowerBound])))
             var link = AttributedString(text(String(match.2)))
             if let tag = hashtag(String(link.characters)) {
                 link.link = tag
@@ -397,10 +401,28 @@ enum PostText {
             out += link
             rest = rest[match.range.upperBound...]
         }
-        out += AttributedString(text(String(rest)))
+        out += tagged(text(String(rest)))
         while let c = out.characters.last, c.isWhitespace { out.characters.removeLast() }
         while let c = out.characters.first, c.isWhitespace { out.characters.removeFirst() }
         return out
+    }
+
+    /// Hashtags a server left as plain text (Misskey posts) become links too; "#1" and "/#top" don't.
+    private static func tagged(_ plain: String) -> AttributedString {
+        let whole = plain as NSString
+        guard plain.contains("#"), let pattern = try? NSRegularExpression(pattern: #"(?<![\w/&#])#(?=\w*[^\W\d_])\w+"#) else {
+            return AttributedString(plain)
+        }
+        var out = AttributedString(), end = 0
+        for match in pattern.matches(in: plain, range: NSRange(location: 0, length: whole.length)) {
+            out += AttributedString(whole.substring(with: NSRange(location: end, length: match.range.location - end)))
+            let name = whole.substring(with: match.range)
+            var link = AttributedString(name)
+            link.link = hashtag(name)
+            out += link
+            end = match.range.upperBound
+        }
+        return out + AttributedString(whole.substring(from: end))
     }
 
     /// Hashtags open inside the app: "#SilentSunday" → trendcloud://tag/SilentSunday.

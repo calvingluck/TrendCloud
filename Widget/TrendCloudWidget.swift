@@ -58,7 +58,7 @@ struct MediumCloudView: View {
         Group {
             if let snapshot = entry.snapshot, !snapshot.items.isEmpty {
                 let items = snapshot.top(Self.shown)
-                CloudView(items: items, intro: nil, minFont: 11, maxFont: 26)
+                CloudView(items: items, intro: nil, minFont: 11, maxFont: 26, linked: true)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(speech.widget(Array(items.prefix(Self.spoken)), windowHours: snapshot.windowHours,
                                                       more: max(0, items.count - Self.spoken)))
@@ -69,6 +69,7 @@ struct MediumCloudView: View {
             }
         }
         .containerBackground(.background, for: .widget)
+        .widgetURL(URL(string: "trendcloud://cloud"))   // beside the words: the whole cloud
     }
 }
 

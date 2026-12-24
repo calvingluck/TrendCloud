@@ -26,6 +26,7 @@ struct TrendCloudApp: App {
         WindowGroup {
             ContentView()
                 .environment(model)
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])   // a widget link reuses this window
         }
         #if os(macOS)
         // Each post in its own window (BK).
@@ -33,6 +34,7 @@ struct TrendCloudApp: App {
             if let ref { PostWindow(ref: ref).environment(model) }
         }
         .defaultSize(width: 560, height: 700)
+        .handlesExternalEvents(matching: [])   // widget links go to the main window
         Settings {
             SettingsView()
                 .environment(model)
@@ -145,6 +147,7 @@ struct ContentView: View {
                 SettingsView().environment(model)
             }
         }
+        .onOpenURL { open($0) }
         .environment(\.openPost, openPost)
         .environment(\.openTag, OpenTagAction { path.append($0) })
         .task {
@@ -168,6 +171,19 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshIfDue() } }
         }
+    }
+
+    /// A widget's link: a word's page over the cloud or list, or the cloud itself.
+    private func open(_ link: URL) {
+        guard link.scheme == "trendcloud", link.host() == "word" || link.host() == "cloud" else { return }
+        showingSettings = false
+        showsSources = false
+        path = NavigationPath()
+        guard let word = TrendSnapshot.Item(link: link) else { return }
+        // The widget may show newer trends than the app has loaded.
+        let widget = TrendStore.shared().newestSnapshot()
+        let known = (model.snapshot?.items ?? []) + (widget?.items ?? [])
+        path.append(known.first { $0.id == word.id } ?? word)
     }
 
     private var openPost: OpenPostAction {

@@ -87,3 +87,18 @@ private func post(_ id: Int, replyTo: Int? = nil) -> Status {
     #expect(links[2].absoluteString == "https://b.example/@ben" && links[3].host() == "c.example")
     #expect(Status.hashtag(in: URL(string: "trendcloud://login?code=1")!) == nil)
 }
+
+@Test func plainHashtagsBecomeLinksToo() {
+    let status = Status(id: "1", createdAt: .now, language: nil, content: "Morning #Photography, #1 fan of a.example/#top #日本 &#39;ok&#39; x#y",
+                        account: Account(id: "a", acct: "a"))
+    #expect(status.richText.runs.compactMap(\.link).map { Status.hashtag(in: $0) } == ["Photography", "日本"])
+    #expect(String(status.richText.characters) == status.previewText)
+}
+
+@Test func widgetLinksFindTheirWord() {
+    let item = TrendSnapshot.Item(key: "chuck schumer & co", kind: .word, name: "Chuck Schumer & Co", score: 3, accounts: 9, servers: 1)
+    let back = TrendSnapshot.Item(link: item.link)
+    #expect(back?.id == item.id && back?.name == item.name)
+    #expect(TrendSnapshot.Item(link: URL(string: "trendcloud://cloud")!) == nil)
+    #expect(TrendSnapshot.Item(link: URL(string: "trendcloud://word?id=junk")!) == nil)
+}

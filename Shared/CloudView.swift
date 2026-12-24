@@ -82,6 +82,8 @@ struct CloudView: View {
     var maxFont: CGFloat = 36
     var style: CloudLayoutEngine.Style = TrendStore.cloudStyle
     var onSelect: ((TrendSnapshot.Item) -> Void)? = nil
+    /// Widgets: each word is a link that opens its page in the app.
+    var linked = false
 
     private let speech = CloudSpeech()
 
@@ -106,10 +108,7 @@ struct CloudView: View {
                 }
                 ForEach(Array(layout.words.enumerated()), id: \.element.key) { rank, word in
                     if let item = byID[word.key] {
-                        Text(word.text)
-                            .font(.system(size: word.fontSize, weight: .semibold))
-                            .foregroundStyle(CloudColors.color(item.direction))
-                            .fixedSize()
+                        wordText(word.text, size: word.fontSize, item: item)
                             .position(x: word.frame.midX, y: word.frame.midY)
                             .accessibilityLabel(speech.label(item))
                             .accessibilityAddTraits(onSelect == nil ? [] : .isButton)
@@ -121,5 +120,13 @@ struct CloudView: View {
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
             .accessibilityElement(children: .contain)
         }
+    }
+
+    @ViewBuilder private func wordText(_ text: String, size: CGFloat, item: TrendSnapshot.Item) -> some View {
+        let drawn = Text(text)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(CloudColors.color(item.direction))
+            .fixedSize()
+        if linked { Link(destination: item.link) { drawn } } else { drawn }
     }
 }
