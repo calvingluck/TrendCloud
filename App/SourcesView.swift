@@ -64,6 +64,7 @@ struct SourcesView: View {
                         TrendStore.serverPlatforms = platforms
                     }
                 }
+                NavigationLink("Browse Servers", value: BrowseServersRef())
             } footer: {
                 Text("Trends are merged from the servers that are counted. The others are still asked for posts and for who shared a headline when the counted ones can't say.")
             }
@@ -88,6 +89,11 @@ struct SourcesView: View {
             await logIn(host)
         }
         #endif
+        .onAppear {   // Browse Servers may have added some
+            servers = TrendStore.servers
+            disabled = TrendStore.disabledServers
+            platforms = TrendStore.serverPlatforms
+        }
         .onDisappear { Task { await model.refreshIfSettingsChanged() } }
     }
 

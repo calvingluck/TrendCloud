@@ -140,6 +140,8 @@ struct ContentView: View {
                 WordDetailView(item: item, servers: model.snapshot?.servers ?? []) { hide($0) }
             }
             .navigationDestination(for: FeedRef.self) { FeedView(feed: $0) }
+            .navigationDestination(for: BrowseServersRef.self) { _ in BrowseServersView() }
+            .navigationDestination(for: DirectoryServer.self) { ServerPage(server: $0) }
             .navigationDestination(for: PostRef.self) { PostView(ref: $0) }
             .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) { hide($0) } }
             .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }

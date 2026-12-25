@@ -37,11 +37,22 @@ nonisolated final class DemoServer: URLProtocol {
             return
         }
         if request.httpMethod == "DELETE" { print("DEMO", me, "DELETE", path); Self.lock.withLock { Self.made.removeAll { $0.id == url.lastPathComponent } } }
-        let answer = Self.lock.withLock { url.host() == Self.host ? request.httpMethod == "DELETE" ? "{}" : request.httpMethod == "PUT" ? Self.change(url.lastPathComponent, body) : Self.answer(path, me: me, query: url.query() ?? "", body: body) : nil }
+        let answer = Self.lock.withLock { url.host() != Self.host ? Self.elsewhere(url) : request.httpMethod == "DELETE" ? "{}" : request.httpMethod == "PUT" ? Self.change(url.lastPathComponent, body) : Self.answer(path, me: me, query: url.query() ?? "", body: body) }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((answer ?? "{}").utf8))
         client?.urlProtocolDidFinishLoading(self)
+    }
+
+    /// joinmastodon.org's list with three servers: demo.example, one without trends, one in German.
+    private static func elsewhere(_ url: URL) -> String? {
+        if url.host() == "quiet.example" { return "[]" }
+        guard url.host() == "api.joinmastodon.org" else { return nil }
+        func one(_ host: String, _ about: String, _ language: String, _ topic: String, _ week: Int, _ approval: Bool) -> String {
+            #"{"domain":"\#(host)","description":"\#(about)","languages":["\#(language)"],"region":"europe","categories":["\#(topic)"],"total_users":\#(week * 3),"last_week_users":\#(week),"approval_required":\#(approval)}"#
+        }
+        return "[" + [one("quiet.example", "A quiet place for books.", "en", "books", 40, true), one(host, "Rivers and photography.", "en", "general", 2500, false),
+                      one("mastodon.social", "The original server.", "en", "general", 300000, false), one("fluss.example", "Flüsse und Fotos.", "de", "regional", 900, true)].joined(separator: ",") + "]"
     }
 
     private static func answer(_ path: String, me: String, query: String, body: String) -> String? {
@@ -53,6 +64,8 @@ nonisolated final class DemoServer: URLProtocol {
         }
         if path.hasPrefix("/api/v1/media/") { return #"{"id":"\#(path.dropFirst(14))","url":"https://\#(host)/img/1200x900.png"}"# }
         if path == "/api/v1/statuses" { return reply(body, me) }
+        if path == "/api/v1/trends/tags" { return #"[{"name":"RiverWalk","url":"https://\#(host)/tags/riverwalk","history":[{"day":"1798156800","uses":"30","accounts":"21"},{"day":"1798070400","uses":"12","accounts":"9"}]}]"# }
+        if path == "/api/v1/trends/links" { return #"[{"url":"https://news.example/river","title":"River festival opens","provider_name":"Example News","history":[{"day":"1798156800","uses":"8","accounts":"7"}]}]"# }
         if path == "/api/v1/followed_tags" { return #"[{"name":"photography"},{"name":"rivers"}]"# }
         if path == "/api/v1/accounts/verify_credentials" { return #"{"id":"\#(me)","acct":"\#(me)","source":{"privacy":"\#(me == "ben" ? "private" : "public")"}}"# }
         let parts = path.split(separator: "/").map(String.init)

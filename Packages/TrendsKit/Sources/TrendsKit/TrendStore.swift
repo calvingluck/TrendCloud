@@ -194,6 +194,11 @@ public struct TrendStore: Sendable {
         return all?[matchKey]?.map(\.listed) ?? []
     }
 
+    /// joinmastodon.org's server list, for Browse Servers (CF). App only.
+    var directoryURL: URL { directory.appendingPathComponent("serverdirectory.json") }
+    public func serverDirectory() -> ServerDirectory? { read(directoryURL) }
+    @discardableResult public func save(_ servers: ServerDirectory) throws -> Bool { try write(servers, to: directoryURL) }
+
     private func read<T: Decodable>(_ url: URL) -> T? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? Self.decoder.decode(T.self, from: data)
