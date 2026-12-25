@@ -83,8 +83,10 @@ public struct HashtagCasing: Codable, Sendable, Equatable {
     public func display(_ key: String, fallback: String? = nil) -> String {
         var variants = counts[key.lowercased()] ?? [:]
         if let fallback { variants[fallback, default: 0] += 0 }   // known, but no posts behind it
-        // Nobody writes it with capitals: a dictionary guess, if any.
-        if useGuesses, !hasCapitals(key.lowercased()), let guess = guesses[key.lowercased()] { return guess }
+        // Nobody writes it with capitals: a dictionary guess, if any. A server's own "RiverWalk" shows someone does;
+        // a first capital alone doesn't.
+        let known = fallback.map { $0.dropFirst().contains(where: \.isUppercase) && $0.contains(where: \.isLowercase) } ?? false
+        if useGuesses, !known, !hasCapitals(key.lowercased()), let guess = guesses[key.lowercased()] { return guess }
         guard !variants.isEmpty else { return fallback ?? key }
         func tier(_ s: String) -> Int {
             let upper = s.contains(where: \.isUppercase), lower = s.contains(where: \.isLowercase)

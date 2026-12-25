@@ -41,7 +41,7 @@ struct PostImages: View {
 
     private func more(_ count: Int) -> some View {
         Text("+\(count)")
-            .font(.caption.weight(.semibold))
+            .font(.app(.caption).weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(.regularMaterial, in: Capsule())
@@ -72,7 +72,7 @@ private struct RemoteImage: View {
             .overlay(alignment: .bottomLeading) {
                 if let note = image.length ?? (image.video?.loops == true ? "GIF" : nil) {
                     Text(note)
-                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .font(.app(.caption).weight(.semibold).monospacedDigit())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(.regularMaterial, in: Capsule())

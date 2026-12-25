@@ -132,6 +132,7 @@ struct ProfileView: View {
                 Menu { menu(profile) } label: { Label("More", systemImage: "ellipsis.circle") }
             }
         }
+        .textSizeButtons()
         // Their own name on their own posts leads nowhere new.
         .environment(\.openPerson, OpenPersonAction { [openPerson, person] in if $0.handle != person.handle { openPerson.open($0) } })
         .task {
@@ -163,6 +164,7 @@ struct ProfileView: View {
     private func listed(_ status: Status) -> ListedPost { states.current(ListedPost(status: status, server: person.server, account: person.account)) }
     private func row(_ status: Status) -> some View {
         PostRow(post: listed(status.shown), context: "account", boostedBy: status.isBoost ? status.account : nil)
+            .postDivider()
     }
 
     // MARK: Header
@@ -179,11 +181,11 @@ struct ProfileView: View {
                 .accessibilityLabel(p.avatarAlt.map { "Profile picture: " + $0 } ?? "Profile picture")
                 .accessibilityAddTraits(.isImage)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(p.account.name).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text(p.account.name).font(.app(.title2).weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Text(person.handle).foregroundStyle(.secondary).textSelection(.enabled)
                     let facts = [p.account.bot == true ? "Automated" : nil, p.locked ? "Approves followers" : nil,
                                  relationship?.followedBy == true ? "Follows you" : nil].compactMap { $0 }
-                    if !facts.isEmpty { Text(facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary) }
+                    if !facts.isEmpty { Text(facts.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(.secondary) }
                 }
             }
             if let moved = p.moved {
@@ -196,7 +198,7 @@ struct ProfileView: View {
             }
             ForEach(Array(p.fields.enumerated()), id: \.offset) { _, field in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(field.name).font(.caption).foregroundStyle(.secondary)
+                    Text(field.name).font(.app(.caption)).foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(field.value).textSelection(.enabled).opensLinks(seenBy: person)
                         if field.verified { Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).accessibilityLabel("Verified") }
@@ -205,7 +207,7 @@ struct ProfileView: View {
                 .accessibilityElement(children: .combine)
             }
             Text("\(count(p.posts, "post")) · \(p.following.formatted()) following · \(count(p.followers, "follower"))")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.app(.subheadline)).foregroundStyle(.secondary)
             FollowButton(person: person, locked: p.locked)
             standing
             if !person.isLocal {
@@ -213,7 +215,7 @@ struct ProfileView: View {
                     Text("\(person.server) may not have all of their older posts.").foregroundStyle(.secondary)
                     if let link { Link("Open the original on \(link.host() ?? "their server")", destination: link).buttonStyle(.borderless).foregroundStyle(.tint) }
                 }
-                .font(.subheadline)
+                .font(.app(.subheadline))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -232,7 +234,7 @@ struct ProfileView: View {
     }
     private func standing(_ text: String, _ button: String, _ action: AccountAction, _ account: SavedAccount) -> some View {
         HStack {
-            Text(text).font(.subheadline)
+            Text(text).font(.app(.subheadline))
             Button(button) { actions.undo(action, person, as: account) }.buttonStyle(.bordered)
         }
     }
@@ -262,10 +264,10 @@ private struct FollowButton: View {
     var body: some View {
         if let account = accounts.acting(for: person) {
             if account.handle == person.handle {
-                Text("This is your account.").font(.subheadline).foregroundStyle(.secondary)
+                Text("This is your account.").font(.app(.subheadline)).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("As \(account.handle)").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text("As \(account.handle)").font(.app(.caption)).foregroundStyle(.secondary).accessibilityHidden(true)
                     button(account)
                 }
             }

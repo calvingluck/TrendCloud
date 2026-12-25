@@ -32,6 +32,7 @@ struct BrowseServersView: View {
                 }
             }
         }
+        .textSizeButtons()
         .navigationTitle("Browse Servers")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -127,13 +128,13 @@ private struct ServerRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text(server.host).font(.headline)
+                Text(server.host).font(.app(.headline))
                 if added { Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).accessibilityLabel("In your sources") }
             }
             let about = note ?? (server.about.isEmpty ? server.title ?? "" : server.about).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if !about.isEmpty { Text(about).font(.subheadline).lineLimit(2) }
+            if !about.isEmpty { Text(about).font(.app(.subheadline)).lineLimit(2) }
             Text((["\(server.monthlyActive.formatted()) active a month"] + server.topics.prefix(2).map(DirectoryServer.topicName)).joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.app(.caption)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -163,15 +164,11 @@ struct ServerPage: View {
                 if !server.about.isEmpty { Text(server.about).textSelection(.enabled) }
                 if !server.listed {
                     Label("This server is not on the joinmastodon.org list of servers that have promised to moderate, make backups and give notice before closing.",
-                          systemImage: "info.circle")
-                        .font(.subheadline)
+                          systemImage: "info.circle").rowLabel()
+                        .font(.app(.subheadline))
                 }
                 ForEach(blockLines, id: \.self) { line in
-                    Label(line, systemImage: "hand.raised").font(.subheadline)
-                }
-                if !silent.isEmpty {
-                    Text("\(silent.formatted(.list(type: .and))) \(silent.count == 1 ? "doesn't" : "don't") publish which servers \(silent.count == 1 ? "it blocks" : "they block").")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Label(line, systemImage: "hand.raised").rowLabel().font(.app(.subheadline))
                 }
                 LabeledContent("Active in a month", value: server.monthlyActive.formatted())
                 LabeledContent("Accounts", value: server.accounts.formatted())
@@ -181,9 +178,9 @@ struct ServerPage: View {
                 LabeledContent("New accounts", value: server.closed ? "Closed, or by invitation" : server.approval ? "Need approval" : "Join right away")
             }
             Section {
-                NavigationLink(value: FeedRef(host: server.host)) { Label("Local timeline", systemImage: "person.3") }
+                NavigationLink(value: FeedRef(host: server.host)) { Label("Local timeline", systemImage: "person.3").rowLabel() }
                 if let site = URL(string: "https://\(server.host)/about") {
-                    Link(destination: site) { Label("Rules and sign-up on its website", systemImage: "safari") }
+                    Link(destination: site) { Label("Rules and sign-up on its website", systemImage: "safari").rowLabel() }
                 }
             } header: {
                 Text("Look around")
@@ -192,9 +189,9 @@ struct ServerPage: View {
             }
             Section {
                 if added {
-                    Label("In your sources", systemImage: "checkmark.circle.fill")
+                    Label("In your sources", systemImage: "checkmark.circle.fill").rowLabel()
                 } else if trends?.answer == .shared {
-                    Button { add() } label: { Label("Add to Sources", systemImage: "plus.circle") }
+                    Button { add() } label: { Label("Add to Sources", systemImage: "plus.circle").rowLabel() }
                 } else if let trends {
                     Text(problem(trends.answer)).foregroundStyle(.secondary)
                     if trends.answer == .unreachable { Button("Try Again") { Task { await load() } } }
@@ -221,7 +218,7 @@ struct ServerPage: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(link.title).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
                                     Text([link.providerName.flatMap { $0.isEmpty ? nil : $0 } ?? url.host() ?? "", accounts(link.history)].joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(Color.secondary)
+                                        .font(.app(.caption)).foregroundStyle(Color.secondary)
                                 }
                             }
                         }
@@ -229,6 +226,7 @@ struct ServerPage: View {
                 }
             }
         }
+        .textSizeButtons()
         .navigationTitle(server.host)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -241,13 +239,13 @@ struct ServerPage: View {
     private var sources: [String] {
         TrendStore.enabledServers.filter { $0 != server.host && (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }
     }
+    /// Only when one of them blocks it (user, 2026-12-25).
     private var blockLines: [String] {
         let own = sources.compactMap { source in blocks.block(of: server.host, by: source).map { ServerBlocks.line(source, $0) } }
         // From the monthly list, unless the source itself answered.
-        let others = (server.blockedBy ?? [:]).filter { blocks.lists[$0.key]?.blocks == nil || !sources.contains($0.key) }
+        let others = (server.blockedBy ?? [:]).filter { sources.contains($0.key) && blocks.lists[$0.key]?.blocks == nil }
         return own + others.sorted { $0.key < $1.key }.map { ServerBlocks.line($0.key, $0.value) }
     }
-    private var silent: [String] { sources.filter { blocks.lists[$0].map { $0.blocks == nil } ?? false } }
 
     /// Each source's block list, once a week.
     private func loadBlocks() async {

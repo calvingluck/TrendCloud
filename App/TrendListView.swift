@@ -62,10 +62,10 @@ struct TrendListView: View {
                         }
                         if let onShowWeek {
                             Button(CloudSpeech.showSevenDays, action: onShowWeek)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.app(.subheadline).weight(.semibold))
                         }
                         if leftOut > 0 {
-                            NavigationLink(CloudSpeech.leftOut(leftOut), value: LeftOutRef()).font(.subheadline.weight(.semibold))
+                            NavigationLink(CloudSpeech.leftOut(leftOut), value: LeftOutRef()).font(.app(.subheadline).weight(.semibold))
                         }
                     }
                 }
@@ -78,15 +78,15 @@ struct TrendListView: View {
     private func row(_ item: TrendSnapshot.Item, rank: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(rank, format: .number)
-                .font(.subheadline.monospacedDigit())
+                .font(.app(.subheadline).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 24, alignment: .trailing)
             VStack(alignment: .leading, spacing: 1) {
                 Text(CloudText.drawn(item))
-                    .font(.body.weight(.semibold))
+                    .font(.app(.body).weight(.semibold))
                     .foregroundStyle(CloudColors.color(item.direction))
                 Text(speech.summary(item))
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
             }
         }

@@ -27,10 +27,10 @@ struct WordDetailView: View {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(CloudText.drawn(item))
-                        .font(.title.weight(.semibold))
+                        .font(.app(.title).weight(.semibold))
                         .foregroundStyle(CloudColors.color(item.direction))
                     Text(speech.summary(item))
-                        .font(.subheadline)
+                        .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -58,7 +58,7 @@ struct WordDetailView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(headline.title).foregroundStyle(.primary)
-                                Text(byline(headline)).font(.caption).foregroundStyle(.secondary)
+                                Text(byline(headline)).font(.app(.caption)).foregroundStyle(.secondary)
                             }
                         }
                         .buttonStyle(.plain)   // text colors, not the tint
@@ -77,7 +77,7 @@ struct WordDetailView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(post.title).foregroundStyle(.primary)
-                                Text(lemmyLine(post)).font(.caption).foregroundStyle(.secondary)
+                                Text(lemmyLine(post)).font(.app(.caption)).foregroundStyle(.secondary)
                             }
                         }
                         .buttonStyle(.plain)
@@ -95,17 +95,17 @@ struct WordDetailView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
-                                        .font(.caption)
+                                        .font(.app(.caption))
                                         .foregroundStyle(.secondary)
                                     if post.status.isReply {
                                         Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
-                                            .font(.caption)
+                                            .font(.app(.caption))
                                             .foregroundStyle(.secondary)
                                             .accessibilityLabel(CloudSpeech.spokenReplyLine(post.repliedTo))
                                     }
                                     if post.status.isQuote {
                                         Label(CloudSpeech.quoteLine(post.quoted), systemImage: "quote.opening")
-                                            .font(.caption)
+                                            .font(.app(.caption))
                                             .foregroundStyle(.secondary)
                                             .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
                                     }
@@ -121,7 +121,7 @@ struct WordDetailView: View {
                                 }
                                 if let note = post.status.otherMediaNote {
                                     Label(note, systemImage: "paperclip")
-                                        .font(.caption)
+                                        .font(.app(.caption))
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -130,7 +130,7 @@ struct WordDetailView: View {
                             }
                         }
                         if let unlistedNote {
-                            Text(unlistedNote).font(.callout).foregroundStyle(.secondary)
+                            Text(unlistedNote).font(.app(.callout)).foregroundStyle(.secondary)
                         }
                     } else {
                         ProgressView()
@@ -138,6 +138,7 @@ struct WordDetailView: View {
                 }
             }
         }
+        .textSizeButtons()
         .navigationTitle(item.shown)
         .openIn($openRequest)
         .onAppear { tagApp = OpenApp.current(for: .mastodon) }
@@ -212,28 +213,28 @@ struct WordDetailView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
                         }
-                        .font(.subheadline)
+                        .font(.app(.subheadline))
                     }
                     .buttonStyle(.plain)
                 }
                 let more = headline.accounts - list.count
                 if let problem = result.problem {
-                    Text(CloudSpeech.sharersProblem(problem)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(CloudSpeech.sharersProblem(problem)).font(.app(.subheadline)).foregroundStyle(.secondary)
                     if case .slow = problem {
                         Button("Try Again") {
                             sharers[headline.url] = nil
                             sharerTries[headline.url, default: 0] += 1
                         }
-                        .font(.subheadline)
+                        .font(.app(.subheadline))
                     }
                 } else if more > 0 {
-                    Text("and \(more) more").font(.subheadline).foregroundStyle(.secondary)
+                    Text("and \(more) more").font(.app(.subheadline)).foregroundStyle(.secondary)
                 }
             } else {
                 ProgressView()
             }
         } label: {
-            Text(speech.sharedBy(headline.accounts)).font(.subheadline).foregroundStyle(.secondary)
+            Text(speech.sharedBy(headline.accounts)).font(.app(.subheadline)).foregroundStyle(.secondary)
         }
         .task(id: "\(open.wrappedValue) \(sharerTries[headline.url] ?? 0)") {
             guard open.wrappedValue, sharers[headline.url] == nil else { return }

@@ -65,6 +65,7 @@ struct PostView: View {
                 proxy.scrollTo(ref.id, anchor: .top)
             }
         }
+        .textSizeButtons()
         .navigationTitle(post.map { "Post by \($0.status.account.name)" } ?? "Post")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -83,7 +84,7 @@ struct PostView: View {
                          s.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }].compactMap { $0 }
             if !extra.isEmpty { Text(extra.joined(separator: " · ")) }
         }
-        .font(.subheadline)
+        .font(.app(.subheadline))
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
     }

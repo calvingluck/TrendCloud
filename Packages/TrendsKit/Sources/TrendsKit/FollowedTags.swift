@@ -38,14 +38,30 @@ public struct FollowedTags: Sendable, Equatable {
     }
 }
 
-/// Which posts a feed lists (Settings › Include in home feeds, Include in local timelines). Replies below
+/// Which posts a feed lists, and what it doesn't cover (Settings › Include in home feeds, Include in local timelines). Replies below
 /// the post they answer stay either way.
 public struct FeedFilter: Sendable, Equatable {
     public var replies = true
     public var quotes = true
     public var boosts = true
-    public init(replies: Bool = true, quotes: Bool = true, boosts: Bool = true) {
-        self.replies = replies; self.quotes = quotes; self.boosts = boosts
+    /// What shows without a tap (user, 2026-12-25). Off: the post is listed with that part covered.
+    public var reveals = Reveals()
+    public init(replies: Bool = true, quotes: Bool = true, boosts: Bool = true, reveals: Reveals = Reveals()) {
+        self.replies = replies; self.quotes = quotes; self.boosts = boosts; self.reveals = reveals
+    }
+
+    /// Everything, nothing covered ("Show all posts").
+    public static let everything = FeedFilter(reveals: Reveals(warnings: true, sensitive: true, muted: true))
+
+    public struct Reveals: Sendable, Equatable {
+        /// The text behind a subject / warning.
+        public var warnings: Bool
+        public var sensitive: Bool
+        /// Posts the account's own filters fold, blur or leave out.
+        public var muted: Bool
+        public init(warnings: Bool = false, sensitive: Bool = false, muted: Bool = false) {
+            self.warnings = warnings; self.sensitive = sensitive; self.muted = muted
+        }
     }
 
     public func keeps(_ post: Status) -> Bool {

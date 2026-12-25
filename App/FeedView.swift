@@ -91,8 +91,9 @@ struct FeedRef: Hashable {
     }
 
     /// The next page at the bottom: older posts, or newer ones when the order is oldest first.
-    func more() async {
-        guard !loading, !atEnd else { return }
+    /// `again`: also at the end, which stays the end meanwhile.
+    func more(again: Bool = false) async {
+        guard !loading, again || !atEnd else { return }
         await run {
             let page = self.order == .newestFirst
                 ? try await self.page(maxID: self.oldestID)
@@ -132,7 +133,7 @@ struct FeedRef: Hashable {
         let shown = post.shown
         guard shown.replies > 0, replies[shown.id] == nil,
               let thread = try? await client.context(shown.id) else { return }
-        replies[shown.id] = thread.descendants.filter { !$0.isHidden(in: "thread") }
+        replies[shown.id] = thread.descendants
         rebuild()
     }
 
@@ -163,7 +164,10 @@ struct FeedRef: Hashable {
     }
 
     private func rebuild() {
-        entries = FeedThreads.entries(posts.filter { !$0.isHidden(in: feed.context) }, loaded: replies, order: order)
+        // Posts the reader's own filters leave out, unless they're to be shown.
+        let all = filter.reveals.muted
+        entries = FeedThreads.entries(posts.filter { all || !$0.isHidden(in: feed.context) },
+                                      loaded: all ? replies : replies.mapValues { $0.filter { !$0.isHidden(in: "thread") } }, order: order)
             .filter { filter.keeps($0.status) }
     }
 
@@ -217,11 +221,27 @@ struct FeedRef: Hashable {
 /// A local timeline or home feed, with replies directly below the posts they answer.
 struct FeedView: View {
     let feed: FeedRef
-    @AppStorage("feedOrder", store: UserDefaults(suiteName: TrendStore.appGroup)) private var order: FeedOrder = .newestFirst
+    @AppStorage("feedOrder", store: UserDefaults(suiteName: TrendStore.appGroup)) private var savedOrder: FeedOrder = .newestFirst
+    /// Picked above the feed (Mac): only until it's closed.
+    @State private var pickedOrder: FeedOrder?
+    private var order: FeedOrder { pickedOrder ?? savedOrder }
+    /// "Show all posts" above the feed (Mac): nothing covered or left out, until it's closed.
+    #if DEBUG
+    @State private var showsAll = UserDefaults.standard.string(forKey: "showsAll") == "YES"   // Debug builds: `-showsAll YES`
+    #else
+    @State private var showsAll = false
+    #endif
+    @State private var isShowing = false
     @AppStorage private var replies: Bool
     @AppStorage private var quotes: Bool
     @AppStorage private var boosts: Bool
-    private var filter: FeedFilter { FeedFilter(replies: replies, quotes: quotes, boosts: boosts) }
+    @AppStorage private var warnings: Bool
+    @AppStorage private var sensitive: Bool
+    @AppStorage private var muted: Bool
+    private var filter: FeedFilter {
+        showsAll ? .everything : FeedFilter(replies: replies, quotes: quotes, boosts: boosts,
+                                            reveals: .init(warnings: warnings, sensitive: sensitive, muted: muted))
+    }
     @Environment(PostActions.self) private var actions
     @State private var model: FeedModel?
     /// Posts whose replies are all shown, not only the first three.
@@ -267,14 +287,67 @@ struct FeedView: View {
         _replies = AppStorage(wrappedValue: true, TrendStore.feedKey("replies", home: home), store: store)
         _quotes = AppStorage(wrappedValue: true, TrendStore.feedKey("quotes", home: home), store: store)
         _boosts = AppStorage(wrappedValue: true, TrendStore.feedKey("boosts", home: home), store: store)
+        _warnings = AppStorage(wrappedValue: false, TrendStore.feedKey("warnings", home: home), store: store)
+        _sensitive = AppStorage(wrappedValue: false, TrendStore.feedKey("sensitive", home: home), store: store)
+        _muted = AppStorage(wrappedValue: false, TrendStore.feedKey("muted", home: home), store: store)
     }
 
     var body: some View {
+        #if os(macOS)
+        VStack(spacing: 0) {
+            header
+            Divider()
+            feedList
+        }
+        .onAppear { isShowing = true }
+        .onDisappear { isShowing = false }
+        #else
+        feedList
+        #endif
+    }
+
+    #if os(macOS)
+    private var header: some View {
+        HStack(spacing: 16) {
+            Picker("Order", selection: Binding(get: { order }, set: { pickedOrder = $0 })) {
+                Text("Newest first").tag(FeedOrder.newestFirst)
+                Text("Oldest first").tag(FeedOrder.oldestFirst)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            Spacer()
+            Toggle("Show all posts", isOn: $showsAll)
+                .toggleStyle(.checkbox)
+                .help("Shows everything in this feed, with nothing covered: subjects / warnings, sensitive images, muted words, and what Settings leaves out. Until the feed is closed.")
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+    }
+
+    /// Asked to go on at the top or the end.
+    private func beyond(top: Bool, pulled: Bool) {
+        guard let model, !model.loading else { return }
+        if order == .newestFirst {
+            // A pull at the top is the system's own refresh; older posts load by themselves at the end.
+            if top, !pulled { Task { await model.refresh() } }
+        } else if top {
+            if model.hasEarlier { Task { await model.earlier() } }
+        } else if model.atEnd, model.problem == nil { Task { await model.more(again: true) } }
+    }
+    #endif
+
+    private var feedList: some View {
         ScrollViewReader { proxy in
             List {
                 if let model { rows(model) } else { ProgressView().frame(maxWidth: .infinity) }
             }
             .listStyle(.plain)
+            .environment(\.reveals, filter.reveals)
+            #if os(macOS)
+            .background(FeedKeys(active: isShowing, moved: { scrolled = true }, beyond: beyond))
+            .modifier(PullToRefresh(on: order == .newestFirst) { await model?.refresh() })
+            #else
             // Earlier posts load when the finger lifts (below): rows added above it during the pull left the
             // system's spinner running out of sight.
             .refreshable { if order == .newestFirst || model?.hasEarlier != true { await model?.refresh() } }
@@ -284,6 +357,7 @@ struct FeedView: View {
                 guard old == .interacting, phase != .interacting, let pull = allowed(Pull(context.geometry)) else { return }
                 Task { if pull == .up { await model?.refresh() } else { await model?.earlier() } }
             }
+            #endif
             .onScrollGeometryChange(for: Pull?.self) { Pull($0) } action: { _, new in pulled = allowed(new) }
             .sensoryFeedback(.impact, trigger: pulled) { _, new in new != nil }
             .onChange(of: states.sent.count) { old, new in
@@ -316,8 +390,8 @@ struct FeedView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
-                    Text(feed.title).font(.headline)
-                    Text(feed.subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(feed.title).font(.app(.headline))
+                    Text(feed.subtitle).font(.app(.caption)).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -338,6 +412,7 @@ struct FeedView: View {
             }
         }
         .toolbar { ToolbarItem(placement: .primaryAction) { NewPostButton() } }
+        .textSizeButtons()
         .onAppear { actions.home = feed.account.flatMap { AccountStore.shared.reader(host: feed.host, account: $0) } }
         .onDisappear { actions.home = nil }
         .onChange(of: filter) { model?.filter = filter }
@@ -400,7 +475,7 @@ struct FeedView: View {
 
     private func question(_ position: ReadPosition) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("You stopped at another post on another device.").font(.subheadline)
+            Text("You stopped at another post on another device.").font(.app(.subheadline))
             HStack {
                 Button("Continue There") { Task { await go(to: position) } }.buttonStyle(.borderedProminent)
                 Button("Stay Here") {
@@ -431,13 +506,18 @@ struct FeedView: View {
 
     @ViewBuilder private func rows(_ model: FeedModel) -> some View {
         if model.hasEarlier, order == .oldestFirst {
-            Button("Load earlier posts") { Task { await model.earlier() } }.disabled(model.loading)
+            HStack {
+                Button("Load earlier posts") { Task { await model.earlier() } }.disabled(model.loading)
+                #if os(macOS)
+                if model.loading { ProgressView().controlSize(.small) }
+                #endif
+            }
         }
         ForEach(model.entries.filter { !hides($0) }) { entry in
             PostRow(post: listed(entry.shown), context: feed.context,
                     boostedBy: entry.status.isBoost ? entry.status.account : nil, followedTags: model.followedTags[entry.id] ?? [])
                 .id(entry.id)
-                .listRowSeparator(entry.replies.isEmpty ? .automatic : .hidden, edges: .bottom)
+                .postDivider(entry.replies.isEmpty)
                 .task(id: entry.shown.replies) { await model.loadReplies(of: entry.status) }
                 .onAppear { onScreen.insert(entry.id) }
                 .onDisappear { onScreen.remove(entry.id) }
@@ -446,13 +526,14 @@ struct FeedView: View {
             let shown = all ? replies : Array(replies.prefix(Self.shownReplies))
             ForEach(shown) { reply in
                 ReplyRow(post: listed(reply.status), depth: reply.depth)
-                    .listRowSeparator(all && reply.id == shown.last?.id ? .automatic : .hidden, edges: .bottom)
+                    .postDivider(all && reply.id == shown.last?.id)
             }
             if !all {
                 let more = replies.count - shown.count
                 Button("Show \(more) more \(more == 1 ? "reply" : "replies")") { unfolded.insert(entry.id) }
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .padding(.leading, 16)
+                    .postDivider()
             }
         }
         if let problem = model.problem {
@@ -470,7 +551,13 @@ struct FeedView: View {
         } else if order == .oldestFirst {
             VStack(spacing: 2) {
                 Text("You're up to date.")
-                Text(pulled == .up ? "Let go to check for new posts" : "Swipe up to check for new posts").font(.caption).accessibilityHidden(true)
+                #if os(macOS)
+                Text("Swipe up or press ↓ to check for new posts").font(.app(.caption)).accessibilityHidden(true)
+                    .opacity(model.loading ? 0 : 1)
+                    .overlay { if model.loading { ProgressView().controlSize(.small) } }   // the same height, or the list jumps
+                #else
+                Text(pulled == .up ? "Let go to check for new posts" : "Swipe up to check for new posts").font(.app(.caption)).accessibilityHidden(true)
+                #endif
             }
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
@@ -501,3 +588,14 @@ struct ReplyRow: View {
         .padding(.leading, CGFloat(min(depth, 4)) * 12)
     }
 }
+
+#if os(macOS)
+/// The system's pull to refresh, only where it does something.
+private struct PullToRefresh: ViewModifier {
+    let on: Bool
+    let refresh: @Sendable () async -> Void
+    func body(content: Content) -> some View {
+        if on { content.refreshable(action: refresh) } else { content }
+    }
+}
+#endif

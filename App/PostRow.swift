@@ -105,8 +105,13 @@ extension EnvironmentValues {
     @Entry var openPost = OpenPostAction()
 }
 
-/// A post in a feed or thread. Content warnings are folded behind their text and sensitive images
-/// covered until tapped (BN). Tapping the post opens its page.
+extension EnvironmentValues {
+    /// What posts show without a tap (Settings, or "Show all posts").
+    @Entry var reveals = FeedFilter.Reveals()
+}
+
+/// A post in a feed or thread. Texts with a subject / warning are folded behind it and sensitive images
+/// covered until tapped (BN), unless `reveals` says otherwise. Tapping the post opens its page.
 struct PostRow: View {
     let post: ListedPost
     /// The post page's own post: larger, full text with links, not a button.
@@ -118,6 +123,7 @@ struct PostRow: View {
     /// The followed hashtags it's in a home feed for, when its author isn't followed (user, 2026-12-24).
     var followedTags: [String] = []
     @State private var revealed = false
+    @Environment(\.reveals) private var reveals
     @Environment(\.openPost) private var openPost
     @Environment(\.openPerson) private var openPerson
 
@@ -133,13 +139,15 @@ struct PostRow: View {
     }
 
     private var status: Status { post.status }
-    /// The content warning, or the names of the reader's own filters it matches.
+    /// The subject / warning, and the names of the reader's own filters that fold it.
     private var warning: String {
-        if !status.spoilerText.isEmpty { return status.spoilerText }
-        let filters = status.warnings(in: context)
-        return filters.isEmpty ? "" : "Filtered: " + filters.joined(separator: ", ")
+        let filters = reveals.muted ? [] : status.warnings(in: context)
+        return [status.spoilerText, filters.isEmpty ? "" : "Filtered: " + filters.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: "\n")
     }
     private var warned: Bool { !warning.isEmpty }
+    /// Something folds the text until it's tapped.
+    private var folds: Bool { !status.spoilerText.isEmpty && !reveals.warnings || !reveals.muted && !status.warnings(in: context).isEmpty }
+    private var covers: Bool { status.sensitive && !reveals.sensitive || !reveals.muted && !status.blurs(in: context).isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -154,10 +162,11 @@ struct PostRow: View {
             if full {
                 VStack(alignment: .leading, spacing: 6) {
                     header
-                    if warned { Text(warning).font(.headline); warningButton }
-                    if !warned || revealed {
-                        if let title = status.title { Text(title).font(.title2.bold()).textSelection(.enabled) }
-                        Text(status.richText).font(.title3).textSelection(.enabled)
+                    if warned { Text(warning).font(.app(.headline)) }
+                    if folds { warningButton }
+                    if !folds || revealed {
+                        if let title = status.title { Text(title).font(.app(.title2).bold()).textSelection(.enabled) }
+                        Text(status.richText).font(.app(.title3)).textSelection(.enabled)
                             .opensLinks(of: post)
                     }
                 }
@@ -166,17 +175,17 @@ struct PostRow: View {
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     header
-                    if warned { Text(warning).font(.headline) }
-                    if !warned || revealed {
-                        if let title = status.title { Text(title).font(.headline) }
+                    if warned { Text(warning).font(.app(.headline)) }
+                    if !folds || revealed {
+                        if let title = status.title { Text(title).font(.app(.headline)) }
                         Text(status.richText).lineLimit(12).opensLinks(of: post)
                     }
                 }
                 .opensOnTap(inside: opensPerson) { openPost(post) }
                 .accessibilityAction(named: "Profile") { openPerson.open(post.person) }
-                if warned { warningButton }
+                if folds { warningButton }
             }
-            if !warned || revealed { attachments }
+            if !folds || revealed { attachments }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -185,11 +194,11 @@ struct PostRow: View {
         VStack(alignment: .leading, spacing: 3) {
             if !followedTags.isEmpty {
                 Label { Text(FollowedTags.line(followedTags)).opensLinks(of: post) } icon: { Image(systemName: "number") }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.app(.caption)).foregroundStyle(.secondary)
             }
             if let boostedBy {
                 Label("Boosted by \(boostedBy.name)", systemImage: "arrow.2.squarepath")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.app(.caption)).foregroundStyle(.secondary)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("post")) } action: { boosterArea = $0 }
             }
             HStack(alignment: .top, spacing: 8) {
@@ -200,16 +209,16 @@ struct PostRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(status.account.name).font(.subheadline.weight(.semibold))
+                    Text(status.account.name).font(.app(.subheadline).weight(.semibold))
                     Text(full ? post.author : "\(post.author) · \(status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.app(.caption)).foregroundStyle(.secondary)
                 }
                 .modifier(NameButton(on: full) { openPerson.open(post.person) })
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("post")) } action: { nameArea = $0 }
             if status.isReply {
                 Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.app(.caption)).foregroundStyle(.secondary)
                     .accessibilityLabel(CloudSpeech.spokenReplyLine(post.repliedTo))
             }
         }
@@ -218,13 +227,13 @@ struct PostRow: View {
     private var warningButton: some View {
         Button(revealed ? "Hide post" : "Show post") { revealed.toggle() }
             .buttonStyle(.bordered)
-            .font(.subheadline)
-            .accessibilityHint("Content warning: \(warning)")
+            .font(.app(.subheadline))
+            .accessibilityHint("Subject / warning: \(warning)")
     }
 
     @ViewBuilder private var attachments: some View {
         if !status.images.isEmpty {
-            if status.sensitive && !revealed {
+            if covers && !revealed {
                 Button { revealed = true } label: {
                     Label(status.images.count == 1 ? "Show sensitive \(PostImage.count(status.images).dropFirst(2))" : "Show sensitive content: \(PostImage.count(status.images))",
                           systemImage: "eye.slash")
@@ -237,15 +246,15 @@ struct PostRow: View {
             }
         }
         if let note = status.otherMediaNote {
-            Label(note, systemImage: "paperclip").font(.caption).foregroundStyle(.secondary)
+            Label(note, systemImage: "paperclip").font(.app(.caption)).foregroundStyle(.secondary)
         }
         if status.isQuote {
             VStack(alignment: .leading, spacing: 3) {
                 Label(CloudSpeech.quoteLine(post.quoted), systemImage: "quote.opening")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.app(.caption)).foregroundStyle(.secondary)
                     .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
                 if let text = status.quote?.quotedRichText ?? status.quote?.quotedText.map({ AttributedString($0) }), !text.characters.isEmpty {
-                    Text(text).opensLinks(of: post).font(.subheadline).lineLimit(full ? nil : 4)
+                    Text(text).opensLinks(of: post).font(.app(.subheadline)).lineLimit(full ? nil : 4)
                 }
             }
             .padding(8)
@@ -258,14 +267,14 @@ struct PostRow: View {
                     LabeledContent(option.title, value: option.votes.map { $0.formatted() } ?? "")
                 }
                 Text("\(poll.votes.formatted()) \(poll.votes == 1 ? "vote" : "votes")\(poll.expired ? " · Poll ended" : "")")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.app(.caption)).foregroundStyle(.secondary)
             }
-            .font(.subheadline)
+            .font(.app(.subheadline))
             .frame(maxWidth: 560)
         }
         if let card = status.card, !card.title.isEmpty, let url = URL(string: card.url), ["https", "http"].contains(url.scheme) {
             Link(destination: url) {
-                Label(card.title, systemImage: "link").font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
+                Label(card.title, systemImage: "link").font(.app(.subheadline)).lineLimit(2).multilineTextAlignment(.leading)
             }
             .buttonStyle(.borderless)
         }

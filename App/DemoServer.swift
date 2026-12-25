@@ -99,7 +99,7 @@ nonisolated final class DemoServer: URLProtocol {
             return "[" + ids.suffix(page > 0 && items["max_id"] != nil ? page : 40).reversed().compactMap { status("\($0)", me) }.joined(separator: ",") + "]"
         case "timelines":
             return query.contains("max_id") || query.contains("min_id") ? "[]"
-                : "[" + (made.filter { $0.parent.isEmpty }.reversed().map(\.json) + ["104", "103", "102", "101"].compactMap { status($0, me) }).joined(separator: ",") + "]"
+                : "[" + (made.filter { $0.parent.isEmpty }.reversed().map(\.json) + ["104", "103", "102", "101", "99", "98"].compactMap { status($0, me) }).joined(separator: ",") + "]"
         case "statuses" where parts.count == 4: return made.first { $0.id == parts[3] }?.json ?? status(parts[3], me)
         case "statuses" where parts.last == "source":
             guard let one = made.first(where: { $0.id == parts[3] }), let s = try? JSONSerialization.jsonObject(with: Data(one.json.utf8)) as? [String: Any] else { return nil }
@@ -212,7 +212,8 @@ nonisolated final class DemoServer: URLProtocol {
 
     private static func status(_ id: String, _ me: String) -> String? {
         let posts = ["101": ("dana@far.example", "A walk by the river #Photography", "public"), "102": ("carl", "Quiet morning at the desk.", "public"),
-                     "103": ("dana@far.example", "Second post by Dana.", "public"), "104": ("carl", #"For followers only, and <a href=\"https://far.example/@dana\" class=\"u-url mention\">@<span>dana</span></a>."#, "private")]
+                     "103": ("dana@far.example", "Second post by Dana.", "public"), "104": ("carl", #"For followers only, and <a href=\"https://far.example/@dana\" class=\"u-url mention\">@<span>dana</span></a>."#, "private"),
+                     "99": ("carl", "Soup with a tall ladle.", "public"), "98": ("carl", "A post about marmalade.", "public")]
         let made300 = id.hasPrefix("3") && id.count == 3 ? ("dana@far.example", "River note \(id).", "public") : nil
         guard let (acct, text, visibility) = posts[id] ?? made300, !on.contains("\(me) mute \(acct)"), !on.contains("\(me) block \(acct)") else { return nil }
         func has(_ what: String) -> Bool { on.contains("\(me) \(what) \(id)") }
@@ -221,9 +222,11 @@ nonisolated final class DemoServer: URLProtocol {
         }
         // Plays the file given with `-demoVideo <path>`.
         let film = #"{"type":"video","url":"https://\#(host)/video.mp4","preview_url":"https://\#(host)/img/640x360.png","description":"Waves on a beach.","meta":{"original":{"duration":12.4},"small":{"aspect":1.7778}}}"#
-        let media = id == "102" ? [image(1600, 900, #""A desk by the window with a cup of tea.""#), image(900, 1600, "null"), image(1200, 1200, #""A cat asleep on the keyboard.""#)] : id == "103" ? [film] : []
+        let media = id == "102" ? [image(1600, 900, #""A desk by the window with a cup of tea.""#), image(900, 1600, "null"), image(1200, 1200, #""A cat asleep on the keyboard.""#)] : id == "103" ? [film] : id == "99" ? [image(600, 2400, #""A very tall ladle.""#)] : []
+        // 99 has a subject and a sensitive photo; 98 is left out by a filter of the account.
+        let covered = id == "99" ? #""spoiler_text":"Dinner","sensitive":true,"# : id == "98" && !me.isEmpty ? #""filtered":[{"filter":{"title":"Marmalade","filter_action":"hide","context":["home","thread"]}}],"# : ""
         let link = acct.contains("@") ? "https://far.example/@dana/\(id)" : "https://\(host)/@\(acct)/\(id)"
-        return #"{"id":"\#(id)","created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(id == "104" ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
+        return #"{"id":"\#(id)",\#(covered)"created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(id == "104" ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
     }
 }
 #endif

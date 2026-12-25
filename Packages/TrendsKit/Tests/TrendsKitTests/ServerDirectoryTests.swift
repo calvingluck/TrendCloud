@@ -98,3 +98,12 @@ private func hosts(_ f: ServerDirectory.Filter) -> [String] { list.matching(f).m
     // Four are left out whatever the setting (CM).
     #expect(MisskeyClient.alwaysLeftOut.isSubset(of: MisskeyClient.adultTags) && TrendRefresher(servers: [], counter: WordCounter()).blockedTags == ["loli", "lolicon", "shota", "cub"])
 }
+
+@Test func aServersOwnCapitalsBeatAGuess() throws {
+    // Decoded, as guesses come from the system's dictionaries.
+    let empty = try JSONSerialization.jsonObject(with: JSONEncoder().encode(HashtagCasing())) as! [String: Any]
+    let data = try JSONSerialization.data(withJSONObject: empty.merging(["guesses": ["riverwalk": "Riverwalk", "silentsunday": "SilentSunday"]]) { $1 })
+    let casing = try JSONDecoder().decode(HashtagCasing.self, from: data)
+    #expect(casing.display("RiverWalk", fallback: "RiverWalk") == "RiverWalk" && casing.display("riverwalk", fallback: "riverwalk") == "Riverwalk")
+    #expect(casing.display("Silentsunday", fallback: "Silentsunday") == "SilentSunday")
+}

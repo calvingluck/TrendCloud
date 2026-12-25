@@ -43,6 +43,22 @@ private func post(_ id: String, by author: String = "x", _ content: String = "",
     #expect(kept(FeedFilter(replies: false)) == ["1", "3", "4"])
     #expect(kept(FeedFilter(quotes: false)) == ["1", "2", "4"])
     #expect(kept(FeedFilter(boosts: false)) == ["1", "2", "3"])
+    // What's covered doesn't change what's listed.
+    #expect(kept(.everything) == ["1", "2", "3", "4"] && !FeedFilter().reveals.muted && FeedFilter.everything.reveals.muted)
+    let blurred = try post("5", extra: #","filtered":[{"filter":{"title":"Spiders","filter_action":"blur","context":["home"]}}]"#)
+    #expect(blurred.blurs(in: "home") == ["Spiders"] && blurred.blurs(in: "public").isEmpty && blurred.warnings(in: "home").isEmpty)
+}
+
+@Test func arrowsGoOnePostAtATime() {
+    let rows: [ClosedRange<CGFloat>] = [0...30, 30...130, 130...1500, 1500...1600]
+    #expect(PostSteps.next(rows, seen: 0...500, down: true) == 30)
+    #expect(PostSteps.next(rows, seen: 30...530, down: true) == 130)
+    // A tall post: by window.
+    #expect(PostSteps.next(rows, seen: 130...630, down: true) == 580)
+    #expect(PostSteps.next(rows, seen: 1500...2000, down: false) == 1050)
+    #expect(PostSteps.next(rows, seen: 130...630, down: false) == 30)
+    #expect(PostSteps.next(rows, seen: 0...500, down: false) == nil)
+    #expect(PostSteps.next([0...900], seen: 0...500, down: true) == 450 && PostSteps.next([0...400], seen: 0...500, down: true) == nil)
 }
 
 @Test func draftsKeepTheirPhotosAndVideo() throws {

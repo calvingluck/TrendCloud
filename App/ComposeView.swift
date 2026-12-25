@@ -4,7 +4,7 @@ import SwiftUI
 import TrendsKit
 import UniformTypeIdentifiers
 
-/// Writes a reply (BL) or a new post, or changes a post: text, language, content warning, who sees it, and photos or a video with alt text.
+/// Writes a reply (BL) or a new post, or changes a post: text, language, subject / warning, who sees it, and photos or a video with alt text.
 struct ComposeView: View {
     let request: PostActions.ComposeRequest
     let actions: PostActions
@@ -112,8 +112,8 @@ struct ComposeView: View {
                 Section {
                     if let post = request.post {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Replying to \(post.author)").font(.subheadline.weight(.semibold))
-                            Text(post.status.previewText).font(.subheadline).lineLimit(3).foregroundStyle(.secondary)
+                            Text("Replying to \(post.author)").font(.app(.subheadline).weight(.semibold))
+                            Text(post.status.previewText).font(.app(.subheadline)).lineLimit(3).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
                     } else if editing == nil, !drafts.isEmpty, !changed {
@@ -144,7 +144,7 @@ struct ComposeView: View {
                         .foregroundStyle(left < 0 && count == 0 ? Color.red : .secondary)
                 }
                 Section {
-                    Toggle("Content warning", isOn: $hasWarning)
+                    Toggle("Subject / warning", isOn: $hasWarning)
                     if hasWarning { TextField(isReply ? "What the reply is about" : "What the post is about", text: $warning) }
                     if editing?.status.sensitive == true, usedWarning.isEmpty, !photos.isEmpty {
                         Toggle(hasVideo ? "Cover the video until it's tapped" : "Cover the photos until they're tapped", isOn: $sensitive)
@@ -312,17 +312,17 @@ struct ComposeView: View {
                             .focused($writing, equals: .alt(photo.id))
                             .onChange(of: photo.alt) { _, new in if new.count > limits.altText { photo.alt = String(new.prefix(limits.altText)) } }
                         if photo.alt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Label("No alt text yet", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.secondary)
+                            Label("No alt text yet", systemImage: "exclamationmark.triangle").font(.app(.caption)).foregroundStyle(.secondary)
                         }
                         if let video = photo.video {
                             Text("\(Duration.seconds(video.seconds.rounded()).formatted(.time(pattern: .minuteSecond))) · \(video.bytes.formatted(.byteCount(style: .file)))")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.app(.caption)).foregroundStyle(.secondary)
                         }
                         Button("Remove \(photo.noun.capitalized)", role: .destructive) {
                             deleteFile(photo)
                             photos.removeAll { $0.id == photo.id }
                         }
-                            .font(.caption).buttonStyle(.borderless)
+                            .font(.app(.caption)).buttonStyle(.borderless)
                     }
                 }
             }
@@ -556,11 +556,11 @@ private struct ThreadPreview: View {
             Section {
                 ForEach(Array(posts.enumerated()), id: \.offset) { n, text in
                     VStack(alignment: .leading, spacing: 6) {
-                        if !warning.isEmpty { Text(warning).font(.headline) }
+                        if !warning.isEmpty { Text(warning).font(.app(.headline)) }
                         Text(text)
                         Text(["\(n + 1) of \(posts.count)", visibility(n).name, "\(ReplyText.length(text, warning: warning, limits: limits).formatted()) characters", n == 0 ? media : nil]
                             .compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.app(.caption)).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
@@ -604,7 +604,7 @@ private struct DraftsView: View {
                         Text(text.isEmpty ? "No text yet" : text).lineLimit(3)
                         Text(["@" + draft.account, media(draft), draft.saved.formatted(date: .abbreviated, time: .shortened)]
                             .compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.app(.caption)).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())

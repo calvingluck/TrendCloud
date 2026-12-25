@@ -43,7 +43,10 @@ struct ImagesPage: View {
                             } else {
                                 WideImage(image: image, place: place, page: page) { on in
                                     if on { zoomed = index } else if zoomed == index { zoomed = nil }
+                                } resized: { anchor in
+                                    withAnimation(.snappy) { proxy.scrollTo("image \(index)", anchor: anchor) }
                                 }
+                                .id("image \(index)")
                                 .zIndex(1)   // over its own alt text
                             }
                             if let alt = image.altText { altText(alt, index) }
@@ -92,31 +95,39 @@ private struct WideImage: View {
     /// The visible part of the page, in the window.
     let page: CGRect
     let zooms: (Bool) -> Void
+    /// Its height on the page changed: scroll so that it lines up there (nil: only into view).
+    let resized: (UnitPoint?) -> Void
     @State private var loaded: CGImage?
     @State private var failed = false
     @State private var tries = 0
 
     @State private var zoom = Zoom()
+    /// Its width as a part of the page's: less than 1 after pinching a tall photo smaller (user, 2026-12-25).
+    @State private var fit: CGFloat = 1
     /// The zoom when a pinch or drag began, and how far the finger had moved by then.
     @State private var pinchStart: Zoom?
     @State private var dragStart: (zoom: Zoom, moved: CGSize)?
     /// These also end when the system interrupts a gesture.
     @GestureState private var pinching = false
     @GestureState private var dragging = false
+    /// The row it's in, as wide as the page, in the window.
+    @State private var row = CGRect.zero
     /// Its place on the page without zoom, in the window.
-    @State private var frame = CGRect.zero
+    private var frame: CGRect { CGRect(x: row.midX - row.width * fit / 2, y: row.minY, width: row.width * fit, height: row.height) }
+    private var least: CGFloat { Resting.least(fullHeight: row.height / fit, page: page) / fit }
 
     var body: some View {
         Group {
             if let loaded {
                 Image(decorative: loaded, scale: 1).resizable().scaledToFit()
+                    .frame(width: fit < 1 ? row.width * fit : nil)
                     .accessibilityElement()
                     .accessibilityLabel(place + image.spoken)
-                    .accessibilityValue(zoom.isOn ? "Zoomed in" : "")
+                    .accessibilityValue(zoom.isOn ? "Zoomed in" : fit < 1 ? "Zoomed out" : "")
                     .accessibilityAddTraits(.isImage)
                     .accessibilityZoomAction { action in
                         let to = action.direction == .zoomIn ? zoom.scale * 1.5 : zoom.scale / 1.5
-                        settle(zoom.zoomed(to: to, at: CGPoint(x: frame.width / 2, y: frame.height / 2), in: frame.size))
+                        settle(zoom.zoomed(to: to, at: CGPoint(x: frame.width / 2, y: frame.height / 2), in: frame.size, least: least))
                     }
                     .scaleEffect(zoom.scale)
                     .offset(zoom.offset)
@@ -135,8 +146,8 @@ private struct WideImage: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-        .onChange(of: page.size) { settle(Zoom()) }   // turned or resized
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { row = $0 }
+        .onChange(of: page.size) { settle(Zoom()) }   // turned or resized; a smaller size stays
         .onChange(of: zoom.isOn || pinching) { _, on in zooms(on) }
         .onChange(of: pinching) { _, on in if !on { pinchStart = nil; settle(zoom) } }
         .onChange(of: dragging) { _, on in if !on, dragStart != nil { dragStart = nil; if !pinching { settle(zoom) } } }
@@ -158,7 +169,7 @@ private struct WideImage: View {
             .onChanged { value in
                 let start = pinchStart ?? zoom
                 pinchStart = start
-                zoom = start.zoomed(to: start.scale * value.magnification, at: value.startLocation, in: frame.size)
+                zoom = start.zoomed(to: start.scale * value.magnification, at: value.startLocation, in: frame.size, least: least)
             }
     }
 
@@ -179,16 +190,21 @@ private struct WideImage: View {
             }
     }
 
-    /// In at the tapped spot, or back out.
+    /// In at the tapped spot, or back to the page's width.
     private var doubleTap: some Gesture {
         SpatialTapGesture(count: 2).onEnded { tap in
-            settle(zoom.isOn ? Zoom() : zoom.zoomed(to: Zoom.step, at: tap.location, in: frame.size))
+            settle(zoom.isOn ? Zoom() : fit < 1 ? Zoom(scale: 1 / fit) : zoom.zoomed(to: Zoom.step, at: tap.location, in: frame.size))
         }
     }
 
     private func settle(_ to: Zoom, animated: Bool = true) {
-        let rest = to.settled(place: frame, page: page)
-        withAnimation(animated ? .snappy : nil) { zoom = rest }
+        let rest = Resting(to, fit: fit, place: frame, page: page), was = fit, now = frame
+        withAnimation(animated ? .snappy : nil) { zoom = rest.zoom; fit = rest.fit }
+        guard rest.fit != was, !rest.zoom.isOn else { return }
+        // The part of the photo in the middle of the page stays there.
+        let height = now.height * rest.fit / was, seen = now.height * to.scale
+        let part = (page.midY - (now.midY + to.offset.height - seen / 2)) / seen
+        resized(height <= page.height ? nil : UnitPoint(x: 0.5, y: min(max((page.height / 2 - part * height) / (page.height - height), 0), 1)))
     }
 }
 

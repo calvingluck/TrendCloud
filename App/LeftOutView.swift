@@ -56,14 +56,14 @@ struct LeftOutView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("#" + tag.name)
             Text("\(tag.accounts.formatted()) account\(tag.accounts == 1 ? "" : "s") · \(tag.servers.joined(separator: ", "))")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.app(.caption)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }
 
     private func names(_ title: String, _ tags: Set<String>) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.app(.caption)).foregroundStyle(.secondary)
             Text(tags.sorted().map { "#" + $0 }.joined(separator: "  "))
         }
         .accessibilityElement(children: .combine)

@@ -19,7 +19,7 @@ struct SourcesView: View {
                 Section {
                     if platforms[host] != .misskey {
                         NavigationLink(value: FeedRef(host: host)) {
-                            Label("Local timeline", systemImage: "person.3")
+                            Label("Local timeline", systemImage: "person.3").rowLabel()
                         }
                         .accessibilityLabel("Local timeline, \(host)")
                     }
@@ -41,7 +41,7 @@ struct SourcesView: View {
                     .accessibilityLabel("Count trends from \(host)")
                 } header: {
                     HStack {
-                        Text(host).font(.headline).textCase(nil).foregroundStyle(.primary)
+                        Text(host).font(.app(.headline)).textCase(nil).foregroundStyle(.primary)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
                         Menu {
@@ -104,7 +104,7 @@ struct SourcesView: View {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("@" + account.username)
-                    Text("Home feed").font(.caption).foregroundStyle(.secondary)
+                    Text("Home feed").font(.app(.caption)).foregroundStyle(.secondary)
                 }
             } icon: {
                 AsyncImage(url: account.avatar.flatMap(URL.init)) { $0.resizable().scaledToFill() } placeholder: {

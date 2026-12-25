@@ -30,7 +30,7 @@ struct TrendCloudApp: App {
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])   // a widget link reuses this window
         }
         #if os(macOS)
-        .commands { PostCommands() }
+        .commands { PostCommands(); TextSizeCommands() }
         #endif
         #if os(macOS)
         // Each post in its own window (BK).
@@ -42,6 +42,7 @@ struct TrendCloudApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .followsTextSize()
                 .frame(minWidth: 460, minHeight: 560)
         }
         #endif
@@ -69,6 +70,7 @@ private struct PostWindow: View {
         .environment(\.openImages, OpenImagesAction { path.append($0) })
         .environment(\.openPerson, OpenPersonAction { path.append($0) })
             .postActions(actions)
+            .followsTextSize()
             .frame(minWidth: 360, minHeight: 300)
     }
 }
@@ -143,7 +145,7 @@ struct ContentView: View {
             .navigationDestination(for: FeedRef.self) { FeedView(feed: $0) }
             .navigationDestination(for: BrowseServersRef.self) { _ in BrowseServersView() }
             .navigationDestination(for: DirectoryServer.self) { ServerPage(server: $0) }
-            .navigationDestination(for: LeftOutRef.self) { _ in LeftOutView() }
+            .navigationDestination(for: LeftOutRef.self) { _ in LeftOutView().textSizeButtons() }
             .navigationDestination(for: PostRef.self) { PostView(ref: $0) }
             .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) { hide($0) } }
             .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }
@@ -160,6 +162,7 @@ struct ContentView: View {
                 }
                 #endif
             }
+            .textSizeButtons()
             .sheet(isPresented: $showingSettings) {
                 SettingsView().environment(model)
             }
@@ -170,6 +173,7 @@ struct ContentView: View {
         .environment(\.openImages, OpenImagesAction { path.append($0) })
         .environment(\.openPerson, OpenPersonAction { path.append($0) })
         .postActions(actions)
+        .followsTextSize()
         .task {
             if !AccountStore.isDemo { await model.refreshIfDue() }
             #if DEBUG
@@ -285,22 +289,22 @@ struct ContentView: View {
     @ViewBuilder private func cloud(_ snapshot: TrendSnapshot) -> some View {
         let items = snapshot.top(40)
         VStack(spacing: 12) {
-            CloudView(items: items, intro: intro(snapshot), style: cloudStyle) { path.append($0) }
+            CloudView(items: items, intro: intro(snapshot), minFont: 12 * TextSize.shared.scale, maxFont: 36 * TextSize.shared.scale, style: cloudStyle) { path.append($0) }
             ForEach(notes(snapshot), id: \.self) { note in
                 Text(note)
-                    .font(.footnote)
+                    .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityHidden(true)   // already in the intro
             }
             if offersWeek(snapshot) {
                 Button(CloudSpeech.showSevenDays) { windowHours = 168 }
-                    .font(.footnote.weight(.semibold))
+                    .font(.app(.footnote).weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if leftOut > 0 {
                 NavigationLink(CloudSpeech.leftOut(leftOut), value: LeftOutRef())
-                    .font(.footnote.weight(.semibold))
+                    .font(.app(.footnote).weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -328,7 +332,7 @@ struct ContentView: View {
     private func undoBanner(_ item: TrendSnapshot.Item) -> some View {
         HStack {
             Text(speech.hidden(item))
-                .font(.subheadline)
+                .font(.app(.subheadline))
             Spacer()
             Button("Undo") {
                 model.unhide(item)

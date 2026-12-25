@@ -26,6 +26,12 @@ struct SettingsView: View {
     @AppStorage(TrendStore.feedKey("boosts", home: true), store: group) private var homeBoosts = true
     @AppStorage(TrendStore.feedKey("replies", home: false), store: group) private var localReplies = true
     @AppStorage(TrendStore.feedKey("quotes", home: false), store: group) private var localQuotes = true
+    @AppStorage(TrendStore.feedKey("warnings", home: true), store: group) private var homeWarnings = false
+    @AppStorage(TrendStore.feedKey("sensitive", home: true), store: group) private var homeSensitive = false
+    @AppStorage(TrendStore.feedKey("muted", home: true), store: group) private var homeMuted = false
+    @AppStorage(TrendStore.feedKey("warnings", home: false), store: group) private var localWarnings = false
+    @AppStorage(TrendStore.feedKey("sensitive", home: false), store: group) private var localSensitive = false
+    @AppStorage(TrendStore.feedKey("muted", home: false), store: group) private var localMuted = false
     @AppStorage("feedOrder", store: group) private var feedOrder: FeedOrder = .newestFirst
     @AppStorage("listNonIndexable", store: group) private var listNonIndexable = false
     @AppStorage(TrendStore.missingAltKey(.mastodon), store: group) private var outlineFediverse = false
@@ -102,17 +108,21 @@ struct SettingsView: View {
                     Toggle("Boosts", isOn: $homeBoosts)
                     Toggle("Replies", isOn: $homeReplies)
                     Toggle("Quote posts", isOn: $homeQuotes)
+                    reveals($homeWarnings, $homeSensitive, $homeMuted)
                 } header: {
                     Text("Include in Home Feeds")
+                } footer: {
+                    Text(Self.revealsNote)
                 }
 
                 Section {
                     Toggle("Replies", isOn: $localReplies)
                     Toggle("Quote posts", isOn: $localQuotes)
+                    reveals($localWarnings, $localSensitive, $localMuted)
                 } header: {
                     Text("Include in Local Timelines")
                 } footer: {
-                    Text("Replies below the post they answer are always shown.")
+                    Text("Replies below the post they answer are always shown. " + Self.revealsNote)
                 }
 
                 Section {
@@ -172,6 +182,14 @@ struct SettingsView: View {
         .onDisappear { Task { await model.refreshIfSettingsChanged() } }
     }
 
+    /// Reasons a feed covers a post or part of it (user, 2026-12-25).
+    @ViewBuilder private func reveals(_ warnings: Binding<Bool>, _ sensitive: Binding<Bool>, _ muted: Binding<Bool>) -> some View {
+        Toggle("Posts with a subject / warning", isOn: warnings)
+        Toggle("Sensitive images", isOn: sensitive)
+        Toggle("Muted words", isOn: muted)
+    }
+    private static let revealsNote = "Posts with a subject / warning and sensitive images are always listed; when these are off, they're covered until you tap them. Muted words are the filters of your account on its server, which cover posts or leave them out."
+
     /// The added platforms whose trends nobody reviews.
     private var unreviewed: String {
         [(ServerPlatform.friendica, "Friendica"), (.misskey, "Misskey")].filter { platforms.values.contains($0.0) }.map(\.1).joined(separator: " and ")
@@ -182,7 +200,7 @@ struct SettingsView: View {
             Toggle(isOn: $lemmyOn) {
                 VStack(alignment: .leading) {
                     Text("Lemmy")
-                    Text("Top posts of the day from \(lemmyServer)").font(.caption).foregroundStyle(.secondary)
+                    Text("Top posts of the day from \(lemmyServer)").font(.app(.caption)).foregroundStyle(.secondary)
                 }
             }
             if lemmyOn {

@@ -34,3 +34,22 @@ private func spot(_ p: CGPoint, _ z: Zoom) -> CGPoint {
     #expect(held.settled(place: place, page: page) == held)
     #expect(Zoom(scale: 20).settled(place: place, page: page).scale == Zoom.most)
 }
+
+@Test func aTallImageStaysSmaller() {
+    let tall = CGRect(x: 0, y: 0, width: 400, height: 1600)   // twice the page
+    // Pinched to 70%: stays there, and the page scrolls on.
+    let some = Resting(Zoom(scale: 0.7), fit: 1, place: tall, page: page)
+    #expect(abs(some.fit - 0.7) < 0.001 && some.zoom == Zoom())
+    // Further: no smaller than wholly on the page.
+    let whole = Resting(Zoom(scale: 0.5), fit: 0.7, place: CGRect(x: 60, y: 0, width: 280, height: 1120), page: page)
+    #expect(abs(whole.fit - 0.5) < 0.001 && whole.zoom == Zoom())
+    // Out again in steps, and past the page's width into a real zoom.
+    let half = CGRect(x: 100, y: 0, width: 200, height: 800)
+    #expect(abs(Resting(Zoom(scale: 1.5), fit: 0.5, place: half, page: page).fit - 0.75) < 0.001)
+    let large = Resting(Zoom(scale: 4), fit: 0.5, place: half, page: page)
+    #expect(large.fit == 1 && large.zoom.scale == 2)
+    // The middle of the page shows the same spot: the image's middle.
+    #expect(abs(tall.midY + large.zoom.offset.height - 400) < 0.001)
+    // One that already fits goes back to the page's width.
+    #expect(Resting(Zoom(scale: 0.6), fit: 1, place: place, page: page) == Resting(Zoom(), fit: 1, place: place, page: page))
+}

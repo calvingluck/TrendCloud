@@ -123,7 +123,7 @@ public struct CloudSpeech: Sendable {
         switch problem {
         case .slow(let host): "\(host) didn't answer in time."
         case .needsLogin(let host): "\(host) only shows who shared it to people who are logged in."
-        case .allFiltered: "The posts that shared it are left out: bots, content warnings, or accounts that opted out of search."
+        case .allFiltered: "The posts that shared it are left out: bots, posts with a subject / warning, or accounts that opted out of search."
         case .notListed: "No server lists who shared it."
         }
     }

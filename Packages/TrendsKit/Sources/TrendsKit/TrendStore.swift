@@ -52,12 +52,8 @@ public struct TrendStore: Sendable {
         set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "hiddenNames") }
     }
 
-    /// Settings › Include in home feeds, Include in local timelines: everything unless switched off.
-    public static func feedFilter(home: Bool) -> FeedFilter {
-        func on(_ what: String) -> Bool { UserDefaults(suiteName: appGroup)?.object(forKey: feedKey(what, home: home)) as? Bool ?? true }
-        return FeedFilter(replies: on("replies"), quotes: on("quotes"), boosts: on("boosts"))
-    }
-    /// `what`: "replies", "quotes" or "boosts".
+    /// Settings › Include in home feeds, Include in local timelines. `what`: "replies", "quotes" or "boosts" (on unless
+    /// switched off), "warnings", "sensitive" or "muted" (off: covered until tapped).
     public static func feedKey(_ what: String, home: Bool) -> String { (home ? "homeFeed." : "localFeed.") + what }
 
     /// Settings › Include in cloud (decision AL): replies and quote posts, both off by default.

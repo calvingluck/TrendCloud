@@ -343,6 +343,10 @@ public struct Status: Decodable, Sendable {
     public func warnings(in context: String) -> [String] {
         shown.filtered.filter { $0.action == "warn" && $0.contexts.contains(context) }.map(\.title)
     }
+    /// The reader's filters that only cover this post's pictures and videos.
+    public func blurs(in context: String) -> [String] {
+        shown.filtered.filter { $0.action == "blur" && $0.contexts.contains(context) }.map(\.title)
+    }
 
     public init(id: String, createdAt: Date, language: String?, content: String, url: String? = nil,
                 sensitive: Bool = false, spoilerText: String = "", account: Account, tags: [StatusTag] = [],

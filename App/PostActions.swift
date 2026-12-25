@@ -493,7 +493,7 @@ struct PostActionBar: View {
                 buttons(account)
                 // Only where another server's account steps in: on the account's own server it's clear (user).
                 if let account, account.host != post.server {
-                    Text("As \(short(account))").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text("As \(short(account))").font(.app(.caption)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         .accessibilityHidden(true)
                 }
             }
@@ -509,11 +509,11 @@ struct PostActionBar: View {
     private func whole(_ account: SavedAccount?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let account {
-                Text("As \(account.handle)").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text("As \(account.handle)").font(.app(.caption)).foregroundStyle(.secondary).accessibilityHidden(true)
             }
             buttons(account)
             if !post.status.canBeBoosted {
-                Text("Only posts for everyone can be boosted.").font(.caption).foregroundStyle(.secondary)
+                Text("Only posts for everyone can be boosted.").font(.app(.caption)).foregroundStyle(.secondary)
             }
         }
     }
@@ -809,7 +809,7 @@ struct HiddenPeopleView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(entry.author)
-                        Text("\(entry.blocked ? "Blocked" : "Muted") by @\(entry.account)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(entry.blocked ? "Blocked" : "Muted") by @\(entry.account)").font(.app(.caption)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button(entry.blocked ? "Unblock" : "Unmute") { Task { await actions.undo(entry) } }
@@ -833,7 +833,7 @@ private struct PostActionsHost: ViewModifier {
             .safeAreaInset(edge: .bottom) {
                 if let notice = actions.notice {
                     HStack {
-                        Text(notice.text).font(.subheadline)
+                        Text(notice.text).font(.app(.subheadline))
                         Spacer()
                         if let undo = notice.undo { Button("Undo", action: undo).fontWeight(.semibold) }
                     }
