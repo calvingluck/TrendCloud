@@ -16,11 +16,14 @@ extension EnvironmentValues {
 }
 
 /// All images and videos of a post in its order, each as wide as the screen or window, with its alt
-/// text folded below (user, 2026-12-24). A video that was tapped starts playing.
+/// text folded below (user, 2026-12-24). Photos zoom with a pinch or a double tap. A video that was tapped starts playing.
 struct ImagesPage: View {
     let ref: ImagesRef
     @State private var unfolded: Set<Int> = []
-    @State private var height: CGFloat = 600
+    /// The visible part of the page.
+    @State private var page = CGRect(x: 0, y: 0, width: 400, height: 600)
+    /// The zoomed-in image: above the others, and the page stands still.
+    @State private var zoomed: Int?
 
     private var title: String {
         let nouns = Set(ref.images.map(\.noun))
@@ -36,17 +39,22 @@ struct ImagesPage: View {
                         VStack(alignment: .leading, spacing: 0) {
                             let place = ref.images.count > 1 ? "\(index + 1) of \(ref.images.count). " : ""
                             if image.video != nil {
-                                WideVideo(video: image, place: place, starts: index == ref.start, maxHeight: height * 0.85)
+                                WideVideo(video: image, place: place, starts: index == ref.start, maxHeight: page.height * 0.85)
                             } else {
-                                WideImage(image: image, place: place)
+                                WideImage(image: image, place: place, page: page) { on in
+                                    if on { zoomed = index } else if zoomed == index { zoomed = nil }
+                                }
+                                .zIndex(1)   // over its own alt text
                             }
                             if let alt = image.altText { altText(alt, index) }
                         }
+                        .zIndex(zoomed == index ? 1 : 0)
                         .id(index)
                     }
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if $0 > 0 { height = $0 } }
+            .scrollDisabled(zoomed != nil)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if $0.height > 0 { page = $0 } }
             .onAppear { if ref.start > 0 { proxy.scrollTo(ref.start, anchor: .top) } }
         }
         .navigationTitle(title)
@@ -81,9 +89,22 @@ struct ImagesPage: View {
 private struct WideImage: View {
     let image: PostImage
     let place: String
+    /// The visible part of the page, in the window.
+    let page: CGRect
+    let zooms: (Bool) -> Void
     @State private var loaded: CGImage?
     @State private var failed = false
     @State private var tries = 0
+
+    @State private var zoom = Zoom()
+    /// The zoom when a pinch or drag began, and how far the finger had moved by then.
+    @State private var pinchStart: Zoom?
+    @State private var dragStart: (zoom: Zoom, moved: CGSize)?
+    /// These also end when the system interrupts a gesture.
+    @GestureState private var pinching = false
+    @GestureState private var dragging = false
+    /// Its place on the page without zoom, in the window.
+    @State private var frame = CGRect.zero
 
     var body: some View {
         Group {
@@ -91,7 +112,20 @@ private struct WideImage: View {
                 Image(decorative: loaded, scale: 1).resizable().scaledToFit()
                     .accessibilityElement()
                     .accessibilityLabel(place + image.spoken)
+                    .accessibilityValue(zoom.isOn ? "Zoomed in" : "")
                     .accessibilityAddTraits(.isImage)
+                    .accessibilityZoomAction { action in
+                        let to = action.direction == .zoomIn ? zoom.scale * 1.5 : zoom.scale / 1.5
+                        settle(zoom.zoomed(to: to, at: CGPoint(x: frame.width / 2, y: frame.height / 2), in: frame.size))
+                    }
+                    .scaleEffect(zoom.scale)
+                    .offset(zoom.offset)
+                    .gesture(doubleTap)
+                    .simultaneousGesture(pinch)
+                    .simultaneousGesture(drag, isEnabled: zoom.isOn)
+                    #if os(macOS)
+                    .background { if zoom.isOn { ScrollWheel { d in settle(zoom.moved(by: d), animated: false) } } }
+                    #endif
             } else {
                 Rectangle().fill(.quaternary)
                     .aspectRatio(image.aspect ?? 4 / 3, contentMode: .fit)
@@ -101,14 +135,89 @@ private struct WideImage: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+        .onChange(of: page.size) { settle(Zoom()) }   // turned or resized
+        .onChange(of: zoom.isOn || pinching) { _, on in zooms(on) }
+        .onChange(of: pinching) { _, on in if !on { pinchStart = nil; settle(zoom) } }
+        .onChange(of: dragging) { _, on in if !on, dragStart != nil { dragStart = nil; if !pinching { settle(zoom) } } }
         .task(id: tries) {
             failed = false
-            var result = await ImageLoader.load(image.full, maxPixels: 3000)
+            // Sharp when zoomed in: Mastodon keeps photos up to about 3,840 pixels wide.
+            var result = await ImageLoader.load(image.full, maxPixels: 4096)
             // Some servers no longer have the original of an old post, only the preview.
-            if result == nil, image.full != image.url, !Task.isCancelled { result = await ImageLoader.load(image.url, maxPixels: 3000) }
+            if result == nil, image.full != image.url, !Task.isCancelled { result = await ImageLoader.load(image.url, maxPixels: 4096) }
             guard !Task.isCancelled else { return }
             loaded = result
             failed = result == nil
         }
     }
+
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .updating($pinching) { _, on, _ in on = true }
+            .onChanged { value in
+                let start = pinchStart ?? zoom
+                pinchStart = start
+                zoom = start.zoomed(to: start.scale * value.magnification, at: value.startLocation, in: frame.size)
+            }
+    }
+
+    private var drag: some Gesture {
+        DragGesture(coordinateSpace: .global)
+            .updating($dragging) { _, on, _ in on = true }
+            .onChanged { value in
+                // During a pinch only that counts; a finger left over from it goes on from there.
+                guard !pinching else { dragStart = nil; return }
+                let start = dragStart ?? (zoom, value.translation)
+                dragStart = start
+                zoom = start.zoom.moved(by: value.translation - start.moved)
+            }
+            .onEnded { value in
+                guard let start = dragStart, !pinching else { return }
+                dragStart = nil
+                settle(start.zoom.moved(by: value.predictedEndTranslation - start.moved))
+            }
+    }
+
+    /// In at the tapped spot, or back out.
+    private var doubleTap: some Gesture {
+        SpatialTapGesture(count: 2).onEnded { tap in
+            settle(zoom.isOn ? Zoom() : zoom.zoomed(to: Zoom.step, at: tap.location, in: frame.size))
+        }
+    }
+
+    private func settle(_ to: Zoom, animated: Bool = true) {
+        let rest = to.settled(place: frame, page: page)
+        withAnimation(animated ? .snappy : nil) { zoom = rest }
+    }
 }
+
+private func - (a: CGSize, b: CGSize) -> CGSize { CGSize(width: a.width - b.width, height: a.height - b.height) }
+
+#if os(macOS)
+/// Two fingers on the trackpad, or a mouse wheel, move a zoomed image.
+private struct ScrollWheel: NSViewRepresentable {
+    let moved: (CGSize) -> Void
+
+    final class Watcher {
+        var moved: (CGSize) -> Void = { _ in }
+        var monitor: Any?
+    }
+    func makeCoordinator() -> Watcher { Watcher() }
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(), watcher = context.coordinator
+        watcher.moved = moved
+        watcher.monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak view] event in
+            guard let window = view?.window, event.window === window else { return event }
+            let by: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
+            watcher.moved(CGSize(width: event.scrollingDeltaX * by, height: event.scrollingDeltaY * by))
+            return nil
+        }
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) { context.coordinator.moved = moved }
+    static func dismantleNSView(_ view: NSView, coordinator: Watcher) {
+        if let monitor = coordinator.monitor { NSEvent.removeMonitor(monitor) }
+    }
+}
+#endif
