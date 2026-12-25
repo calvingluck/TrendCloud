@@ -12,13 +12,29 @@ public enum PostThread {
     /// Each post ends with a whole sentence; one that's too long by itself is broken between words. The first web address is
     /// in the first post, for its link preview: moved there when it has a line to itself, else repeated.
     /// `namesInEach`: every post starts with all @names (private mentions, which only those people get).
+    /// Every post of a thread ends with its number, " 1/3" (user, 2026-12-24).
+    /// `sent`: posts of this thread that are out already; the numbers go on from there, and the link was in the first.
     /// Empty when the content warning leaves no room.
-    public static func split(_ text: String, warning: String = "", limits: PostLimits = .init(), firstLink: Bool = true, namesInEach: Bool = false) -> [String] {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        func fits(_ s: String) -> Bool { ReplyText.length(trimmed(s), warning: warning, limits: limits) <= limits.characters }
+    public static func split(_ text: String, warning: String = "", limits: PostLimits = .init(), sent: Int = 0, namesInEach: Bool = false) -> [String] {
+        let text = trimmed(text)
         guard !text.isEmpty, limits.characters - warning.count >= 60 else { return [] }
-        if fits(text) { return [text] }
-        let names = namesInEach ? Self.names(in: text) : []
+        if sent == 0, ReplyText.length(text, warning: warning, limits: limits) <= limits.characters { return [text] }
+        // Room for the numbers, which take more once there are 10 posts, or 100.
+        for digits in 1...3 {
+            let room = limits.characters - 2 - 2 * digits
+            let parts = split(text, firstLink: sent == 0, names: namesInEach ? names(in: text) : []) {
+                ReplyText.length(trimmed($0), warning: warning, limits: limits) <= room
+            }
+            let total = sent + parts.count
+            if String(total).count <= digits { return parts.enumerated().map { "\($1) \(sent + $0 + 1)/\(total)" } }
+        }
+        return []
+    }
+
+    /// Without its number, for the part of a thread that wasn't sent.
+    public static func unnumbered(_ post: String) -> String { post.replacing(/\ \d+\/\d+$/, with: "") }
+
+    private static func split(_ text: String, firstLink: Bool, names: [String], fits: (String) -> Bool) -> [String] {
         let plain = parts(of: text, end: "", names: names, fits: fits)
         guard firstLink, let link = links(in: text).first.map({ String(text[$0]) }), let first = plain.first, !first.contains(link) else { return plain }
         // On a line of its own it only moves.

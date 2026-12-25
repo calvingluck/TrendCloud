@@ -50,12 +50,14 @@ struct ComposeView: View {
     @State private var started = false
     /// The last post sent of a thread that stopped partway: the text goes on from there.
     @State private var continues: ListedPost?
+    /// How many of its posts are out.
+    @State private var sentPosts = 0
     @State private var asksThread = false
     @State private var showsThread = false
     /// What's sent: one post, or a thread when the text is too long for one. Empty when that can't work.
     private var posts: [String] {
-        left >= 0 || editing != nil ? [text]
-            : PostThread.split(text, warning: usedWarning, limits: limits, firstLink: continues == nil, namesInEach: visibility == .mentioned)
+        (left >= 0 && continues == nil) || editing != nil ? [text]
+            : PostThread.split(text, warning: usedWarning, limits: limits, sent: sentPosts, namesInEach: visibility == .mentioned)
     }
     @State private var photos: [Photo] = []
     @State private var picked: [PhotosPickerItem] = []
@@ -375,7 +377,7 @@ struct ComposeView: View {
     }
 
     private var threadNote: String {
-        "\(account.host) takes up to \(limits.characters.formatted()) characters in a post. Each post ends with a whole sentence. "
+        "\(account.host) takes up to \(limits.characters.formatted()) characters in a post. Each post ends with a whole sentence and its number. "
             + (continues != nil || visibility != .everyone ? "They're all \(visibility.continued.name.lowercased())." : "The first is public, the others are quiet public.")
     }
 
@@ -518,7 +520,8 @@ struct ComposeView: View {
                 if case .partly(let last, let rest) = outcome {
                     continues = last
                     names = ""
-                    text = rest.joined(separator: "\n\n")
+                    sentPosts += posts.count - rest.count
+                    text = rest.map(PostThread.unnumbered).joined(separator: "\n\n")
                     visibility = visibility.continued
                     pickedVisibility = true
                     photos.forEach(deleteFile)   // sent with the first post
