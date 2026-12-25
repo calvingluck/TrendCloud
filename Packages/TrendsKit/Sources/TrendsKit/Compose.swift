@@ -130,7 +130,7 @@ extension MastodonClient {
         var media: Media = try await send("/api/v2/media", body: body, type: "multipart/form-data; boundary=\(boundary)")
         for _ in 0..<30 where media.url == nil {
             try await Task.sleep(for: .seconds(1))
-            media = try await read("/api/v1/media/\(media.id)")
+            media = try await get("/api/v1/media/\(media.id)", [:])
         }
         guard media.url != nil else { throw ClientError.http(504) }
         return media.id

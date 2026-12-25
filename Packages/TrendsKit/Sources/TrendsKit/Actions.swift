@@ -22,8 +22,10 @@ public struct Relationship: Decodable, Sendable, Equatable {
     public let requested: Bool
     public let muting: Bool
     public let blocking: Bool
+    /// They follow the reader.
+    public let followedBy: Bool
 
-    enum CodingKeys: String, CodingKey { case id, following, requested, muting, blocking }
+    enum CodingKeys: String, CodingKey { case id, following, requested, muting, blocking, followedBy = "followed_by" }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -31,6 +33,7 @@ public struct Relationship: Decodable, Sendable, Equatable {
         requested = try c.decodeIfPresent(Bool.self, forKey: .requested) ?? false
         muting = try c.decodeIfPresent(Bool.self, forKey: .muting) ?? false
         blocking = try c.decodeIfPresent(Bool.self, forKey: .blocking) ?? false
+        followedBy = try c.decodeIfPresent(Bool.self, forKey: .followedBy) ?? false
     }
 }
 

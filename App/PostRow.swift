@@ -57,13 +57,16 @@ struct HashtagPage: View {
     }
 }
 
-/// Hashtags in a post's text open their page in Trend Cloud; other links as usual.
-private struct HashtagLinks: ViewModifier {
+/// Hashtags and people in a text open their page in Trend Cloud; other links as usual.
+private struct InnerLinks: ViewModifier {
     let host: String
+    let person: (URL) -> Person?
     @Environment(\.openTag) private var openTag
+    @Environment(\.openPerson) private var openPerson
 
     func body(content: Content) -> some View {
         content.environment(\.openURL, OpenURLAction { url in
+            if let person = person(url) { openPerson.open(person); return .handled }
             guard let name = Status.hashtag(in: url) else { return .systemAction }
             openTag.open(TagRef(name: name, host: host))
             return .handled
@@ -72,7 +75,14 @@ private struct HashtagLinks: ViewModifier {
 }
 
 extension View {
-    func opensHashtags(host: String) -> some View { modifier(HashtagLinks(host: host)) }
+    /// A post's text.
+    func opensLinks(of post: ListedPost) -> some View { modifier(InnerLinks(host: post.server) { post.person(in: $0) }) }
+    /// A profile's text, read where `reader` says.
+    func opensLinks(seenBy reader: Person) -> some View {
+        modifier(InnerLinks(host: reader.server) { link in
+            Status.mention(in: link).flatMap { Person(link: $0, server: reader.server, account: reader.account) }
+        })
+    }
 
     /// A post's text area: a tap opens the post, a tap on a link in it opens the link. (In a button,
     /// links can't be tapped.) VoiceOver: one button.
@@ -83,6 +93,8 @@ extension View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, open)
+            // Voice Control and Switch Control tap here: the author's name inside opens the profile instead.
+            .accessibilityActivationPoint(UnitPoint(x: 0.98, y: 0.98))
     }
 }
 
@@ -100,9 +112,10 @@ struct PostRow: View {
     /// Where the reader's server filters are checked: "home", "public" or "thread".
     var context = "thread"
     /// Who boosted it, in a home feed.
-    var boostedBy: String?
+    var boostedBy: Account?
     @State private var revealed = false
     @Environment(\.openPost) private var openPost
+    @Environment(\.openPerson) private var openPerson
 
     private var status: Status { post.status }
     /// The content warning, or the names of the reader's own filters it matches.
@@ -128,15 +141,16 @@ struct PostRow: View {
                 if warned { Text(warning).font(.headline); warningButton }
                 if !warned || revealed {
                     Text(status.richText).font(.title3).textSelection(.enabled)
-                        .opensHashtags(host: post.server)
+                        .opensLinks(of: post)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     header
                     if warned { Text(warning).font(.headline) }
-                    if !warned || revealed { Text(status.richText).lineLimit(12).opensHashtags(host: post.server) }
+                    if !warned || revealed { Text(status.richText).lineLimit(12).opensLinks(of: post) }
                 }
                 .opensOnTap { openPost(post) }
+                .accessibilityAction(named: "Profile") { openPerson.open(post.person) }
                 if warned { warningButton }
             }
             if !warned || revealed { attachments }
@@ -147,8 +161,9 @@ struct PostRow: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             if let boostedBy {
-                Label("Boosted by \(boostedBy)", systemImage: "arrow.2.squarepath")
+                Label("Boosted by \(boostedBy.name)", systemImage: "arrow.2.squarepath")
                     .font(.caption).foregroundStyle(.secondary)
+                    .onTapGesture { openPerson.open(post.person(boostedBy)) }
             }
             HStack(alignment: .top, spacing: 8) {
                 AsyncImage(url: status.account.avatar.flatMap(URL.init)) { $0.resizable().scaledToFill() } placeholder: {
@@ -162,7 +177,10 @@ struct PostRow: View {
                     Text(full ? post.author : "\(post.author) · \(status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                .modifier(NameButton(on: full))
             }
+            .contentShape(Rectangle())
+            .onTapGesture { openPerson.open(post.person) }
             if status.isReply {
                 Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
                     .font(.caption).foregroundStyle(.secondary)
@@ -201,7 +219,7 @@ struct PostRow: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
                 if let text = status.quote?.quotedRichText ?? status.quote?.quotedText.map({ AttributedString($0) }), !text.characters.isEmpty {
-                    Text(text).opensHashtags(host: post.server).font(.subheadline).lineLimit(full ? nil : 4)
+                    Text(text).opensLinks(of: post).font(.subheadline).lineLimit(full ? nil : 4)
                 }
             }
             .padding(8)
@@ -228,13 +246,23 @@ struct PostRow: View {
     }
 }
 
-/// The "…" menu of a post. Profile comes later.
+/// VoiceOver: a button of its own on the post's page. In a feed the whole text is one button that opens
+/// the post, and a button inside would take over its tap; "Profile" is one of its actions there.
+private struct NameButton: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on {
+            content.accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint("Opens the profile.")
+        } else { content }
+    }
+}
+
+/// The "…" menu of a post.
 struct PostMenuItems: View {
     let post: ListedPost
     /// With Reply, Boost and Favorite: when a post is pressed and held, not beside those buttons.
     var whole = false
-    @Environment(\.openURL) private var openURL
-
+    @Environment(\.openPerson) private var openPerson
     @Environment(PostActions.self) private var actions: PostActions?
 
     private var link: URL? { post.status.url.flatMap(URL.init) }
@@ -242,26 +270,21 @@ struct PostMenuItems: View {
     var body: some View {
         if let actions {
             if whole { ReactItems(post: post, actions: actions) }
-            FollowItems(post: post, actions: actions)
         }
+        Button("Profile", systemImage: "person.crop.circle") { openPerson.open(post.person) }
+        if let actions { FollowItems(person: post.person, actions: actions) }
         if let link {
             ShareLink("Share Link", item: link)
             Button("Copy Link", systemImage: "link") { Pasteboard.copy(link.absoluteString) }
         }
         Button("Copy Text", systemImage: "doc.on.doc") { Pasteboard.copy(post.status.previewText) }
         if let profile = post.status.account.url {
-            Button("Copy Link to Profile", systemImage: "person.crop.circle") { Pasteboard.copy(profile) }
+            Button("Copy Link to Profile", systemImage: "person.crop.square") { Pasteboard.copy(profile) }
         }
         if let link {
-            Menu("Open in", systemImage: "arrow.up.forward.app") {
-                ForEach(OpenApp.installed(for: post.source)) { app in
-                    Button(app.name) {
-                        OpenInModifier.open(OpenRequest(source: post.source, target: .post(link)), in: app, with: openURL)
-                    }
-                }
-            }
+            OpenInMenu(source: post.source, target: .post(link))
         }
-        if let actions { SafetyItems(post: post, actions: actions) }
+        if let actions { SafetyItems(person: post.person, post: post, actions: actions) }
     }
 }
 

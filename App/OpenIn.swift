@@ -74,6 +74,14 @@ enum OpenApp: String, CaseIterable, Identifiable {
         return parts.url ?? web
     }
 
+    /// A profile's web link as this app opens it: Mastodon through search, like pasting it; Mona like a
+    /// post's (not verified yet).
+    func url(forProfile web: URL) -> URL {
+        guard self == .mona, web.path.hasPrefix("/@"), var parts = URLComponents(url: web, resolvingAgainstBaseURL: false) else { return url(forPost: web) }
+        parts.scheme = scheme
+        return parts.url ?? web
+    }
+
     /// A hashtag's page on a server, as this app opens it.
     func url(forTag tag: String, host: String) -> URL? {
         switch self {
@@ -122,7 +130,7 @@ enum OpenApp: String, CaseIterable, Identifiable {
 
 /// Something to open once an app is known.
 struct OpenRequest: Identifiable {
-    enum Target { case post(URL), tag(String, host: String) }
+    enum Target { case post(URL), profile(URL), tag(String, host: String) }
     let id = UUID()
     let source: SourceKind
     let target: Target
@@ -160,12 +168,29 @@ struct OpenInModifier: ViewModifier {
         switch pending.target {
         case .post(let url):
             web = url; target = app.url(forPost: url)
+        case .profile(let url):
+            web = url; target = app.url(forProfile: url)
         case .tag(let tag, let host):
             web = OpenApp.browser.url(forTag: tag, host: host); target = app.url(forTag: tag, host: host)
         }
         guard let target else { return }
         openURL(target) { accepted in
             if !accepted, let web, web != target { openURL(web) }
+        }
+    }
+}
+
+/// "Open in ▸" with the installed apps, in a post's or profile's menu.
+struct OpenInMenu: View {
+    var source: SourceKind = .mastodon
+    let target: OpenRequest.Target
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Menu("Open in", systemImage: "arrow.up.forward.app") {
+            ForEach(OpenApp.installed(for: source)) { app in
+                Button(app.name) { OpenInModifier.open(OpenRequest(source: source, target: target), in: app, with: openURL) }
+            }
         }
     }
 }

@@ -62,11 +62,20 @@ nonisolated final class DemoServer: URLProtocol {
             if undo { on.remove(key) } else { on.insert(key) }
             return status(parts[3], me)
         case "accounts" where parts.last == "relationships": return "[\(relationship(query.components(separatedBy: "=").last!, me))]"
+        case "accounts" where parts.last == "lookup": return profile(query.components(separatedBy: "acct=").last!)
+        case "accounts" where parts.count == 4: return profile(parts[3])
+        case "accounts" where parts.last == "statuses":
+            // Pinned: the first post; then two pages of made-up posts.
+            if query.contains("pinned") { return parts[3].hasPrefix("dana") ? "[\(status("101", me)!)]" : "[]" }
+            let page: ClosedRange<Int>? = query.contains("max_id") ? (query.contains("max_id=320") ? 301...319 : nil) : 320...339
+            guard parts[3].hasPrefix("dana") else { return "[" + ["104", "102"].compactMap { query.contains("max_id") ? nil : status($0, me) }.joined(separator: ",") + "]" }
+            return "[" + (page.map(Array.init) ?? []).reversed().compactMap { status("\($0)", me) }.joined(separator: ",") + "]"
         case "accounts":
             let undo = parts[4].hasPrefix("un"), key = "\(me) \(undo ? String(parts[4].dropFirst(2)) : parts[4]) \(parts[3])"
             if undo { on.remove(key) } else { on.insert(key) }
             return relationship(parts[3], me)
         case "reports": return #"{"id":"1"}"#
+        case "search" where query.contains("type=accounts"): return #"{"accounts":[\#(query.contains("dana") ? profile("dana@far.example")! : "")]}"#
         case "search": return #"{"statuses":[\#(status("101", me)!)]}"#
         default: return nil
         }
@@ -113,20 +122,30 @@ nonisolated final class DemoServer: URLProtocol {
 
     private static func relationship(_ id: String, _ me: String) -> String {
         func has(_ what: String) -> Bool { on.contains("\(me) \(what) \(id)") }
-        return #"{"id":"\#(id)","following":\#(has("follow")),"requested":false,"muting":\#(has("mute")),"blocking":\#(has("block"))}"#
+        return #"{"id":"\#(id)","following":\#(has("follow")),"requested":false,"followed_by":\#(id.hasPrefix("dana")),"muting":\#(has("mute")),"blocking":\#(has("block"))}"#
+    }
+
+    private static func profile(_ acct: String) -> String? {
+        let name = String(acct.split(separator: "@")[0]), far = acct.contains("@")
+        guard ["anna", "ben", "carl", "dana"].contains(name), far == (name == "dana") else { return nil }
+        let mention = #"<a href=\"https://\#(host)/@carl\" class=\"u-url mention\">@<span>carl</span></a>"#
+        let bio = far ? #"<p>Photos of rivers. Often with \#(mention). <a href=\"https://far.example/tags/photography\" class=\"mention hashtag\">#<span>Photography</span></a></p>"# : ""
+        let fields = far ? #"{"name":"Website","value":"<a href=\"https://dana.example\">dana.example</a>","verified_at":"2026-12-23T07:52:19.496+00:00"},{"name":"Lives in","value":"Rivertown","verified_at":null}"# : ""
+        return #"{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(name.capitalized)","url":"https://\#(far ? "far.example" : host)/@\#(name)","avatar_static":"https://\#(host)/img/400x400.png","avatar_description":"Colored stripes","note":"\#(bio)","fields":[\#(fields)],"locked":\#(name == "carl"),"statuses_count":1234,"following_count":56,"followers_count":\#(name == "carl" ? 1 : 789)}"#
     }
 
     private static func status(_ id: String, _ me: String) -> String? {
         let posts = ["101": ("dana@far.example", "A walk by the river #Photography", "public"), "102": ("carl", "Quiet morning at the desk.", "public"),
-                     "103": ("dana@far.example", "Second post by Dana.", "public"), "104": ("carl", "For followers only.", "private")]
-        guard let (acct, text, visibility) = posts[id], !on.contains("\(me) mute \(acct)"), !on.contains("\(me) block \(acct)") else { return nil }
+                     "103": ("dana@far.example", "Second post by Dana.", "public"), "104": ("carl", #"For followers only, and <a href=\"https://far.example/@dana\" class=\"u-url mention\">@<span>dana</span></a>."#, "private")]
+        let made300 = id.hasPrefix("3") && id.count == 3 ? ("dana@far.example", "River note \(id).", "public") : nil
+        guard let (acct, text, visibility) = posts[id] ?? made300, !on.contains("\(me) mute \(acct)"), !on.contains("\(me) block \(acct)") else { return nil }
         func has(_ what: String) -> Bool { on.contains("\(me) \(what) \(id)") }
         func image(_ w: Int, _ h: Int, _ alt: String) -> String {
             #"{"type":"image","url":"https://\#(host)/img/\#(w)x\#(h).png","preview_url":"https://\#(host)/img/\#(w / 4)x\#(h / 4).png","description":\#(alt),"meta":{"small":{"aspect":\#(Double(w) / Double(h))}}}"#
         }
         let media = id == "102" ? [image(1600, 900, #""A desk by the window with a cup of tea.""#), image(900, 1600, "null"), image(1200, 1200, #""A cat asleep on the keyboard.""#)] : []
         let link = acct.contains("@") ? "https://far.example/@dana/\(id)" : "https://\(host)/@\(acct)/\(id)"
-        return #"{"id":"\#(id)","created_at":"2026-12-24T10:00:00.000Z","content":"<p>\#(text)</p>","url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)"}}"#
+        return #"{"id":"\#(id)","created_at":"2026-12-24T10:00:00.000Z","content":"<p>\#(text)</p>","mentions":[\#(id == "104" ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
     }
 }
 #endif

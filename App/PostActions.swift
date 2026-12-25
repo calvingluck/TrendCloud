@@ -34,7 +34,7 @@ import TrendsKit
     }
 
     private func key(_ post: ListedPost, _ account: SavedAccount) -> String { account.id + "|" + (post.status.url ?? post.id) }
-    private func key(author post: ListedPost, _ account: SavedAccount) -> String { account.id + "|" + post.author }
+    private func key(_ person: Person, _ account: SavedAccount) -> String { account.id + "|" + person.handle }
 
     func state(_ post: ListedPost, _ account: SavedAccount) -> State {
         var s = posts[key(post, account)] ?? State()
@@ -48,11 +48,11 @@ import TrendsKit
     }
     func set(_ state: State, _ post: ListedPost, _ account: SavedAccount) { posts[key(post, account)] = state }
 
-    func relationship(_ post: ListedPost, _ account: SavedAccount) -> Relationship? { people[key(author: post, account)] }
-    func set(_ r: Relationship, _ post: ListedPost, _ account: SavedAccount) {
-        people[key(author: post, account)] = r
+    func relationship(_ person: Person, _ account: SavedAccount) -> Relationship? { people[key(person, account)] }
+    func set(_ r: Relationship, _ person: Person, _ account: SavedAccount) {
+        people[key(person, account)] = r
         for (blocked, on) in [(false, r.muting), (true, r.blocking)] {
-            let entry = Hidden(account: account.id, author: post.author, authorID: r.id, blocked: blocked)
+            let entry = Hidden(account: account.id, author: person.handle, authorID: r.id, blocked: blocked)
             if on { if !hidden.contains(entry) { hidden.append(entry) }; hiddenNow.insert(entry) } else { remove(entry) }
         }
         save()
@@ -93,14 +93,14 @@ import TrendsKit
     struct Question: Identifiable {
         let id = UUID()
         var action: AccountAction
-        var post: ListedPost
+        var person: Person
         var account: SavedAccount
 
         var title: String {
             switch action {
-            case .unfollow: "Unfollow \(post.author)?"
-            case .mute: "Mute \(post.author)?"
-            default: "Block \(post.author)?"
+            case .unfollow: "Unfollow \(person.handle)?"
+            case .mute: "Mute \(person.handle)?"
+            default: "Block \(person.handle)?"
             }
         }
         var button: String { action == .unfollow ? "Unfollow" : action == .mute ? "Mute" : "Block" }
@@ -108,11 +108,12 @@ import TrendsKit
             switch action {
             case .unfollow: "\(account.handle) won't see their posts in Home any more."
             case .mute: "\(account.handle) won't see their posts. They aren't told."
-            default: "\(account.handle) and \(post.author) won't see each other's posts, and neither will follow the other."
+            default: "\(account.handle) and \(person.handle) won't see each other's posts, and neither will follow the other."
             }
         }
     }
-    struct ReportRequest: Identifiable { let id = UUID(); var post: ListedPost; var account: SavedAccount }
+    /// `post`: the one reported, or nil for the person alone.
+    struct ReportRequest: Identifiable { let id = UUID(); var person: Person; var post: ListedPost?; var account: SavedAccount }
     struct ReplyRequest: Identifiable { let id = UUID(); var post: ListedPost; var account: SavedAccount }
     struct Notice { let id = UUID(); var text: String; var undo: (() -> Void)? }
 
@@ -127,7 +128,7 @@ import TrendsKit
     private let accounts = AccountStore.shared
     @ObservationIgnored private var busy: Set<String> = []
 
-    private struct NotFound: Error {}
+    private struct NotFound: Error { var what = "post" }
 
     // MARK: Boost and favorite
 
@@ -163,31 +164,31 @@ import TrendsKit
 
     // MARK: People
 
-    func follow(_ post: ListedPost, as account: SavedAccount) {
-        person(post, account) { client, id in
+    func follow(_ person: Person, as account: SavedAccount) {
+        change(person, account) { client, id in
             // Following again would reset the choices made for someone already followed.
             let now = try await client.relationship(with: id)
             if now.following || now.requested { return now }
             return try await client.act(AccountAction.follow, on: id)
         } done: { r in
-            self.show(r.requested && !r.following ? "Asked to follow \(post.author)." : "Following \(post.author) as \(account.handle).")
+            self.show(r.requested && !r.following ? "Asked to follow \(person.handle)." : "Following \(person.handle) as \(account.handle).")
         }
     }
 
     func confirmed(_ q: Question) {
-        person(q.post, q.account) { try await $0.act(q.action, on: $1) } done: { _ in
+        change(q.person, q.account) { try await $0.act(q.action, on: $1) } done: { _ in
             switch q.action {
-            case .unfollow: self.show("Unfollowed \(q.post.author).")
-            case .mute: self.show("Muted \(q.post.author).") { self.undo(.unmute, q) }
-            default: self.show("Blocked \(q.post.author).") { self.undo(.unblock, q) }
+            case .unfollow: self.show("Unfollowed \(q.person.handle).")
+            case .mute: self.show("Muted \(q.person.handle).") { self.undo(.unmute, q.person, as: q.account) }
+            default: self.show("Blocked \(q.person.handle).") { self.undo(.unblock, q.person, as: q.account) }
             }
         }
     }
 
-    func undo(_ action: AccountAction, _ q: Question) {
+    func undo(_ action: AccountAction, _ person: Person, as account: SavedAccount) {
         notice = nil
-        person(q.post, q.account) { try await $0.act(action, on: $1) } done: { _ in
-            self.show(action == .unmute ? "\(q.post.author) isn't muted any more." : "\(q.post.author) isn't blocked any more.")
+        change(person, account) { try await $0.act(action, on: $1) } done: { _ in
+            self.show(action == .unmute ? "\(person.handle) isn't muted any more." : "\(person.handle) isn't blocked any more.")
         }
     }
 
@@ -200,19 +201,23 @@ import TrendsKit
         } catch { fail(error, account) }
     }
 
-    /// Loads how the account stands to the author, for the menu's Follow or Unfollow. Only on the
-    /// post's own page and server, so it costs one small request.
-    func loadRelationship(_ post: ListedPost) async {
-        guard let account = accounts.acting(for: post), account.host == post.server, post.author != account.handle,
-              let r = try? await accounts.client(host: account.host, account: account.id).relationship(with: post.status.account.id)
-        else { return }
-        states.set(r, post, account)
+    /// Loads how the acting account stands to someone, for Follow or Unfollow: one small request on their
+    /// post's own page. `elsewhere` (profiles): also when that account is on another server, which is asked
+    /// whether it knows them; if not, the account can't be following them.
+    func loadRelationship(_ person: Person, elsewhere: Bool = false) async {
+        guard let account = accounts.acting(for: person), person.handle != account.handle else { return }
+        let client = accounts.client(host: account.host, account: account.id)
+        var id = account.host == person.server ? person.id : states.relationship(person, account)?.id
+        if id == nil, elsewhere { id = try? await client.profile(Person(server: account.host, handle: person.handle)).account.id }
+        guard let id, let r = try? await client.relationship(with: id) else { return }
+        states.set(r, person, account)
     }
 
     func send(_ r: ReportRequest, category: ReportCategory, comment: String, forward: Bool) async -> Bool {
         do {
             let client = accounts.client(host: r.account.host, account: r.account.id)
-            let place = try await locate(r.post, r.account, client)
+            let place: (id: String?, author: String)
+            if let post = r.post { place = try await locate(post, r.account, client) } else { place = (nil, try await locate(r.person, r.account, client)) }
             try await client.report(account: place.author, post: place.id, category: category, comment: comment, forward: forward)
             show("Report sent to \(r.account.host)'s moderators.")
             return true
@@ -273,18 +278,25 @@ import TrendsKit
 
     // MARK: Helpers
 
-    private func person(_ post: ListedPost, _ account: SavedAccount,
+    private func change(_ person: Person, _ account: SavedAccount,
                         _ change: @escaping (MastodonClient, String) async throws -> Relationship,
                         done: @escaping (Relationship) -> Void) {
         Task {
             do {
                 let client = accounts.client(host: account.host, account: account.id)
-                let place = try await locate(post, account, client)
-                let r = try await change(client, place.author)
-                states.set(r, post, account)
+                let r = try await change(client, try await locate(person, account, client))
+                states.set(r, person, account)
                 done(r)
             } catch { fail(error, account) }
         }
+    }
+
+    /// The person's ID on the account's server, which fetches them first if it doesn't know them.
+    private func locate(_ person: Person, _ account: SavedAccount, _ client: MastodonClient) async throws -> String {
+        if account.host == person.server, let id = person.id { return id }
+        if let known = states.relationship(person, account)?.id { return known }
+        guard let found = try await client.find(person) else { throw NotFound(what: "account") }
+        return found.account.id
     }
 
     /// The post's and author's IDs on the account's server, which looks the post up first if it's from elsewhere.
@@ -300,7 +312,7 @@ import TrendsKit
 
     private func fail(_ error: Error, _ account: SavedAccount) {
         switch error {
-        case is NotFound: problem = "\(account.host) couldn't find this post."
+        case let missing as NotFound: problem = "\(account.host) couldn't find this \(missing.what)."
         case ClientError.http(401): problem = "\(account.host) didn't accept the login for \(account.handle) any more. Add the account again in Sources."
         case ClientError.http(403), ClientError.http(404), ClientError.http(422): problem = "\(account.host) didn't allow this."
         case ClientError.rateLimited: problem = "\(account.host) asked Trend Cloud to slow down. Try again in a few minutes."
@@ -517,55 +529,57 @@ struct ReactItems: View {
 
 /// Follow, and Mute, Block and Report, in a post's "…" menu.
 struct FollowItems: View {
-    let post: ListedPost
+    let person: Person
     let actions: PostActions
     private let accounts = AccountStore.shared
     private let states = PostStates.shared
 
     var body: some View {
-        if let account = accounts.acting(for: post) {
-            if account.handle != post.author {
-                let r = states.relationship(post, account)
+        if let account = accounts.acting(for: person) {
+            if account.handle != person.handle {
+                let r = states.relationship(person, account)
                 if r?.following == true || r?.requested == true {
-                    Button(r?.following == true ? "Unfollow \(post.author)" : "Cancel Follow Request", systemImage: "person.badge.minus") {
-                        actions.question = .init(action: .unfollow, post: post, account: account)
+                    Button(r?.following == true ? "Unfollow \(person.handle)" : "Cancel Follow Request", systemImage: "person.badge.minus") {
+                        actions.question = .init(action: .unfollow, person: person, account: account)
                     }
                 } else {
-                    Button("Follow \(post.author)", systemImage: "person.badge.plus") { actions.follow(post, as: account) }
+                    Button("Follow \(person.handle)", systemImage: "person.badge.plus") { actions.follow(person, as: account) }
                 }
             }
             if accounts.accounts.count > 1 {
                 Menu("Follow from", systemImage: "person.2") {
-                    ForEach(accounts.accounts.filter { $0.handle != post.author }) { other in
-                        Button(other.handle) { actions.follow(post, as: other) }
+                    ForEach(accounts.accounts.filter { $0.handle != person.handle }) { other in
+                        Button(other.handle) { actions.follow(person, as: other) }
                     }
                 }
             }
         } else {
-            Button("Follow \(post.author)", systemImage: "person.badge.plus") { actions.needsAccount = true }
+            Button("Follow \(person.handle)", systemImage: "person.badge.plus") { actions.needsAccount = true }
         }
     }
 }
 
 struct SafetyItems: View {
-    let post: ListedPost
+    let person: Person
+    /// The post to report; nil on a profile, which reports the person.
+    let post: ListedPost?
     let actions: PostActions
 
     var body: some View {
-        let account = AccountStore.shared.acting(for: post)
-        if account?.handle != post.author {
+        let account = AccountStore.shared.acting(for: person)
+        if account?.handle != person.handle {
             Section {
                 Button("Mute…", systemImage: "speaker.slash") { ask(.mute, account) }
                 Button("Block…", systemImage: "hand.raised", role: .destructive) { ask(.block, account) }
-                Button("Report Post…", systemImage: "flag", role: .destructive) {
-                    if let account { actions.report = .init(post: post, account: account) } else { actions.needsAccount = true }
+                Button(post == nil ? "Report…" : "Report Post…", systemImage: "flag", role: .destructive) {
+                    if let account { actions.report = .init(person: person, post: post, account: account) } else { actions.needsAccount = true }
                 }
             }
         }
     }
 
     private func ask(_ action: AccountAction, _ account: SavedAccount?) {
-        if let account { actions.question = .init(action: action, post: post, account: account) } else { actions.needsAccount = true }
+        if let account { actions.question = .init(action: action, person: person, account: account) } else { actions.needsAccount = true }
     }
 }
 
@@ -580,7 +594,7 @@ struct ReportView: View {
     @State private var sending = false
 
     private var otherServer: String? {
-        let host = request.post.author.split(separator: "@").last.map(String.init)
+        let host = request.person.handle.split(separator: "@").last.map(String.init)
         return host == request.account.host ? nil : host
     }
 
@@ -588,8 +602,8 @@ struct ReportView: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("Post by", value: request.post.author)
-                    Text(request.post.status.previewText).lineLimit(4).foregroundStyle(.secondary)
+                    LabeledContent(request.post == nil ? "Account" : "Post by", value: request.person.handle)
+                    if let post = request.post { Text(post.status.previewText).lineLimit(4).foregroundStyle(.secondary) }
                 }
                 Section {
                     Picker("Reason", selection: $category) {
@@ -611,7 +625,7 @@ struct ReportView: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Report Post")
+            .navigationTitle(request.post == nil ? "Report Account" : "Report Post")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

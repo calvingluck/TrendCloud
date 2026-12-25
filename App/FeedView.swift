@@ -262,7 +262,7 @@ struct FeedView: View {
         }
         ForEach(model.entries.filter { !hides($0) }) { entry in
             PostRow(post: listed(entry.shown), context: feed.context,
-                    boostedBy: entry.status.isBoost ? entry.status.account.name : nil)
+                    boostedBy: entry.status.isBoost ? entry.status.account : nil)
                 .id(entry.id)
                 .listRowSeparator(entry.replies.isEmpty ? .automatic : .hidden, edges: .bottom)
                 .task(id: entry.shown.replies) { await model.loadReplies(of: entry.status) }

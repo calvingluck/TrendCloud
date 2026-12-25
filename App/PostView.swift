@@ -106,7 +106,7 @@ struct PostView: View {
             thread = ThreadContext(ancestors: whole.ancestors.filter { !$0.isHidden(in: "thread") },
                                    descendants: whole.descendants.filter { !$0.isHidden(in: "thread") })
             // The counts may be old, and posts saved with a word lack some details.
-            if let post { Task { await actions.loadRelationship(post) } }
+            if let post { Task { await actions.loadRelationship(post.person) } }
             if known, let fresh = try? await client.status(ref.id) { post = listed(fresh) }
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {

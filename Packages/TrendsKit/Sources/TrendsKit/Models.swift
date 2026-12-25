@@ -169,7 +169,9 @@ public struct PostImage: Sendable, Hashable {
 public struct Mention: Decodable, Sendable {
     public let id: String
     public let acct: String
-    public init(id: String, acct: String) { self.id = id; self.acct = acct }
+    /// The profile's address, as in the post's text.
+    public let url: String?
+    public init(id: String, acct: String, url: String? = nil) { self.id = id; self.acct = acct; self.url = url }
 }
 
 /// What a quote post quotes (Mastodon 4.5+): the author, and the post's text and ID when given.
@@ -390,6 +392,12 @@ public struct Status: Decodable, Sendable {
         let name = link.lastPathComponent
         return name.isEmpty || name == "/" ? nil : name
     }
+
+    /// The profile address behind a `richText` link to someone ("@anna"); nil for other links.
+    public static func mention(in link: URL) -> String? {
+        guard link.scheme == "trendcloud", link.host() == "person" else { return nil }
+        return URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "url" }?.value
+    }
 }
 
 /// Mastodon's post HTML as text.
@@ -401,11 +409,15 @@ enum PostText {
         var out = AttributedString()
         var rest = Substring(html)
         while let match = rest.firstMatch(of: /(?is)<a\s[^>]*?href="([^"]*)"[^>]*>(.*?)<\/a>/) {
+            let opening = match.0.prefix { $0 != ">" }
             out += tagged(text(String(rest[..<match.range.lowerBound])))
             var link = AttributedString(text(String(match.2)))
             if let tag = hashtag(String(link.characters)) {
                 link.link = tag
-            } else if let url = URL(string: unescape(String(match.1))), ["https", "http"].contains(url.scheme?.lowercased()) { link.link = url }
+            } else if let url = URL(string: unescape(String(match.1))), ["https", "http"].contains(url.scheme?.lowercased()) {
+                let mentions = link.characters.first == "@" && opening.contains(/class="[^"]*\bmention\b/)
+                link.link = mentions ? person(url) : url
+            }
             out += link
             rest = rest[match.range.upperBound...]
         }
@@ -437,6 +449,11 @@ enum PostText {
     private static func hashtag(_ text: String) -> URL? {
         guard let name = text.wholeMatch(of: /[#＃](\w+)/)?.1 else { return nil }
         return URL(string: "trendcloud://tag")?.appending(path: String(name))
+    }
+
+    /// People open inside the app too: "@anna" → trendcloud://person?url=https://….
+    private static func person(_ profile: URL) -> URL? {
+        URL(string: "trendcloud://person")?.appending(queryItems: [URLQueryItem(name: "url", value: profile.absoluteString)])
     }
 
     private static func text(_ html: String) -> String {

@@ -58,10 +58,12 @@ private struct PostWindow: View {
             PostView(ref: ref)
                 .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) }
                 .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }
+                .navigationDestination(for: Person.self) { ProfileView(person: $0) }
         }
             .environment(\.openPost, OpenPostAction { openWindow(value: $0) })
             .environment(\.openTag, OpenTagAction { path.append($0) })
         .environment(\.openImages, OpenImagesAction { path.append($0) })
+        .environment(\.openPerson, OpenPersonAction { path.append($0) })
             .postActions(actions)
             .frame(minWidth: 360, minHeight: 300)
     }
@@ -137,6 +139,7 @@ struct ContentView: View {
             .navigationDestination(for: PostRef.self) { PostView(ref: $0) }
             .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) { hide($0) } }
             .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }
+            .navigationDestination(for: Person.self) { ProfileView(person: $0) }
             .safeAreaInset(edge: .bottom) {
                 if let item = justHidden { undoBanner(item) }
             }
@@ -157,6 +160,7 @@ struct ContentView: View {
         .environment(\.openPost, openPost)
         .environment(\.openTag, OpenTagAction { path.append($0) })
         .environment(\.openImages, OpenImagesAction { path.append($0) })
+        .environment(\.openPerson, OpenPersonAction { path.append($0) })
         .postActions(actions)
         .task {
             if !AccountStore.isDemo { await model.refreshIfDue() }
@@ -177,6 +181,10 @@ struct ContentView: View {
             }
             if let post = UserDefaults.standard.string(forKey: "openPost")?.split(separator: "/"), post.count == 2 {
                 openPost.open(PostRef(host: String(post[0]), id: String(post[1])))
+            }
+            // `-openPerson gluck.cc/@dana@far.example` a profile as that server shows it.
+            if let who = UserDefaults.standard.string(forKey: "openPerson")?.split(separator: "/"), who.count == 2 {
+                path.append(Person(server: String(who[0]), handle: String(who[1])))
             }
             #endif
         }

@@ -138,13 +138,14 @@ public actor MastodonClient {
         return found.statuses.first
     }
 
-    /// Reports a post to this server's moderators; `forward` also sends it, without the reporter's name,
+    /// Reports someone, with a post or without, to this server's moderators; `forward` also sends it, without the reporter's name,
     /// to the moderators of the account's own server.
-    public func report(account: String, post id: String, category: ReportCategory, comment: String, forward: Bool) async throws {
+    public func report(account: String, post id: String?, category: ReportCategory, comment: String, forward: Bool) async throws {
         struct Report: Decodable { let id: String }
-        let _: Report = try await post("/api/v1/reports", [
-            "account_id": account, "status_ids[]": id, "category": category.rawValue,
-            "comment": String(comment.prefix(1000)), "forward": forward ? "true" : "false"])
+        var fields = ["account_id": account, "category": category.rawValue,
+                      "comment": String(comment.prefix(1000)), "forward": forward ? "true" : "false"]
+        if let id { fields["status_ids[]"] = id }
+        let _: Report = try await post("/api/v1/reports", fields)
     }
 
     private func post<T: Decodable>(_ path: String, _ fields: [String: String] = [:]) async throws -> T {
@@ -157,9 +158,7 @@ public actor MastodonClient {
         return try await fetch(url, body: (body, type), headers: headers)
     }
 
-    func read<T: Decodable>(_ path: String) async throws -> T { try await get(path, [:]) }
-
-    private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
+    func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = host

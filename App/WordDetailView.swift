@@ -106,7 +106,7 @@ struct WordDetailView: View {
                                             .accessibilityLabel(CloudSpeech.spokenQuoteLine(post.quoted))
                                     }
                                     Text(post.status.richText)
-                                        .opensHashtags(host: post.server)
+                                        .opensLinks(of: post)
                                         .foregroundStyle(.primary)
                                         .lineLimit(6)
                                 }

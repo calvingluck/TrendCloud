@@ -72,6 +72,7 @@ struct SavedAccount: Codable, Identifiable, Hashable {
     /// Who boosts, follows and so on for this post: the account it was read with, one on its server,
     /// else the default account.
     func acting(for post: ListedPost) -> SavedAccount? { reader(host: post.server, account: post.account) ?? defaultAccount }
+    func acting(for person: Person) -> SavedAccount? { reader(host: person.server, account: person.account) ?? defaultAccount }
 
     /// The server a login is running for.
     private(set) var loggingIn: String?
