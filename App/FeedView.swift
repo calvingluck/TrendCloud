@@ -235,6 +235,28 @@ struct FeedView: View {
     /// Another device's position, offered while this one is being read.
     @State private var elsewhere: ReadPosition?
     @Environment(\.scenePhase) private var scenePhase
+    /// Pulled far enough past the top or the end that letting go loads posts.
+    @State private var pulled: Pull?
+
+    /// The list pulled past its top or its end, far enough to load something when it's let go.
+    private enum Pull {
+        case up, down
+        static let distance: CGFloat = 60
+
+        init?(_ g: ScrollGeometry) {
+            // Where the bottom edge rests at the end of the list; a short list rests at its top.
+            let end = max(g.contentSize.height + g.contentInsets.bottom, g.bounds.height - g.contentInsets.top)
+            if g.bounds.maxY - end >= Self.distance { self = .up }
+            else if -g.contentInsets.top - g.bounds.minY >= Self.distance { self = .down }
+            else { return nil }
+        }
+    }
+
+    /// Only where the list says there's more: "Load earlier posts" at the top, "You're up to date." at the end.
+    private func allowed(_ pull: Pull?) -> Pull? {
+        guard let model, let pull, order == .oldestFirst, !model.loading, !model.entries.isEmpty else { return nil }
+        return (pull == .up ? model.atEnd && model.problem == nil : model.hasEarlier) ? pull : nil
+    }
 
     init(feed: FeedRef) {
         self.feed = feed
@@ -250,9 +272,17 @@ struct FeedView: View {
                 if let model { rows(model) } else { ProgressView().frame(maxWidth: .infinity) }
             }
             .listStyle(.plain)
-            .refreshable { await model?.refresh() }
+            // Earlier posts load when the finger lifts (below): rows added above it during the pull left the
+            // system's spinner running out of sight.
+            .refreshable { if order == .newestFirst || model?.hasEarlier != true { await model?.refresh() } }
             // A finger or trackpad; the list's own scrolling doesn't count.
-            .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { scrolled = true } }
+            .onScrollPhaseChange { old, phase, context in
+                if phase == .tracking || phase == .interacting { scrolled = true }
+                guard old == .interacting, phase != .interacting, let pull = allowed(Pull(context.geometry)) else { return }
+                Task { if pull == .up { await model?.refresh() } else { await model?.earlier() } }
+            }
+            .onScrollGeometryChange(for: Pull?.self) { Pull($0) } action: { _, new in pulled = allowed(new) }
+            .sensoryFeedback(.impact, trigger: pulled) { _, new in new != nil }
             .onChange(of: states.sent.count) { old, new in
                 // A thread can add several at once.
                 for post in states.sent.suffix(max(0, new - old)) where post.server == feed.host { model?.add(sent: post) }
@@ -435,7 +465,13 @@ struct FeedView: View {
         } else if model.entries.isEmpty {
             Text("No posts yet.").foregroundStyle(.secondary)
         } else if order == .oldestFirst {
-            Text("You're up to date.").foregroundStyle(.secondary)
+            VStack(spacing: 2) {
+                Text("You're up to date.")
+                Text(pulled == .up ? "Let go to check for new posts" : "Swipe up to check for new posts").font(.caption).accessibilityHidden(true)
+            }
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .accessibilityAction(named: "Check for new posts") { Task { await model.refresh() } }
         }
     }
 

@@ -12,6 +12,7 @@ nonisolated final class DemoServer: URLProtocol {
 
     nonisolated(unsafe) private static var on: Set<String> = []   // "anna reblog 101"
     private static let lock = NSLock()
+    private static let began = Date.now
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -58,10 +59,14 @@ nonisolated final class DemoServer: URLProtocol {
         switch parts.dropFirst(2).first {
         case "timelines" where query.contains("local=true"):
             let items = Dictionary(uniqueKeysWithValues: query.split(separator: "&").map { $0.split(separator: "=") }.filter { $0.count == 2 }.map { ($0[0], $0[1]) })
-            var ids = Array(300...379)
+            // `-laterPosts 10`: three more posts, 10 seconds after the first request.
+            let later = UserDefaults.standard.double(forKey: "laterPosts")
+            var ids = Array(300...(later > 0 && Date.now.timeIntervalSince(began) > later ? 382 : 379))
             if let after = items["min_id"].flatMap({ UInt64($0) }) { ids = Array(ids.filter { $0 > after }.prefix(40)) }
             if let before = items["max_id"].flatMap({ UInt64($0) }) { ids = ids.filter { $0 < before } }
-            return "[" + ids.suffix(40).reversed().compactMap { status("\($0)", me) }.joined(separator: ",") + "]"
+            // `-demoPage 10`: smaller pages of earlier posts.
+            let page = UserDefaults.standard.integer(forKey: "demoPage")
+            return "[" + ids.suffix(page > 0 && items["max_id"] != nil ? page : 40).reversed().compactMap { status("\($0)", me) }.joined(separator: ",") + "]"
         case "timelines":
             return query.contains("max_id") || query.contains("min_id") ? "[]"
                 : "[" + (made.filter { $0.parent.isEmpty }.reversed().map(\.json) + ["104", "103", "102", "101"].compactMap { status($0, me) }).joined(separator: ",") + "]"
