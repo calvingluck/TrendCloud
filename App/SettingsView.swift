@@ -195,6 +195,7 @@ struct SettingsView: View {
             }
             if !unreviewed.isEmpty {
                 Toggle("Leave out adult and opt-out tags from \(unreviewed) trends", isOn: $blockUnreviewedTags)
+                NavigationLink("Tags This Leaves Out") { LeftOutView(linksTags: false) }
             }
         } header: {
             Text("Other sources")

@@ -1,0 +1,3446 @@
+{
+"date": "2026-12-25",
+"credit": "Sizes: FediDB (fedidb.com), CC BY 4.0. Descriptions: each server's own.",
+"servers": [
+{
+"domain": "planet.moe",
+"description": "동인 창작 문화 향유자들을 위한 한국어 마스토돈 인스턴스, 플래닛이에요.",
+"languages": [
+"ko"
+],
+"last_week_users": 7349,
+"total_users": 41877,
+"approval_required": false,
+"closed": true,
+"title": "플래닛",
+"proxied_thumbnail": "https://media.planet.moe/site_uploads/files/000/000/004/@1x/4d68a6127b8e1127.png"
+},
+{
+"domain": "mas.to",
+"description": "Hello! mas.to is a fast, up-to-date and fun Mastodon server.",
+"languages": [
+"en"
+],
+"last_week_users": 7222,
+"total_users": 187802,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://media.mas.to/site_uploads/files/000/000/004/@1x/0df1671fc18e31bb.png"
+},
+{
+"domain": "mastodon.online",
+"description": "A newer server of Mastodon, operated by Mastodon GmbH for the common good.",
+"languages": [
+"en"
+],
+"last_week_users": 7089,
+"total_users": 188176,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://files.mastodon.online/site_uploads/files/000/000/001/@1x/dac498d1edf4191b.png"
+},
+{
+"domain": "fosstodon.org",
+"description": "Fosstodon is an invite only Mastodon instance that is open to those who are interested in technology; particularly free & open source software. If you wish to join, contact us for an invite.",
+"languages": [
+"en"
+],
+"last_week_users": 7084,
+"total_users": 62757,
+"approval_required": false,
+"closed": true,
+"title": "Fosstodon",
+"proxied_thumbnail": "https://cdn.fosstodon.org/site_uploads/files/000/000/004/@1x/ec7a05be77b5390f.png"
+},
+{
+"domain": "chaos.social",
+"description": "chaos.social – a Fediverse instance for & by the Chaos community",
+"languages": [
+"en"
+],
+"last_week_users": 6269,
+"total_users": 14472,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://assets.chaos.social/site_uploads/files/000/000/002/@1x/ae556eecd5ce3a0c.png"
+},
+{
+"domain": "techhub.social",
+"description": "A hub primarily for passionate technologists, but everyone is welcome",
+"languages": [
+"en"
+],
+"last_week_users": 3517,
+"total_users": 87283,
+"approval_required": false,
+"closed": true,
+"title": "TechHub Social",
+"proxied_thumbnail": "https://files.techhub.social/site_uploads/files/000/000/002/@1x/b269de6b1ba9ec37.png"
+},
+{
+"domain": "mastodon.art",
+"description": "Mastodon.ART — Your friendly home on the fediverse for all things creative, all on a platform that is community-owned and ad-free. NO AI OR NFTs ALLOWED.",
+"languages": [
+"en"
+],
+"last_week_users": 3419,
+"total_users": 42865,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cdn.masto.host/mastodonart/site_uploads/files/000/000/001/@1x/1153ccfc0c157a6b.png"
+},
+{
+"domain": "alive.bar",
+"description": "你好，欢迎使用 alive.bar 社交媒体实例。 alive.bar 仅仅是一个服务器位于美国的网站，它使用了「长毛象（Mastodon）」服务。",
+"languages": [
+"en"
+],
+"last_week_users": 2960,
+"total_users": 33811,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://alive.bar/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "ro-mastodon.puyo.jp",
+"description": "",
+"languages": [],
+"last_week_users": 2615,
+"total_users": 12111,
+"approval_required": false,
+"closed": true
+},
+{
+"domain": "mamot.fr",
+"description": "Mamot.fr est un serveur Mastodon francophone, géré par La Quadrature du Net.",
+"languages": [
+"en"
+],
+"last_week_users": 2196,
+"total_users": 39926,
+"approval_required": false,
+"closed": true,
+"title": "Mamot - Le Mastodon de La Quadrature du Net ",
+"proxied_thumbnail": "https://mamot.fr/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "thu.closed.social",
+"description": "",
+"languages": [
+"zh-CN"
+],
+"last_week_users": 2050,
+"total_users": 23831,
+"approval_required": false,
+"closed": false,
+"title": "[闭社] - 清华站",
+"proxied_thumbnail": "https://thu.closed.social/system/site_uploads/files/000/000/005/@1x/28f666a54e9b5c8e.png"
+},
+{
+"domain": "aus.social",
+"description": "Welcome to thundertoot! A Mastodon Instance for the People.",
+"languages": [
+"en"
+],
+"last_week_users": 1730,
+"total_users": 26539,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://mediacdn.aus.social/site_uploads/files/000/000/001/@1x/860cb0e7a7201081.png"
+},
+{
+"domain": "c.im",
+"description": "C.IM is an independent, EU-hosted Mastodon server for open-minded, English-speaking users across the fediverse.",
+"languages": [
+"en"
+],
+"last_week_users": 1579,
+"total_users": 68230,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://s3.c.im/site_uploads/files/000/000/004/@1x/2911e5109be3a50e.png"
+},
+{
+"domain": "pouet.chapril.org",
+"description": "Chapril https://www.chapril.org est un projet de l'April https://www.april.org",
+"languages": [
+"fr"
+],
+"last_week_users": 1541,
+"total_users": 1904,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon Chapril",
+"proxied_thumbnail": "https://pouet.chapril.org/system/site_uploads/files/000/000/004/@1x/1f349ad942c17cc4.png"
+},
+{
+"domain": "link.baai.ac.cn",
+"description": "无边界的朋友圈，不散场的研讨会，零延迟的期刊库，没围墙的实验室",
+"languages": [
+"en"
+],
+"last_week_users": 1466,
+"total_users": 8827,
+"approval_required": false,
+"closed": false,
+"title": "Link",
+"proxied_thumbnail": "https://friend-oss-s3.baai.ac.cn/link-v1/site_uploads/files/000/000/001/@1x/638a649e8bbacacb.png"
+},
+{
+"domain": "meow.social",
+"description": "This instance is focused around the furry fandom and is open to all fluffies and scalies!",
+"languages": [
+"en"
+],
+"last_week_users": 1381,
+"total_users": 13189,
+"approval_required": false,
+"closed": true,
+"title": "meow.social - the meowstodon instance for creatures fluffy, scaly and otherwise",
+"proxied_thumbnail": "https://medias.meow.social/site_uploads/files/000/000/003/@1x/7853b566072ac080.png"
+},
+{
+"domain": "framapiaf.org",
+"description": "Un service Mastodon fourni par l'association d’éducation populaire Framasoft.",
+"languages": [
+"fr"
+],
+"last_week_users": 1243,
+"total_users": 10768,
+"approval_required": false,
+"closed": true,
+"title": "Framapiaf",
+"proxied_thumbnail": "https://framapiaf.org/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "masto.ai",
+"description": "A general Mastodon server for all languages.",
+"languages": [
+"en"
+],
+"last_week_users": 1181,
+"total_users": 72996,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://s3.masto.ai/site_uploads/files/000/000/001/@1x/00e61d39f33848e7.png"
+},
+{
+"domain": "dice.camp",
+"description": "A Mastodon server for RPG folks to hang out and talk. Not owned by a billionaire.",
+"languages": [
+"en"
+],
+"last_week_users": 1171,
+"total_users": 10089,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cdn.masto.host/dicecamp/site_uploads/files/000/000/001/@1x/DSC00799.png"
+},
+{
+"domain": "mastodon.cloud",
+"description": "Everyone is welcome as long as you follow our code of conduct! Thank you. Mastodon.cloud is maintained by @shlee@aus.social - Hosted on https://fedicloud.au/",
+"languages": [
+"en"
+],
+"last_week_users": 1030,
+"total_users": 278524,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://media.mastodon.cloud/site_uploads/files/000/000/001/@1x/ZkJtnD8w.png"
+},
+{
+"domain": "findout.media",
+"description": "Find Out Media is an honest, irreverent, and often hilarious discussion about America during Trump’s second term. No echo chambers. No b******t, Just real talk.",
+"languages": [
+"en"
+],
+"last_week_users": 978,
+"total_users": 11993,
+"approval_required": true,
+"closed": false,
+"title": "Find Out Social",
+"proxied_thumbnail": "https://findout-media-storage.s3.bhs.io.cloud.ovh.net/site_uploads/files/000/000/002/@1x/74299df2f80e2b0c.png"
+},
+{
+"domain": "g0v.social",
+"description": "宇宙小酒館。請遵守社群守則 https://g0v.social/about/more",
+"languages": [
+"zh-TW"
+],
+"last_week_users": 972,
+"total_users": 10331,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://objects.g0v.social/site_uploads/files/000/000/002/@1x/2c0fe3fb6fc1b092.png"
+},
+{
+"domain": "twit.social",
+"description": "The official Mastodon of the TWiT Podcast Network",
+"languages": [
+"en"
+],
+"last_week_users": 896,
+"total_users": 8348,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cdn.masto.host/twitsocial/site_uploads/files/000/000/018/@1x/375435b10f1c4533.png"
+},
+{
+"domain": "digitalcourage.social",
+"description": "Betrieben von der Digitalcourage Fediverse UG für die Allgemeinheit",
+"languages": [
+"en"
+],
+"last_week_users": 879,
+"total_users": 1749,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://s3.digitalcourage.social/site_uploads/files/000/000/006/@1x/1d89c9a78da233bc.png"
+},
+{
+"domain": "eldritch.cafe",
+"description": "Une instance se voulant accueillante pour les personnes queers, féministes et anarchistes ainsi que pour leurs sympathisant·e·s. Nous sommes principalement francophone.",
+"languages": [
+"en"
+],
+"last_week_users": 860,
+"total_users": 13087,
+"approval_required": false,
+"closed": true,
+"title": "Eldritch Café",
+"proxied_thumbnail": "https://eldritchcafe.files.fedi.monster/site_uploads/files/000/000/001/@1x/b6b5a3a95598a568.png"
+},
+{
+"domain": "kinkycats.org",
+"description": "All people are welcome, except those who don't accept other people. This is a sex positive and LGBTQ+ friendly mastodon instance with rules for adult content and safe place for all felines out there.",
+"languages": [
+"en"
+],
+"last_week_users": 844,
+"total_users": 2753,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://files.kinkycats.org/site_uploads/files/000/000/001/@1x/ad023aa4858efeec.png"
+},
+{
+"domain": "kind.social",
+"description": "Kind.Social is a Mastodon server with a broad community - queer, disabled, neurodivergent, crafters, techies, friends of all sorts. Our aim is to foster a genuinely enjoyable shared social experience.",
+"languages": [
+"en"
+],
+"last_week_users": 794,
+"total_users": 4646,
+"approval_required": true,
+"closed": false,
+"title": "Be More Kind",
+"proxied_thumbnail": "https://cdn.masto.host/kindsocial/site_uploads/files/000/000/001/@1x/b8ad9139081c3286.png"
+},
+{
+"domain": "mastodon.green",
+"description": "Plant trees while you use Mastodon. A server originally for people in the EU, but now open for anyone in the world",
+"languages": [
+"en"
+],
+"last_week_users": 783,
+"total_users": 12084,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://files.mastodon.green/site_uploads/files/000/000/003/@1x/48b3525413fce3fd.png"
+},
+{
+"domain": "mastodon.nz",
+"description": "A Mastodon instance hosted for New Zealand. Made for kiwis and honorary kiwis home and abroad!",
+"languages": [
+"en"
+],
+"last_week_users": 768,
+"total_users": 9182,
+"approval_required": true,
+"closed": false,
+"title": "Mastodon NZ",
+"proxied_thumbnail": "https://o.mastodon.nz/site_uploads/files/000/000/001/@1x/310275d9e791f691.png"
+},
+{
+"domain": "social.lol",
+"description": "social.lol is a lighthearted social hangout for the omg.lol community.",
+"languages": [
+"en"
+],
+"last_week_users": 767,
+"total_users": 1674,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://s3.eu-central-003.backblazeb2.com/social-lol-media/site_uploads/files/000/000/013/@1x/d9c18d2ce681275a.png"
+},
+{
+"domain": "social.thej.in",
+"description": "",
+"languages": [],
+"last_week_users": 767,
+"total_users": 1674,
+"approval_required": false,
+"closed": true
+},
+{
+"domain": "mastodon.radio",
+"description": "Mastodon.Radio is a space for the Amateur (Ham) Radio community, anyone interested in Shortwave Listening (SWL), etc. Come join us and talk radio, technology, and more!",
+"languages": [
+"en"
+],
+"last_week_users": 757,
+"total_users": 4223,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://mastodon.radio/system/site_uploads/files/000/000/001/@1x/5b8ae92197eff063.png"
+},
+{
+"domain": "noauthority.social",
+"description": "Long live NAS!",
+"languages": [
+"en"
+],
+"last_week_users": 750,
+"total_users": 2626,
+"approval_required": false,
+"closed": true,
+"title": "NAS",
+"proxied_thumbnail": "https://noauthority.social/packs/assets/preview-vSUsFXid.png",
+"blocked_by": {
+"mastodon.social": {
+"severity": "suspend",
+"reason": "Hate speech"
+}
+}
+},
+{
+"domain": "mastodon.top",
+"description": "Mastodon.top est une instance francophone stable, régulièrement mise à jour et accessible à tous hébergée par VirtuBox",
+"languages": [
+"fr"
+],
+"last_week_users": 734,
+"total_users": 51198,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://mastodon.top/system/site_uploads/files/000/000/003/@1x/21fb030d5a0a9c3b.png"
+},
+{
+"domain": "typo.social",
+"description": "Welcome to Typo.social! This is a Mastodon instance open to any typo and type enthusiastic. We are offering this service out of sheer courtesy without being held responsible for any disadvantages.",
+"languages": [
+"en"
+],
+"last_week_users": 731,
+"total_users": 2718,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://typo.social/system/site_uploads/files/000/000/012/@1x/141c64dffb193cda.png"
+},
+{
+"domain": "bildung.social",
+"description": "Bildung unter den Bedingungen der digitalen Transformation.",
+"languages": [
+"de"
+],
+"last_week_users": 697,
+"total_users": 3383,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://storage.gra.cloud.ovh.net/v1/AUTH_91eb37814936490c95da7b85993cc2ff/bildungsocial/site_uploads/files/000/000/007/@1x/5d4ad0596107dff7.png"
+},
+{
+"domain": "wandering.shop",
+"description": "Wandering.Shop aims to have the vibe of a quality coffee shop at a busy SF&F Convention. Think tables of writers, fans and interested passers-by sharing drinks and conversation on a variety of topics.",
+"languages": [
+"en"
+],
+"last_week_users": 685,
+"total_users": 3904,
+"approval_required": false,
+"closed": true,
+"title": "The Wandering Shop",
+"proxied_thumbnail": "https://wandering.shop/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "qlub.social",
+"description": "Qlub, le réseau social québécois favorisant des échanges authentiques, sans algorithmes oppressants et respectueux de la vie privée. Rejoignez la communauté dès maintenant !",
+"languages": [
+"fr"
+],
+"last_week_users": 684,
+"total_users": 18921,
+"approval_required": false,
+"closed": false,
+"title": "Qlub",
+"proxied_thumbnail": "https://m.f-h.co/qlub-social/site_uploads/files/000/000/006/@1x/830f401aeeb0e080.png"
+},
+{
+"domain": "openbiblio.social",
+"description": "Der Einstieg in das Fediverse für Bibliotheksmenschen",
+"languages": [
+"en"
+],
+"last_week_users": 646,
+"total_users": 2031,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://openbiblio.social/system/site_uploads/files/000/000/002/@1x/1df757ad565cef15.png"
+},
+{
+"domain": "floss.social",
+"description": "For people who care about, support, and build Free, Libre, and Open Source Software (FLOSS). Service ends 2027-04-01.",
+"languages": [
+"en"
+],
+"last_week_users": 639,
+"total_users": 1032,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://cdn.masto.host/floss/site_uploads/files/000/000/004/@1x/9469348411a85b26.png"
+},
+{
+"domain": "mastodon.xyz",
+"description": "A Mastodon instance, open to everyone, but mainly English and French speaking.",
+"languages": [
+"en"
+],
+"last_week_users": 628,
+"total_users": 28381,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://mastodon.xyz/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "beige.party",
+"description": "A home to friendly weirdos. The Grey Gardens of the Fediverse (but beige). Occasionally graphically cacographic. Definitely probably not a cult (though you'll never be 100% sure). Beige-bless 🙏",
+"languages": [
+"en"
+],
+"last_week_users": 611,
+"total_users": 1193,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://media.beige.party/site_uploads/files/000/000/003/@1x/724bb0d304e9c99c.png"
+},
+{
+"domain": "zpravobot.news",
+"description": "Zprávobot.news 📰🤖 je veřejně prospěšný 🖥️⌨️, který🪞oblíbené a většinově 🇨🇿🇸🇰 X/🐦 účty přinášející na 🐘 a 🦋 jinak chybějící 📰, ⚽️ 🏒🏎️, informace o 📱⌚️💻📡, 🎞️🎶🎭, a někdy i 🤣🤪.",
+"languages": [
+"en"
+],
+"last_week_users": 605,
+"total_users": 606,
+"approval_required": false,
+"closed": true,
+"title": "Zprávobot.news",
+"proxied_thumbnail": "https://zpravobot.news/system/site_uploads/files/000/000/002/@1x/49c4aa7df6b81d4a.png"
+},
+{
+"domain": "berlin.social",
+"description": "Alles rund um, über, aus & für Berlin",
+"languages": [
+"en"
+],
+"last_week_users": 592,
+"total_users": 3276,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://media-proxy.berlin.social/site_uploads/files/000/000/002/@1x/6044014e705c7bb6.png"
+},
+{
+"domain": "woof.group",
+"description": "We're a Mastodon instance for LGBTQ+ leather people. Come say hi!",
+"languages": [
+"en"
+],
+"last_week_users": 579,
+"total_users": 3251,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://files.woof.group/site_uploads/files/000/000/003/@1x/209c8ce2f118489f.png"
+},
+{
+"domain": "mastodonczech.cz",
+"description": "Mastodon pro českou komunitu / Mastodon for czech community",
+"languages": [
+"cs"
+],
+"last_week_users": 567,
+"total_users": 5867,
+"approval_required": true,
+"closed": false,
+"title": "MastodonCzech",
+"proxied_thumbnail": "https://mastodonczech.cz/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "gruene.social",
+"description": "Die Mastodon-Instanz für BÜNDNIS 90/DIE GRÜNEN, betrieben von Netzbegrünung e.V.",
+"languages": [
+"de"
+],
+"last_week_users": 566,
+"total_users": 1681,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://gruenesocial-userfiles.nbg1.your-objectstorage.com/site_uploads/files/000/000/001/@1x/ad8d14a3f5f4ad47.png"
+},
+{
+"domain": "rpvortex.online",
+"description": "Welcome to our little RP-verse! Rule #1: Have fun!",
+"languages": [
+"en"
+],
+"last_week_users": 564,
+"total_users": 967,
+"approval_required": true,
+"closed": false,
+"title": "RP Vortex (II)",
+"proxied_thumbnail": "https://cdn.masto.host/rpvortexonline/site_uploads/files/000/000/001/@1x/315a00fd7ad016f0.png"
+},
+{
+"domain": "me.dm",
+"description": "Ideas and information to deepen your understanding of the world. Run by the folks at Medium.",
+"languages": [
+"en"
+],
+"last_week_users": 538,
+"total_users": 33825,
+"approval_required": false,
+"closed": true,
+"title": "me.dm by Medium.com",
+"proxied_thumbnail": "https://media.me.dm/site_uploads/files/000/000/004/@1x/b0c7161a05047bf2.png"
+},
+{
+"domain": "swiss.social",
+"description": "Grüezi! A server for nice people from Switzerland. Diese Mastodon-Instanz wird betrieben vom Verein „swiss.social“ mit Sitz in Bern.",
+"languages": [
+"en"
+],
+"last_week_users": 520,
+"total_users": 2478,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cdn.masto.host/swisssocial/site_uploads/files/000/000/007/@1x/fb7edf7bd1641da4.png"
+},
+{
+"domain": "me.ns.ci",
+"description": "NS中文嘟嘟（Mastodon中文社区）致力于维护一个安宁、平和的社区环境，欢迎在这里安家！",
+"languages": [
+"zh-CN"
+],
+"last_week_users": 515,
+"total_users": 8288,
+"approval_required": true,
+"closed": false,
+"title": "NS中文嘟嘟  Mastodon中文社区",
+"proxied_thumbnail": "https://me.ns.ci/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "zirk.us",
+"description": "Literature, philosophy, film, music, culture, politics, history, architecture: join the circus of the arts and humanities! For readers, writers, academics or anyone wanting to follow the conversation.",
+"languages": [
+"en"
+],
+"last_week_users": 515,
+"total_users": 6382,
+"approval_required": true,
+"closed": false,
+"title": "zirkus",
+"proxied_thumbnail": "https://files.zirk.us/site_uploads/files/000/000/007/@1x/961b70e3e6dae35e.png"
+},
+{
+"domain": "climatejustice.social",
+"description": "Welcome to this Fediverse instance for climate justice activists.",
+"languages": [
+"en"
+],
+"last_week_users": 498,
+"total_users": 8082,
+"approval_required": false,
+"closed": true,
+"title": "Climate Justice Social",
+"proxied_thumbnail": "https://climatejustice.social/system/site_uploads/files/000/000/001/@1x/3b339f5f6ab16791.png"
+},
+{
+"domain": "wetdry.world",
+"description": "We are a community focused on gaming, tech, entertainment, and more.",
+"languages": [
+"en"
+],
+"last_week_users": 482,
+"total_users": 3066,
+"approval_required": false,
+"closed": true,
+"title": "Wet-Dry World",
+"proxied_thumbnail": "https://media.wetdry.world/site_uploads/files/000/000/001/@1x/ae45b9d722bf287a.png"
+},
+{
+"domain": "101010.pl",
+"description": "101010.pl czyli najstarszy polski serwer Mastodon. Posiadamy wpisy do 2048 znaków.",
+"languages": [
+"en"
+],
+"last_week_users": 479,
+"total_users": 8911,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://101010.pl/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "cubhub.social",
+"description": "The fuzziest cubhub on the fediverse! A Mastodon instance for babyfurs, diaperfurs, middles, caretakers, and anyone interested in the community! 18+ Users Only",
+"languages": [
+"en"
+],
+"last_week_users": 472,
+"total_users": 3435,
+"approval_required": true,
+"closed": false,
+"title": "CubHub",
+"proxied_thumbnail": "https://media.cubhub.social/site_uploads/files/000/000/002/@1x/565e9610bf33f628.webp"
+},
+{
+"domain": "newsie.social",
+"description": "A large and professionally administered Mastodon server that hosts a large number of journalists and news outlets. Content focuses heavily on news and current events. #newstodon",
+"languages": [
+"en"
+],
+"last_week_users": 453,
+"total_users": 20695,
+"approval_required": false,
+"closed": true,
+"title": "Newsie",
+"proxied_thumbnail": "https://assets.newsie.social/site_uploads/files/000/000/005/@1x/8b9c8cd45056cd7f.png"
+},
+{
+"domain": "todon.eu",
+"description": "Radical leftist anti-authoritarian Masto. For anarchists, socialists, (climate) activists, LGBTQIA+, anti-racists, anti-fascists, anti-capitalists, intersectionalists, human rights, animal rights, etc. Anno 2020.",
+"languages": [
+"en"
+],
+"last_week_users": 445,
+"total_users": 4623,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://todon.eu/system/site_uploads/files/000/000/007/@1x/73dd0ab4122811fb.png"
+},
+{
+"domain": "rubber.social",
+"description": "Be pervy, be kind. A kink, gear, and BDSM-friendly Mastodon instance.",
+"languages": [
+"en"
+],
+"last_week_users": 444,
+"total_users": 4730,
+"approval_required": true,
+"closed": false,
+"title": "Shiny Mastodon",
+"proxied_thumbnail": "https://media.rubber.social/site_uploads/files/000/000/002/@1x/1962f22c5d5b0375.png"
+},
+{
+"domain": "mstdn.science",
+"description": "http://mstdn.science is a place for scientists and science enthusiasts to discuss research and topics surrounding our work.",
+"languages": [
+"en"
+],
+"last_week_users": 443,
+"total_users": 7581,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://static.mstdn.science/site_uploads/files/000/000/004/@1x/2932e9023748052e.png"
+},
+{
+"domain": "zug.network",
+"description": "Du magst Züge? Dann bist du hier richtig!",
+"languages": [
+"en"
+],
+"last_week_users": 442,
+"total_users": 785,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://zug.network/system/site_uploads/files/000/000/004/@1x/b49d6c9e089fd2a7.png"
+},
+{
+"domain": "social.coop",
+"description": "A Fediverse instance for people interested in cooperative and collective projects. If you are interested in joining our community, please apply at https://wiki.social.coop/wiki/Registration_form",
+"languages": [
+"en"
+],
+"last_week_users": 434,
+"total_users": 2053,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://social-coop-media.ams3.cdn.digitaloceanspaces.com/site_uploads/files/000/000/002/@1x/970909154b0c716a.png"
+},
+{
+"domain": "yiff.life",
+"description": "Yiff.Life is oriented towards those in the furry and LGBTQA+ communities. We're a general purpose 18+ instance that welcomes those who just want to hang out, artists, and more.",
+"languages": [
+"en"
+],
+"last_week_users": 425,
+"total_users": 3773,
+"approval_required": false,
+"closed": true,
+"title": "Yiff.Life - It's not what you think...",
+"proxied_thumbnail": "https://cdn.yiff.life/site_uploads/files/000/000/003/@1x/d1317ffc5a73f915.png"
+},
+{
+"domain": "social.treehouse.systems",
+"description": "A community of friends mostly surviving in the technology industry. If you sign up, please provide a Twitter, GitHub, or personal blog or website link for us to get to know you better.",
+"languages": [
+"en"
+],
+"last_week_users": 419,
+"total_users": 1656,
+"approval_required": false,
+"closed": true,
+"title": "Treehouse Mastodon",
+"proxied_thumbnail": "https://social.treehouse.systems/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "hostux.social",
+"description": "European mastodon instance hosted in TH2LF (FR). Also beer, privacy and free software lovers. Join us! This service is managed by alarig and valere. Photo from https://www.flickr.com/photos/cogdog/",
+"languages": [
+"en"
+],
+"last_week_users": 416,
+"total_users": 8619,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon Hostux",
+"proxied_thumbnail": "https://hostux.social/system/site_uploads/files/000/000/003/@1x/6fbf6191c3bfd741.png"
+},
+{
+"domain": "merovingian.club",
+"description": "A club for red-pilled exiles.",
+"languages": [
+"en"
+],
+"last_week_users": 414,
+"total_users": 1055,
+"approval_required": false,
+"closed": false,
+"title": "Merovingian Club",
+"proxied_thumbnail": "https://grabber.themetwally.com/site_uploads/files/000/000/007/@1x/MerovingianClub2.png",
+"blocked_by": {
+"mastodon.social": {
+"severity": "suspend",
+"reason": "Hate speech"
+}
+}
+},
+{
+"domain": "mastox.eu",
+"description": "mastox.eu est une instance Mastodon de miroir non officiels de comptes X vers Mastodon. Si vous souhaitez voir un compte X en miroir sur Mastodon pour pouvoir le suivre, demandez à @admin",
+"languages": [
+"en"
+],
+"last_week_users": 411,
+"total_users": 467,
+"approval_required": false,
+"closed": true,
+"title": "Mastox",
+"proxied_thumbnail": "https://static.mastox.eu/site_uploads/files/000/000/002/@1x/39c156b3553fe0b9.png"
+},
+{
+"domain": "hkust.social",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 410,
+"total_users": 2739,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://hkust.social/packs/media/images/preview-6399aebd96ccf025654e2977454f168f.png"
+},
+{
+"domain": "sigmoid.social",
+"description": "A social space for people researching, working with, or just interested in AI!",
+"languages": [
+"en"
+],
+"last_week_users": 410,
+"total_users": 12346,
+"approval_required": true,
+"closed": false,
+"title": "Sigmoid Social",
+"proxied_thumbnail": "https://cdn.masto.host/sigmoidsocial/site_uploads/files/000/000/017/@1x/0103a9ace17c60f8.png"
+},
+{
+"domain": "sciences.social",
+"description": "Non-profit, ad-free social media for social scientists. Join thousands of social scientists here and across the fediverse.",
+"languages": [
+"en"
+],
+"last_week_users": 408,
+"total_users": 5731,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://cdn.masto.host/sciencessocial/site_uploads/files/000/000/006/@1x/3674d2242f7362a6.png"
+},
+{
+"domain": "social.prepedia.org",
+"description": "Mastodon-Instanz für PrePedia, https://meta.prepedia.org",
+"languages": [
+"de"
+],
+"last_week_users": 403,
+"total_users": 413,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://social.prepedia.org/packs/media/images/preview-6399aebd96ccf025654e2977454f168f.png"
+},
+{
+"domain": "ponies.social",
+"description": "A roleplaying server for the Twitterponies My little Ponies-Group",
+"languages": [
+"en"
+],
+"last_week_users": 400,
+"total_users": 590,
+"approval_required": true,
+"closed": false,
+"title": "Twitterponies Mastodon",
+"proxied_thumbnail": "https://ponies.social/system/site_uploads/files/000/000/001/@1x/a41b7ffed02b2a99.png"
+},
+{
+"domain": "penfount.social",
+"description": "Welcome to Penfount, a community for fountain pen users, collectors, and enthusiasts!",
+"languages": [
+"en"
+],
+"last_week_users": 391,
+"total_users": 243,
+"approval_required": true,
+"closed": false,
+"title": "Penfount",
+"proxied_thumbnail": "https://penfount.social/system/site_uploads/files/000/000/001/@1x/8c1a36a903c7aa30.png"
+},
+{
+"domain": "best-friends.chat",
+"description": "友人と、くだらない話をしよう。Best Friends はあなたにとって最も居心地がいい場所でありたいと願って作られた Mastodon サーバーです。",
+"languages": [
+"en"
+],
+"last_week_users": 387,
+"total_users": 3169,
+"approval_required": false,
+"closed": true,
+"title": "Best Friends",
+"proxied_thumbnail": "https://best-friends.media/site_uploads/files/000/000/001/@1x/friends_thumbnail2.png"
+},
+{
+"domain": "hunters.zone",
+"description": "Сообщество Hunters в Mastodon. Общение, знакомства и совместный досуг, занимательный контент для взрослых и много другое!",
+"languages": [
+"en"
+],
+"last_week_users": 386,
+"total_users": 2240,
+"approval_required": false,
+"closed": true,
+"title": "HUNTERS ZONE",
+"proxied_thumbnail": "https://hunters.zone/system/site_uploads/files/000/000/005/@1x/a36b2a8254a974c6.png"
+},
+{
+"domain": "neopaquita.es",
+"description": "Instancia transfeminista en la red de Mastodon hispano. Espacio seguro para mujeres, gente del espectro queer y aliada.",
+"languages": [
+"en"
+],
+"last_week_users": 378,
+"total_users": 458,
+"approval_required": true,
+"closed": false,
+"title": "Neo Paquita",
+"proxied_thumbnail": "https://neopaquita.es/system/site_uploads/files/000/000/003/@1x/4dc2fce6d42cb42c.png"
+},
+{
+"domain": "oldbytes.space",
+"description": "Full of old bytes. Please don't demagnetize the core memory, thanks. Do you like old hardware ? Do you use them ? Perfect you're welcome here !",
+"languages": [
+"en"
+],
+"last_week_users": 372,
+"total_users": 1367,
+"approval_required": true,
+"closed": false,
+"title": "OldBytes Space - Mastodon",
+"proxied_thumbnail": "https://oldbytes.space/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "girlcock.club",
+"description": "Gc.c is an instance by trans women for trans folk and strives to keep the security and enjoyment of our users in mind.",
+"languages": [
+"en"
+],
+"last_week_users": 363,
+"total_users": 2466,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://girlcock.club/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "todon.nl",
+"description": "Radical leftist anti-authoritarian Masto. For anarchists, socialists, (climate) activists, LGBTQIA+, anti-racists, anti-fascists, anti-capitalists, intersectionalists, human rights, animal rights, etc. Anno 2017.",
+"languages": [
+"en"
+],
+"last_week_users": 359,
+"total_users": 3100,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://todon.nl/system/site_uploads/files/000/000/004/@1x/bfcbd52572dd2cb0.png"
+},
+{
+"domain": "imastodon.net",
+"description": "im@stodon is unofficial mastodon instance for fans of THE IDOLM@STER. アイマストドンはアイマスに興味がある皆さんのための非公式なマストドンインスタンスです。",
+"languages": [
+"ja"
+],
+"last_week_users": 358,
+"total_users": 5719,
+"approval_required": true,
+"closed": false,
+"title": "im@stodon",
+"proxied_thumbnail": "https://cdn.imastodon.net/site_uploads/files/000/000/001/@1x/52f9b05b0b550090.png"
+},
+{
+"domain": "fug7.com",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 356,
+"total_users": 475,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://fug7.com/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "matx.eus",
+"description": "Tokiko kirolaren sare soziala",
+"languages": [
+"eu"
+],
+"last_week_users": 350,
+"total_users": 3572,
+"approval_required": false,
+"closed": false,
+"proxied_thumbnail": "https://matx.eus/system/site_uploads/files/000/000/004/@1x/67db796e3d36a8cb.png"
+},
+{
+"domain": "beta.nofan.xyz",
+"description": "星河各处，饭友比邻。nofan 是饭友在长毛象相聚的地方，聊聊日常，分享见闻，也认识新的朋友。",
+"languages": [
+"zh-CN"
+],
+"last_week_users": 348,
+"total_users": 1335,
+"approval_required": false,
+"closed": true,
+"title": "nofan",
+"proxied_thumbnail": "https://media.nofan.xyz/nofan-box/site_uploads/files/000/000/012/@1x/04c46e444be32987.png"
+},
+{
+"domain": "ecoevo.social",
+"description": "Dedicated to Ecology and Evolution. We welcome academics, students, industry scientists, folks from other fields with links to E&E, scientific societies, and nature enthusiasts in general.",
+"languages": [
+"en"
+],
+"last_week_users": 348,
+"total_users": 5448,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://ecoevo-social.s3.de.io.cloud.ovh.net/site_uploads/files/000/000/001/@1x/1dcbfde9b9937837.png"
+},
+{
+"domain": "nofan.xyz",
+"description": "星河各处，饭友比邻。nofan 是饭友在长毛象相聚的地方，聊聊日常，分享见闻，也认识新的朋友。",
+"languages": [
+"zh-CN"
+],
+"last_week_users": 348,
+"total_users": 1335,
+"approval_required": false,
+"closed": true,
+"title": "nofan",
+"proxied_thumbnail": "https://media.nofan.xyz/nofan-box/site_uploads/files/000/000/012/@1x/04c46e444be32987.png"
+},
+{
+"domain": "literatur.social",
+"description": "Der Einstieg ins Fediverse für Autor:innen und Literaturmenschen ... The gateway into the fediverse for authors and all people interested in literature.",
+"languages": [
+"de"
+],
+"last_week_users": 346,
+"total_users": 1180,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://literatur.social/system/site_uploads/files/000/000/004/@1x/a4f6b9462822a743.png"
+},
+{
+"domain": "www.masto.pt",
+"description": "Masto.pt é uma instância de Mastodon para residentes em Portugal.",
+"languages": [
+"pt-PT"
+],
+"last_week_users": 345,
+"total_users": 5467,
+"approval_required": true,
+"closed": false,
+"title": "Masto.PT",
+"proxied_thumbnail": "https://cdn.masto.host/mastopt/site_uploads/files/000/000/004/@1x/1bb53ccc2469555b.png"
+},
+{
+"domain": "urbanists.social",
+"description": "We're a server for people who like bikes, transit, and walkable cities. Let's get to know each other! English only please, we can't moderate other languages!",
+"languages": [
+"en"
+],
+"last_week_users": 343,
+"total_users": 6480,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://urbanists.social/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "lgbtqia.space",
+"description": "This is a cute server for all LGBTQIA ppl out there that want a caring and safe environment. If you are part of the LGBTQIA community you are very cordially invited to join this server.",
+"languages": [
+"en"
+],
+"last_week_users": 337,
+"total_users": 1989,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://cdn2.miau.pub/site_uploads/files/000/000/001/@1x/7f0978772d2a6c1e.png"
+},
+{
+"domain": "toot.cat",
+"description": "On the internet, everyone knows you're a cat — and that's totally okay.",
+"languages": [
+"en"
+],
+"last_week_users": 336,
+"total_users": 3013,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://pool.jortage.com/tootcat/site_uploads/files/000/000/002/@1x/03dfc256248fbfa5.png"
+},
+{
+"domain": "androiddev.social",
+"description": "Public sign-ups limited for Android devs. Let us know why you want to join and what Android work you do. ⚠️ You do not need an account here to talk to app devs! Mastodon server for Android Devs",
+"languages": [
+"en"
+],
+"last_week_users": 327,
+"total_users": 3370,
+"approval_required": true,
+"closed": false,
+"title": "Android Dev Social",
+"proxied_thumbnail": "https://cdn.masto.host/androiddevsocial/site_uploads/files/000/000/005/@1x/eeabc62b475fb43c.png"
+},
+{
+"domain": "mstdn.beer",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 324,
+"total_users": 1001,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://mstdn.beer/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "ravenation.club",
+"description": "ravenation.club is an instance for all the ravers in the universe. Anyone who listens to electronic music (or not) is welcome. Operated by https://cgnfs.de",
+"languages": [
+"en"
+],
+"last_week_users": 321,
+"total_users": 27566,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://media.ravenation.club/site_uploads/files/000/000/003/@1x/4da5007a1bf8f9a9.png"
+},
+{
+"domain": "theforkiverse.com",
+"description": "Building a better internet with your friends from Hard Fork and Search Engine.",
+"languages": [
+"en"
+],
+"last_week_users": 319,
+"total_users": 10293,
+"approval_required": false,
+"closed": true,
+"title": "The Forkiverse",
+"proxied_thumbnail": "https://cdn.masto.host/theforkiversecom/site_uploads/files/000/000/001/@1x/4fd87880307dac8a.png"
+},
+{
+"domain": "mstdn.maud.io",
+"description": "The place to express your ❤️ more freely. / あなたの「すき」をもっと自由に書き表すための場所。",
+"languages": [
+"ja"
+],
+"last_week_users": 314,
+"total_users": 2215,
+"approval_required": true,
+"closed": false,
+"title": ":don:",
+"proxied_thumbnail": "https://s3-mstdn.maud.io/site_uploads/files/000/000/003/@1x/827b277daf9eb36a.png"
+},
+{
+"domain": "mstdn.games",
+"description": "We are a gaming-focused space on Mastodon. We welcome everyone who enjoys any type of gaming - it doesn't just need to be video games. Let's build a diverse and inclusive community together!",
+"languages": [
+"en"
+],
+"last_week_users": 307,
+"total_users": 2626,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon Games",
+"proxied_thumbnail": "https://files.mstdn.games/site_uploads/files/000/000/002/@1x/09136262daeadc82.png"
+},
+{
+"domain": "mastoart.social",
+"description": "A Mastodon server for creatives of all skill levels and AI-free art mediums — be it illustration, photography, crafts, music, writing & more. Powered by green energy, hosted in Austria.",
+"languages": [
+"en"
+],
+"last_week_users": 290,
+"total_users": 617,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://media.mastoart.social/site_uploads/files/000/000/001/@1x/90102d5cd6c225ae.png"
+},
+{
+"domain": "mastorol.es",
+"description": "Una instancia para la comunidad hispana de juegos de rol y juegos de mesa.",
+"languages": [
+"es"
+],
+"last_week_users": 290,
+"total_users": 2290,
+"approval_required": false,
+"closed": true,
+"title": "Mastorol",
+"proxied_thumbnail": "https://media.mastorol.es/site_uploads/files/000/000/004/@1x/2bf28b074ec6cad2.png"
+},
+{
+"domain": "mastodon.design",
+"description": "A small instance for and by people who make things! We stand for an open, independent, sustainable, inclusive, and accessible web.",
+"languages": [
+"en"
+],
+"last_week_users": 288,
+"total_users": 1445,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://cdn.masto.host/mastodondesign/site_uploads/files/000/000/004/@1x/35a2064076ed4d08.png"
+},
+{
+"domain": "social.starshipjennings.com",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 286,
+"total_users": 563,
+"approval_required": false,
+"closed": false,
+"title": "Mastodon",
+"proxied_thumbnail": "https://social.starshipjennings.com/packs/media/images/preview-6399aebd96ccf025654e2977454f168f.png"
+},
+{
+"domain": "donotban.com",
+"description": "",
+"languages": [],
+"last_week_users": 282,
+"total_users": 2441,
+"approval_required": false,
+"closed": true
+},
+{
+"domain": "equestria.social",
+"description": "The instance for fans of little ponies. 🦄 L'instance pour les fans de petits poneys.",
+"languages": [
+"en"
+],
+"last_week_users": 282,
+"total_users": 3224,
+"approval_required": true,
+"closed": false,
+"title": "Equestria Social Network",
+"proxied_thumbnail": "https://equestria.social/system/site_uploads/files/000/000/003/@1x/a5245456c482047b.png"
+},
+{
+"domain": "bolha.us",
+"description": "We're a Brazilian IT Community. We love IT/DevOps/Cloud, but we also love to talk about life, the universe, and more. | Nós somos uma comunidade de TI Brasileira, gostamos de Dev/DevOps/Cloud e mais!",
+"languages": [
+"en"
+],
+"last_week_users": 280,
+"total_users": 2247,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cache.bolha.us/site_uploads/files/000/000/001/@1x/588ae88c32e38188.png"
+},
+{
+"domain": "mstdn.murasama.net",
+"description": "Private Test Server",
+"languages": [
+"en"
+],
+"last_week_users": 280,
+"total_users": 1136,
+"approval_required": false,
+"closed": true,
+"title": "mstdn•murasama•net",
+"proxied_thumbnail": "https://mstdn.murasama.net/system/site_uploads/files/000/000/004/@1x/c1a0c6f788f3365b.png"
+},
+{
+"domain": "jorts.horse",
+"description": "Unstoppable shitposting engine.",
+"languages": [
+"en"
+],
+"last_week_users": 272,
+"total_users": 1585,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://media.jorts.horse/horse-media/site_uploads/files/000/000/001/@1x/26f434c8d281a9be.png"
+},
+{
+"domain": "expressional.social",
+"description": "Mastodon server hosted in Copenhagen, Denmark, by a dane. All languages are welcome, Federated with other Danish servers. Focus on safety, transparency and security.",
+"languages": [
+"en"
+],
+"last_week_users": 271,
+"total_users": 413,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon server hosted in Copenhagen, Denmark. ",
+"proxied_thumbnail": "https://media.expressional.social/site_uploads/files/000/000/001/@1x/a74d752ba03e85a4.png"
+},
+{
+"domain": "mstdn.io",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 265,
+"total_users": 730,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://media.mstdn.io/mstdn-media/site_uploads/files/000/000/002/@1x/86f6fcce8df28776.png"
+},
+{
+"domain": "fedihum.org",
+"description": "[EN] A community for Digital Humanities aficionados. [DE] Eine Community für Digital Humanities-Aficionados.",
+"languages": [
+"en"
+],
+"last_week_users": 261,
+"total_users": 681,
+"approval_required": true,
+"closed": false,
+"title": "FeDiHum",
+"proxied_thumbnail": "https://fedihum.s3proxy.de/site_uploads/files/000/000/003/@1x/f5387de563b04b47.png"
+},
+{
+"domain": "mstdn.tokyocameraclub.com",
+"description": "mstdn.tokyocameraclub.comは東京カメラ部が運営するMastodonのインスタンス（サーバー）です。 「カメラがある暮らし」をより楽しくすることを目的として、写真や動画などを投稿・閲覧するためのグループです。こちらの趣旨に賛同いただける方はどなたでも無料で参加いただけます。",
+"languages": [
+"en"
+],
+"last_week_users": 261,
+"total_users": 10797,
+"approval_required": true,
+"closed": false,
+"title": "東京カメラ部",
+"proxied_thumbnail": "https://s3-ap-northeast-1.amazonaws.com/mastodon-production/site_uploads/files/000/000/001/@1x/1d64a932746db970.png"
+},
+{
+"domain": "mastodon.adst.org",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 259,
+"total_users": 564,
+"approval_required": false,
+"closed": false,
+"title": "Mastodon",
+"proxied_thumbnail": "https://mastodon.adst.org/packs/media/images/preview-6399aebd96ccf025654e2977454f168f.png"
+},
+{
+"domain": "masto.bike",
+"description": "Instance Mastodon ouverte à toustes, dans le respect des règles barrière. Faire du vélo ou juste envisager d'essayer est un plus ;) English: https://blog.masto.bike/pages/english/",
+"languages": [
+"en"
+],
+"last_week_users": 257,
+"total_users": 996,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://masto.bike/system/site_uploads/files/000/000/002/@1x/09129ad42cd3bcee.png"
+},
+{
+"domain": "types.pl",
+"description": "A queer, leftist instance for programming languages enthusiasts and friends.",
+"languages": [
+"en"
+],
+"last_week_users": 253,
+"total_users": 891,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://pool.jortage.com/typespl/site_uploads/files/000/000/005/@1x/bfc4a7ac5adf5386.png"
+},
+{
+"domain": "www.kanoa.de",
+"description": "Eine deutschsprachige Mastodon Instanz um neue Leute kennenzulernen und Spaß zu haben. \"ka noa\" ist hawaiisch und bedeutet \"die Freiheit\". Ein Service von adminForge.de",
+"languages": [
+"de"
+],
+"last_week_users": 252,
+"total_users": 1858,
+"approval_required": true,
+"closed": false,
+"title": "kanoa.de",
+"proxied_thumbnail": "https://media.kanoa.de/site_uploads/files/000/000/004/@1x/f07c4e6916875ecd.png"
+},
+{
+"domain": "kemonodon.club",
+"description": "ケモ好きが集まってまったりするどん 【登録時のご注意】使い捨てメールアドレスでの登録は承認されません。",
+"languages": [
+"ja"
+],
+"last_week_users": 251,
+"total_users": 2965,
+"approval_required": true,
+"closed": false,
+"title": "Kemonodon",
+"proxied_thumbnail": "https://kemonodon.club/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "chitter.xyz",
+"description": "Chitter is a social network fostering a friendly, inclusive, and incredibly soft community.",
+"languages": [
+"en"
+],
+"last_week_users": 250,
+"total_users": 1433,
+"approval_required": false,
+"closed": true,
+"title": "Chitter",
+"proxied_thumbnail": "https://media.chitter.xyz/site_uploads/files/000/000/001/@1x/b3395c02a924e971.png"
+},
+{
+"domain": "iosdev.space",
+"description": "A Mastodon server for all swift developers. Donations are encouraged and accepted at https://opencollective.com/iosdevspace to keep this space running and healthy.",
+"languages": [
+"en"
+],
+"last_week_users": 250,
+"total_users": 1507,
+"approval_required": true,
+"closed": false,
+"title": "iOS Dev Space",
+"proxied_thumbnail": "https://cdn.masto.host/iosdevspace/site_uploads/files/000/000/004/@1x/49e0691cd088fc78.png"
+},
+{
+"domain": "mona.do",
+"description": "",
+"languages": [],
+"last_week_users": 248,
+"total_users": 1616,
+"approval_required": false,
+"closed": true
+},
+{
+"domain": "monado.ren",
+"description": "Monado 是一个以任天堂为主、面向全平台游戏的、非营利性的中文向社区。在这里，你可以畅所欲言一切和游戏有关的东西，包括但不限于游戏日常、心得、感想、同人等；当然，吐槽自己的生活也完全没有问题。请在遵守所在国家或者地区法律法规的前提下自由的使用。",
+"languages": [],
+"last_week_users": 248,
+"total_users": 1616,
+"approval_required": false,
+"closed": true
+},
+{
+"domain": "layer8.space",
+"description": "Welcome to the 8th Layer of Madness Most topics are related to Linux, Anime, Music, Software and maaaany more PS: BSD is also welcome 😜",
+"languages": [
+"en"
+],
+"last_week_users": 247,
+"total_users": 2549,
+"approval_required": false,
+"closed": true,
+"title": "Layer8 in Space",
+"proxied_thumbnail": "https://files.layer8.space/site_uploads/files/000/000/004/@1x/b0c27adec0c55b3f.png"
+},
+{
+"domain": "podcasts.social",
+"description": "podcasts.social - Mastodon für Podcasts",
+"languages": [
+"en"
+],
+"last_week_users": 246,
+"total_users": 464,
+"approval_required": true,
+"closed": false,
+"title": "Podcasts Social",
+"proxied_thumbnail": "https://cdn.masto.host/podcastssocial/site_uploads/files/000/000/002/@1x/11cfe2357d4d9259.png"
+},
+{
+"domain": "wisskomm.social",
+"description": "Toots aus den Mitgliedseinrichtungen des Informationsdienstes Wissenschaft (idw)",
+"languages": [
+"de"
+],
+"last_week_users": 246,
+"total_users": 506,
+"approval_required": true,
+"closed": false,
+"title": "Wissenschaft trötet",
+"proxied_thumbnail": "https://wisskomm.social/system/site_uploads/files/000/000/001/@1x/1dbe3b68c4f6ce37.png"
+},
+{
+"domain": "kirche.social",
+"description": "Die gemeinschaftlich verantwortete Instanz von Menschen rund um die Kirche(n). Wir sind christlich, interkonfessionell und ökumenisch. kirche.social wird vom LUKi e.V. betrieben.",
+"languages": [
+"de"
+],
+"last_week_users": 239,
+"total_users": 793,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://kirche.social/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "akamdon.com",
+"description": "んねこちゃが運営するあかあむ好きな方向けのサーバです。初めにサーバーのルールをご確認ください。（ずっと新規受付なし、連合制限モードで運営しています）",
+"languages": [
+"en"
+],
+"last_week_users": 236,
+"total_users": 1331,
+"approval_required": false,
+"closed": true,
+"title": "AKAM-don",
+"proxied_thumbnail": "https://akamdon.com/system/site_uploads/files/000/000/001/@1x/9066151a35f7b5bd.png"
+},
+{
+"domain": "moresci.sale",
+"description": "SCI站是学术奇思妙想所创造的空间，初衷是为饱受学术之苦的小象们创造一块自留地，能够分享学术时期的心路历程从而互相安慰与互相鼓励。同时我们也欢迎所有朋友加入我们一起碎碎念，让小象们的生活哲学能够交融于此。",
+"languages": [
+"en"
+],
+"last_week_users": 235,
+"total_users": 805,
+"approval_required": false,
+"closed": true,
+"title": "SCI小卖部",
+"proxied_thumbnail": "https://papers.moresci.sale/site_uploads/files/000/000/001/@1x/sci.png"
+},
+{
+"domain": "muenster.im",
+"description": "Aus Münster für Münster und für alle anderen netten Menschen.",
+"languages": [
+"en"
+],
+"last_week_users": 235,
+"total_users": 2798,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://nbg1.your-objectstorage.com/muensterim/site_uploads/files/000/000/008/@1x/803c10288b047514.png"
+},
+{
+"domain": "ika.queloud.net",
+"description": "Splatoonを一緒に遊ぶ友達を探すSNS",
+"languages": [
+"en"
+],
+"last_week_users": 233,
+"total_users": 3176,
+"approval_required": false,
+"closed": false,
+"title": "イカトドン",
+"proxied_thumbnail": "https://files-ika.queloud.net/site_uploads/files/000/000/003/@1x/a196cc2e7f4c3c62.png"
+},
+{
+"domain": "writing.exchange",
+"description": "A small, intentional community for poets, authors, and every kind of writer.",
+"languages": [
+"en"
+],
+"last_week_users": 233,
+"total_users": 3769,
+"approval_required": false,
+"closed": true,
+"title": "Writing Exchange",
+"proxied_thumbnail": "https://writing.exchange/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "denden.world",
+"description": "A queer and kink-friendly den for creatures and furries. 18+ only.",
+"languages": [
+"en"
+],
+"last_week_users": 231,
+"total_users": 618,
+"approval_required": true,
+"closed": false,
+"title": "Denden",
+"proxied_thumbnail": "https://denden.world/system/site_uploads/files/000/000/001/@1x/2b47b1c2ab9a0234.png"
+},
+{
+"domain": "genomic.social",
+"description": "A Mastodon server for the Genomic Science Community.",
+"languages": [
+"en"
+],
+"last_week_users": 229,
+"total_users": 4009,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cdn.masto.host/genomicsocial/site_uploads/files/000/000/003/@1x/525dd0913f571c49.png"
+},
+{
+"domain": "tldr.nettime.org",
+"description": "tldr.nettime is an instance for artists, researchers, and activists interested in exploring the intersections of technology, culture, and politics.",
+"languages": [
+"en"
+],
+"last_week_users": 229,
+"total_users": 906,
+"approval_required": false,
+"closed": true,
+"title": "tldr.nettime",
+"proxied_thumbnail": "https://tldr.nettime.org/system_nettime/site_uploads/files/000/000/012/@1x/d686aff315a65ef4.png"
+},
+{
+"domain": "dragon-fly.club",
+"description": "这里是属于每一个人与众不同的岛屿，然而每座岛屿间却又紧密相连。来建设专属于你的岛屿吧！无论世界多么纷纷扰扰，这里总会有你所向往的一片宁静……",
+"languages": [
+"en"
+],
+"last_week_users": 224,
+"total_users": 2538,
+"approval_required": true,
+"closed": false,
+"title": "Island 岛屿",
+"proxied_thumbnail": "https://island-media.icu/site_uploads/files/000/000/006/@1x/f0aaa35a66d8a63f.png"
+},
+{
+"domain": "fnordon.de",
+"description": "",
+"languages": [
+"de"
+],
+"last_week_users": 221,
+"total_users": 421,
+"approval_required": false,
+"closed": true,
+"title": "Fnordon",
+"proxied_thumbnail": "https://fnordon.de/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "toot.aquilenet.fr",
+"description": "Cette instance est hébergée par Aquilenet, FAI associatif, local et militant en Aquitaine. Elle est administrée et modérée par des bénévoles sous leurs propres responsabilités et non celle de l'asso.",
+"languages": [
+"fr"
+],
+"last_week_users": 218,
+"total_users": 5384,
+"approval_required": false,
+"closed": true,
+"title": "Aquilepouet",
+"proxied_thumbnail": "https://toot.aquilenet.fr/system/site_uploads/files/000/000/006/@1x/50bd82863c704a1f.png"
+},
+{
+"domain": "toot.blue",
+"description": "■蒼き象のマストドンサーバー。2017年4月にスタート。AWS上で運用されています。テーマは設けていません。（管理人的には少し時事ネタ多めです）どんな話題でも自由に投稿できますが、人種差別、外国人差別、性差別、民族差別、LGBTQ+差別などの差別発言やヘイト発言は厳禁です。またそうした発言につながるような発言も禁止します。 詳しくはサーバーのルールをお読みになってから参加してください。",
+"languages": [
+"ja"
+],
+"last_week_users": 218,
+"total_users": 849,
+"approval_required": true,
+"closed": false,
+"title": "Mastodon_toot.blue",
+"proxied_thumbnail": "https://media.toot.blue/site_uploads/files/000/000/001/@1x/529b7879f596cd0d.png"
+},
+{
+"domain": "hci.social",
+"description": "A social platform for HCI folks and fans of PCS. Hosted by Princeton HCI. Managed by a group of volunteers.",
+"languages": [
+"en"
+],
+"last_week_users": 215,
+"total_users": 2744,
+"approval_required": false,
+"closed": true,
+"title": "🌱 hci.social",
+"proxied_thumbnail": "https://storage.googleapis.com/hci-social-storage/site_uploads/files/000/000/004/@1x/d44acee6cbf0b028.png"
+},
+{
+"domain": "social.edu.nl",
+"description": "This is the Mastodon server run by SURF, the IT cooperative for the Dutch education and research community - More info https://surf.nl/mastodon-pilot",
+"languages": [
+"en"
+],
+"last_week_users": 215,
+"total_users": 1448,
+"approval_required": false,
+"closed": true,
+"title": "SURF Mastodon",
+"proxied_thumbnail": "https://objectstore.surf.nl/mastodon/site_uploads/files/000/000/004/@1x/3b349037ec3e0d59.png"
+},
+{
+"domain": "corteximplant.com",
+"description": "CORTEX IMPLANT is an underground digital hackerspace for cyberculture, autonomy, and resistance. A queer-friendly space to create, connect, and exist beyond algorithms and corporate noise.",
+"languages": [
+"en"
+],
+"last_week_users": 212,
+"total_users": 663,
+"approval_required": false,
+"closed": true,
+"title": "CORTEX IMPLANT // a queer-friendly cyberculture fediverse instance!",
+"proxied_thumbnail": "https://corteximplant.com/system/site_uploads/files/000/000/006/@1x/68f324b193475041.png"
+},
+{
+"domain": "glammr.us",
+"description": "glammr.us is a space for folks interested in galleries, libraries, archives, museums, memory work and records. But you don't only have to post about GLAMMR-related topics, bring your whole self!",
+"languages": [
+"en"
+],
+"last_week_users": 209,
+"total_users": 1414,
+"approval_required": true,
+"closed": false,
+"title": "glammr.us Mastodon",
+"proxied_thumbnail": "https://glammr-us.s3.de.io.cloud.ovh.net/site_uploads/files/000/000/002/@1x/f8b05db66ea72bdc.png"
+},
+{
+"domain": "mesmerized.online",
+"description": "A community of hypnosis enthusiasts, fictional or real.",
+"languages": [
+"en"
+],
+"last_week_users": 209,
+"total_users": 3101,
+"approval_required": false,
+"closed": false,
+"title": "Mesmerized Online",
+"proxied_thumbnail": "https://cdn.masto.host/mesmerizedonline/site_uploads/files/000/000/001/@1x/8aab622a21ad2567.png"
+},
+{
+"domain": "freeradical.zone",
+"description": "Infosec and privacy and technology and leftward politics and cats and dogs and...",
+"languages": [
+"en"
+],
+"last_week_users": 208,
+"total_users": 3018,
+"approval_required": false,
+"closed": true,
+"title": "Free Radical",
+"proxied_thumbnail": "https://nfts.freeradical.zone/site_uploads/files/000/000/002/@1x/1da4dadb089875e9.png"
+},
+{
+"domain": "trpg-o.xyz",
+"description": "이 인스턴스는 TRPG(Tabletop/Table-talk Role Playing Game)를 중심 주제로 자유롭고 안전하게 대화를 나눌 수 있는 인스턴스입니다!",
+"languages": [
+"en"
+],
+"last_week_users": 205,
+"total_users": 922,
+"approval_required": true,
+"closed": false,
+"title": "티알피지",
+"proxied_thumbnail": "https://trpg-o.xyz/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "thicc.horse",
+"description": "Thicc.Horse is an adult community that empowers users to explore, share, and celebrate who they are and what they love!",
+"languages": [
+"en"
+],
+"last_week_users": 204,
+"total_users": 1125,
+"approval_required": true,
+"closed": false,
+"title": "Thicc Horse",
+"proxied_thumbnail": "https://thicc.horse/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "dragonscave.space",
+"description": "A fun, happy little Mastodon/Glitch instance.",
+"languages": [
+"en"
+],
+"last_week_users": 202,
+"total_users": 464,
+"approval_required": false,
+"closed": true,
+"title": "The Dragon's Cave",
+"proxied_thumbnail": "https://dragonscave.space/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "1234.as",
+"description": "",
+"languages": [],
+"last_week_users": 200,
+"total_users": 4336,
+"approval_required": false,
+"closed": true
+},
+{
+"domain": "ffxiv-mastodon.com",
+"description": "FF14プレイヤーのためのMastodonサーバーです (C) SQUARE ENIX CO., LTD. All Rights Reserved.",
+"languages": [
+"ja"
+],
+"last_week_users": 200,
+"total_users": 3193,
+"approval_required": true,
+"closed": false,
+"title": "FF14-Mastodon",
+"proxied_thumbnail": "https://media.ffxiv-mastodon.com/site_uploads/files/000/000/001/@1x/b4f3e391f0968fd7.png"
+},
+{
+"domain": "vis.social",
+"description": "vis.social is a community for creative people, especially anyone in SciArt, SciComm, data, visualization, creative coding, and related arts and research. English is the shared language.",
+"languages": [
+"en"
+],
+"last_week_users": 200,
+"total_users": 5144,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cdn.masto.host/vissocial/site_uploads/files/000/000/001/@1x/vissocial-thumb.png"
+},
+{
+"domain": "cosocial.ca",
+"description": "Cooperative-run Mastodon for Canada. Join at join.cosocial.ca",
+"languages": [
+"en"
+],
+"last_week_users": 199,
+"total_users": 328,
+"approval_required": false,
+"closed": true,
+"title": "CoSocial",
+"proxied_thumbnail": "https://m.f-h.co/cosocial-ca/site_uploads/files/000/000/011/@1x/951890ac409415ef.png"
+},
+{
+"domain": "toot.lv",
+"description": "Serveris latviski runājošiem. Laipni lūgts jebkurš, kurš vēlas iepazīt jaukus cilvēkus, palasīt ko tie dara savās dienas gaitās un uzrakstīt arī kaut ko par sevi. Savu viedokli pamato un diskusijās izturies cieņpilni pret citiem kopienas biedriem.",
+"languages": [
+"lv"
+],
+"last_week_users": 199,
+"total_users": 1421,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://files.toot.lv/site_uploads/files/000/000/001/@1x/zilonis-makonis-1.png"
+},
+{
+"domain": "seaofog.com",
+"description": "雾海是一个非营利性中文社区，名字来源于德国浪漫主义画家卡斯帕·大卫·弗里德里希（Caspar David Friedrich）的画作《雾海上的旅人》。 生活总是在迷雾中吞吐不定。有人驻足，有人远行，有人迷失方向，也有人重新启程。 雾海并不是答案，而是一处停泊之地。 愿每一位旅人都能在这里找到属于自己的航向。",
+"languages": [
+"zh-CN"
+],
+"last_week_users": 195,
+"total_users": 1832,
+"approval_required": true,
+"closed": false,
+"title": "雾海",
+"proxied_thumbnail": "https://i.seaofog.com/site_uploads/files/000/000/003/@1x/ba67045bfd14be22.png"
+},
+{
+"domain": "sociale.network",
+"description": "Sociale.network è un ambiente di confronto per pacifisti, anarcolibertari, ecologisti, antimilitaristi, antirazzisti, antifascisti e ogni altro genere di persone che sogna un mondo pulito e solidale",
+"languages": [
+"it"
+],
+"last_week_users": 194,
+"total_users": 4641,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://cdn.sociale.network/site_uploads/files/000/000/004/@1x/0b338b796302e8e1.png"
+},
+{
+"domain": "hunni.smithandtech.com",
+"description": "A sweet, friendly social home on the fediverse, in honey amber and dark plum.",
+"languages": [
+"en"
+],
+"last_week_users": 193,
+"total_users": 257,
+"approval_required": false,
+"closed": false,
+"title": "Hunni.Space",
+"proxied_thumbnail": "https://hunni.smithandtech.com/system/site_uploads/files/000/000/001/@1x/27d2deb96f15c18a.png"
+},
+{
+"domain": "functional.cafe",
+"description": "functional.cafe is an instance for people interested in functional programming and languages.",
+"languages": [
+"en"
+],
+"last_week_users": 192,
+"total_users": 916,
+"approval_required": false,
+"closed": true,
+"title": "Functional Café",
+"proxied_thumbnail": "https://files.functional.cafe/site_uploads/files/000/000/001/@1x/efc34918fcc00ffe.png"
+},
+{
+"domain": "pokemon.mastportal.info",
+"description": "ポケモン非公認マストドンです。 ゲーム「ポケットモンスター」だけでなく、「ポケモンカードゲーム」や「ポケモンGO」、「ポケットモンスターSPECIAL」などポケモンが大好きな方は是非どうぞ。 ポケモン以外の話題も自由にできます。 イラストの投稿や好きなポケモンなどを話してみるのも良いかもしれません。",
+"languages": [
+"ja"
+],
+"last_week_users": 192,
+"total_users": 1523,
+"approval_required": false,
+"closed": true,
+"title": "ポケモンマストドン",
+"proxied_thumbnail": "https://wsb.hostdon.ne.jp/hostdon-m32/site_uploads/files/000/000/003/@1x/787df65d4935313f.png"
+},
+{
+"domain": "tweesecake.social",
+"description": "This server is for people to socialize and just generally have fun!",
+"languages": [
+"en"
+],
+"last_week_users": 189,
+"total_users": 540,
+"approval_required": false,
+"closed": true,
+"title": "TweeseCake",
+"proxied_thumbnail": "https://tweesecake.social/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "esperanto.masto.host",
+"description": "This is an Esperanto-speaking instance, users are expected to toot in Esperanto. There are a million other instances to create your account if you intend to toot in English or any other language.",
+"languages": [
+"eo"
+],
+"last_week_users": 188,
+"total_users": 1281,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cdn.masto.host/esperanto/site_uploads/files/000/000/005/@1x/e094a18f928d9bc5.png"
+},
+{
+"domain": "xoxo.zone",
+"description": "A community space for attendees and speakers of the XOXO Festival, held in Portland, Oregon. This Mastodon instance is community-run and is not affiliated with the past organisers of XOXO Festival.",
+"languages": [
+"en"
+],
+"last_week_users": 184,
+"total_users": 725,
+"approval_required": false,
+"closed": true,
+"title": "XOXO Zone",
+"proxied_thumbnail": "https://xoxo-media.sfo2.cdn.digitaloceanspaces.com/site_uploads/files/000/000/003/@1x/86a81537ade9dc69.png"
+},
+{
+"domain": "xarxa.cloud",
+"description": "Un node al Fedivers amb l'objectiu d'agrupar activistes i col·lectius socials. Un nodo no Fediverso co obxectivo de agrupar activistas e colectivos sociais. No guardamos logs.",
+"languages": [
+"en"
+],
+"last_week_users": 183,
+"total_users": 436,
+"approval_required": false,
+"closed": true,
+"title": "Xarxa Cloud",
+"proxied_thumbnail": "https://media.xarxa.cloud/site_uploads/files/000/000/004/@1x/0c91926d615d8ccf.png"
+},
+{
+"domain": "freeatlantis.com",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 181,
+"total_users": 4521,
+"approval_required": true,
+"closed": false,
+"title": "Free Atlantis - Free Speech - Intelligent Conversation - Good People - Good Fun",
+"proxied_thumbnail": "https://freeatlantis.com/packs/assets/preview-vSUsFXid.png",
+"blocked_by": {
+"mastodon.social": {
+"severity": "suspend",
+"reason": "Hate speech"
+}
+}
+},
+{
+"domain": "vocalodon.net",
+"description": "ボーカロイド好きが集うMastodonインスタンス、通称「ボカロ丼（ボカロドン）」です。 ** This server is for \"Vocaloid\" lovers. If you are not, please select other server. **",
+"languages": [
+"en"
+],
+"last_week_users": 181,
+"total_users": 7015,
+"approval_required": false,
+"closed": true,
+"title": "Vocalodon",
+"proxied_thumbnail": "https://vcldn.s3.amazonaws.com/site_uploads/files/000/000/001/@1x/93c569bd65f35389.png"
+},
+{
+"domain": "punkstodon.de",
+"description": "Eine Instanz für Punk. Bands, Labels, Leute, Läden...",
+"languages": [
+"en"
+],
+"last_week_users": 178,
+"total_users": 263,
+"approval_required": true,
+"closed": false,
+"title": "Punkstodon",
+"proxied_thumbnail": "https://punkstodon.de/system/site_uploads/files/000/000/001/@1x/adff6fffe37c18bd.png"
+},
+{
+"domain": "photog.social",
+"description": "🌈 An inclusive place for your photos, silliness, and convos! 🌈",
+"languages": [
+"en"
+],
+"last_week_users": 177,
+"total_users": 3367,
+"approval_required": true,
+"closed": false,
+"title": "🌈 Social 📸 Photography 🌈",
+"proxied_thumbnail": "https://cdn.masto.host/photog/site_uploads/files/000/000/003/@1x/106dbba8e68a46b0.png"
+},
+{
+"domain": "shakedown.social",
+"description": "A community for live music fans with roots in the jam scene. Shakedown Social is run by a team of volunteers (led by @clifff and @sethadam1) and funded by donations.",
+"languages": [
+"en"
+],
+"last_week_users": 177,
+"total_users": 2023,
+"approval_required": true,
+"closed": false,
+"title": "Shakedown Social",
+"proxied_thumbnail": "https://files.shakedown.social/site_uploads/files/000/000/001/@1x/567578f04b813fc1.png"
+},
+{
+"domain": "topic-master.com",
+"description": "Mastodon server for Tech related discussion and anything else users may wish to discuss THIS NOT A SITE FOR SALES OR GAMBLING THESE ACCOUNTS WILL BE SUSPENDED AND DELETED ENGLISH ONLY",
+"languages": [
+"en"
+],
+"last_week_users": 177,
+"total_users": 240,
+"approval_required": false,
+"closed": false,
+"title": "Topic-master",
+"proxied_thumbnail": "https://topic-master.com/system/site_uploads/files/000/000/002/@1x/423f02f69173d66f.png"
+},
+{
+"domain": "23.social",
+"description": "Hackers welcome. Politics welcome. Please introduce yourself properly if you want to join. See https://23.social/@ordnung/111782557538356609",
+"languages": [
+"en"
+],
+"last_week_users": 176,
+"total_users": 256,
+"approval_required": false,
+"closed": true,
+"title": "23",
+"proxied_thumbnail": "https://cdn.masto.host/num23social/site_uploads/files/000/000/001/@1x/40398e8af3697a7d.png"
+},
+{
+"domain": "gulp.cafe",
+"description": "Welcome to Cafe Gulp! We put the \"Fed\" in Fediverse. We are an adult oriented website themed around vore and endosomaphila. 🔞",
+"languages": [
+"en"
+],
+"last_week_users": 176,
+"total_users": 1557,
+"approval_required": true,
+"closed": false,
+"title": "Gulp Cafe",
+"proxied_thumbnail": "https://cdn.masto.host/gulpcafe/site_uploads/files/000/000/004/@1x/c44e0ecf4f68cdb0.png"
+},
+{
+"domain": "journa.host",
+"description": "The server for working journalists and news outlets on Mastodon. Home to active & retired journalists, media scholars, and a variety of news and journalism adjacent professionals. #Newstodon",
+"languages": [
+"en"
+],
+"last_week_users": 176,
+"total_users": 2908,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://assets.journa.host/site_uploads/files/000/000/003/@1x/b30cbebdcea526f2.png"
+},
+{
+"domain": "waag.social",
+"description": "Technology for People, not Profit.",
+"languages": [
+"nl"
+],
+"last_week_users": 176,
+"total_users": 672,
+"approval_required": true,
+"closed": false,
+"title": "Waag Mastodon",
+"proxied_thumbnail": "https://waag.social/system/site_uploads/files/000/000/005/@1x/196244c212d5bf40.png"
+},
+{
+"domain": "yakyudon.net",
+"description": "",
+"languages": [],
+"last_week_users": 175,
+"total_users": 1508,
+"approval_required": false,
+"closed": false
+},
+{
+"domain": "linuxrocks.online",
+"description": "Linux geeks doing what Linux geeks do... Special thanks go out to Altispeed Technologies for hosting our hardware! https://www.altispeed.com/",
+"languages": [
+"en"
+],
+"last_week_users": 174,
+"total_users": 4555,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://linuxrocks.online/system/site_uploads/files/000/000/004/@1x/c40c4ad273430471.png"
+},
+{
+"domain": "zeroes.ca",
+"description": "#CovidIsNotOver #SaltingTheVibes -- ♥️ science, resources, advocacy, social, meetup, chat, etc. (Glitch-soc w/5k chars, 10 poll Qs, Tangerine themes, AuthFetch, ⛔ Threads)",
+"languages": [
+"en"
+],
+"last_week_users": 174,
+"total_users": 1431,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://media.zeroes.ca/site_uploads/files/000/000/013/@1x/cc45e93765dce3b0.png"
+},
+{
+"domain": "vt.social",
+"description": "The biggest VTuber instance, by VTubers for VTubers and adjacent content creators.",
+"languages": [
+"en"
+],
+"last_week_users": 172,
+"total_users": 1194,
+"approval_required": true,
+"closed": false,
+"title": "VT Social",
+"proxied_thumbnail": "https://media.vt.social/site_uploads/files/000/000/001/@1x/9c5db77d2e879119.png"
+},
+{
+"domain": "mastodon.acm.org",
+"description": "This server is generally intended to provide a trustworthy space for computing professionals from around the world to connect and engage with each other in a meaningful way.",
+"languages": [
+"en"
+],
+"last_week_users": 170,
+"total_users": 1284,
+"approval_required": true,
+"closed": false,
+"title": "Mastodon",
+"proxied_thumbnail": "https://mastodon-acm-org.s3.bhs.io.cloud.ovh.net/site_uploads/files/000/000/002/@1x/2a96756e2d5ae025.png"
+},
+{
+"domain": "pkm.social",
+"description": "PKM.social is an Mastodon instance that is open to anyone who is interested in Personal Knowledge Management.",
+"languages": [
+"en"
+],
+"last_week_users": 170,
+"total_users": 1597,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://pkm.social/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "dju.social",
+"description": "Die Deutsche Journalistinnen- und Journalisten-Union (dju) in ver.di bietet hier einen Raum für Medienmenschen und alle, die an einem freundlichen und konstruktiven Austausch interessiert sind.",
+"languages": [
+"de"
+],
+"last_week_users": 168,
+"total_users": 5702,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://dju.social/system/site_uploads/files/000/000/002/@1x/3433a40a2f5dcf7d.png"
+},
+{
+"domain": "feed.populus-social.dev",
+"description": "Federated social network for pseudonymous identities.",
+"languages": [
+"en"
+],
+"last_week_users": 168,
+"total_users": 1046,
+"approval_required": false,
+"closed": true,
+"title": "populus-social.dev",
+"proxied_thumbnail": "https://feed.populus-social.dev/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "mstdn.mx",
+"description": "Primera instancia de Mastodon de México, desde Abril 2017. Hablamos de tecnología, literatura, ciencia, cultura, música, anime, series, películas, el acontecer diario y lo que te nazca del corazón.",
+"languages": [
+"es"
+],
+"last_week_users": 168,
+"total_users": 1483,
+"approval_required": true,
+"closed": false,
+"title": "MaSToDoN.MX",
+"proxied_thumbnail": "https://mstdn.mx/system/site_uploads/files/000/000/002/@1x/e3e271191800f4ad.png"
+},
+{
+"domain": "pone.social",
+"description": "Pone.Social is a Mastodon-enabled social network for bronies, pegasisters, and all the rest of you fellow pony degenerates.",
+"languages": [
+"en"
+],
+"last_week_users": 167,
+"total_users": 871,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://treebrary.pone.social/site_uploads/files/000/000/004/@1x/419d1f83082ffc1d.png"
+},
+{
+"domain": "mastodon.zaclys.com",
+"description": "La place de village francophone familiale mise à disposition par https://www.zaclys.com/",
+"languages": [
+"en"
+],
+"last_week_users": 166,
+"total_users": 4094,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://mastodon.zaclys.com/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "otadon.com",
+"description": "好きなことを好きな時に。趣味～日常などタイムラインを気にせず自由に投稿できるオタク（マニア）向けサービスです。テーマフリーで投稿できます。",
+"languages": [
+"ja"
+],
+"last_week_users": 166,
+"total_users": 889,
+"approval_required": false,
+"closed": true,
+"title": "Otadon",
+"proxied_thumbnail": "https://otadon.com/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "indieapps.space",
+"description": "indieapps.space is dedicated to hosting accounts for mobile and desktop applications developed by small, independent developers and development teams (no personal accounts, please).",
+"languages": [
+"en"
+],
+"last_week_users": 165,
+"total_users": 1032,
+"approval_required": true,
+"closed": false,
+"title": "Indie Apps",
+"proxied_thumbnail": "https://nyc3.digitaloceanspaces.com/files.indieapps.space/site_uploads/files/000/000/001/@1x/server-thumbnail.png"
+},
+{
+"domain": "f.cz",
+"description": "Hardware a software serveru f.cz spravují SPOJE.NET. Za obsah odpovídá moderátor Michael Polák. Zaměření je fšeobecné :-) Většinovým jazykem komunikace je čeština. Limit délky příspěvku je 2000 znaků.",
+"languages": [
+"en"
+],
+"last_week_users": 164,
+"total_users": 256,
+"approval_required": false,
+"closed": false,
+"proxied_thumbnail": "https://f.cz/system/site_uploads/files/000/000/007/@1x/e1deed308415ca81.png"
+},
+{
+"domain": "federatedfandom.net",
+"description": "This is a fandom instance run by imp (stopthatimp on Tumblr) and kate (madecunningly on tumblr). We are here to have fun.",
+"languages": [
+"en"
+],
+"last_week_users": 164,
+"total_users": 830,
+"approval_required": true,
+"closed": false,
+"title": "Federated Fandom",
+"proxied_thumbnail": "https://files.federatedfandom.net/site_uploads/files/000/000/006/@1x/a2b5fc770f276d83.png"
+},
+{
+"domain": "masto.bg",
+"description": "Masto BG е един от първите българоезични сървъри. Нашата цел е да създадем среда за българи, които искат да избягат от токсичността на корпоративните социални мрежи, най-вече Facebook.",
+"languages": [
+"bg"
+],
+"last_week_users": 164,
+"total_users": 279,
+"approval_required": false,
+"closed": true,
+"title": "Masto BG",
+"proxied_thumbnail": "https://masto.bg/system/site_uploads/files/000/000/001/@1x/ca8dc1b42efb0e54.png"
+},
+{
+"domain": "mastodon.com.tr",
+"description": "mastodon.com.tr, genel amaçlı ilk Türkçe Mastodon sunucusudur.",
+"languages": [
+"tr"
+],
+"last_week_users": 164,
+"total_users": 21235,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://mastodon.com.tr/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "plush.city",
+"description": "This is a space for soft friends and friends of soft friends to gather together to share compassion and care for one another! Please review our Code of Conduct prior to signing up!",
+"languages": [
+"en"
+],
+"last_week_users": 164,
+"total_users": 700,
+"approval_required": true,
+"closed": false,
+"title": "✨Plush✨City 🏙",
+"proxied_thumbnail": "https://cdn.masto.host/plush/site_uploads/files/000/000/004/@1x/07d2b7e470c6193d.png"
+},
+{
+"domain": "pdx.social",
+"description": "Welcome! pdx.social is an online community for people living in the greater Portland, OR region. 🌲 Established April 6th, 2017 🌲",
+"languages": [
+"en"
+],
+"last_week_users": 163,
+"total_users": 592,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://pdx.social/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "scicomm.xyz",
+"description": "An instance for scientists, researchers, science students, communicators, and enthusiasts! Please visit https://about.scicomm.xyz for details.",
+"languages": [
+"en"
+],
+"last_week_users": 163,
+"total_users": 1822,
+"approval_required": false,
+"closed": true,
+"title": "A community for scientists and science communicators.",
+"proxied_thumbnail": "https://media.scicomm.xyz/site_uploads/files/000/000/002/@1x/fed71c0ad3cfef71.png"
+},
+{
+"domain": "bitbang.social",
+"description": "Hey, do you like old things? Beeps and boops? Welcome home!",
+"languages": [
+"en"
+],
+"last_week_users": 162,
+"total_users": 1251,
+"approval_required": true,
+"closed": false,
+"title": "Mastodon",
+"proxied_thumbnail": "https://files.bitbang.social/site_uploads/files/000/000/005/@1x/0f32efdcb8cfbe2a.png"
+},
+{
+"domain": "tooot.im",
+"description": "Tooot.im, a Mastodon instance (He | En mostly) רשת מסטודון עברית | חופשית משיקולים תאגידיים | פדרטיבית עם הFediverse",
+"languages": [
+"he"
+],
+"last_week_users": 162,
+"total_users": 3510,
+"approval_required": false,
+"closed": true,
+"title": "Toootim",
+"proxied_thumbnail": "https://cdn.masto.host/tooot/site_uploads/files/000/000/002/@1x/7a0abc00ce972557.png"
+},
+{
+"domain": "mental.social",
+"description": "メンタルヘルスをテーマとするMastodonサーバーです。",
+"languages": [
+"en"
+],
+"last_week_users": 161,
+"total_users": 1717,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://s3.mental.social/site_uploads/files/000/000/001/@1x/955e31e5cb569eed.png"
+},
+{
+"domain": "muso.social",
+"description": "Muso | A social network for music lovers | Real Humans Only",
+"languages": [
+"en"
+],
+"last_week_users": 160,
+"total_users": 678,
+"approval_required": false,
+"closed": false,
+"proxied_thumbnail": "https://nyc3.digitaloceanspaces.com/muso-social/site_uploads/files/000/000/001/@1x/5e5d0737c773d88f.png"
+},
+{
+"domain": "social.epfl.ch",
+"description": "L'instance Mastodon officielle de l'École Polytechnique Fédérale de Lausanne (EPFL)",
+"languages": [
+"en"
+],
+"last_week_users": 160,
+"total_users": 804,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://social.epfl.ch/system/site_uploads/files/000/000/001/@1x/aa0be43c782b4140.png"
+},
+{
+"domain": "fandom.ink",
+"description": "fandom.ink is a small, community supported instance for lovers of fanfic, fan art, fan meta/acafandom, fannish communities, and blorbos of all kinds.",
+"languages": [
+"en"
+],
+"last_week_users": 159,
+"total_users": 1602,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://cdn.masto.host/fandomink/site_uploads/files/000/000/001/@1x/324b5ac24c0f732b.png"
+},
+{
+"domain": "front-end.social",
+"description": "Front-end web makers who value humans over technology & embrace diversity on an accessible web. We hope to stay small & grow slowly. Mascots by @stephaniewalter. More at https://about.front-end.social",
+"languages": [
+"en"
+],
+"last_week_users": 159,
+"total_users": 325,
+"approval_required": false,
+"closed": true,
+"title": "Front-End Social",
+"proxied_thumbnail": "https://cdn.masto.host/frontendsocial/site_uploads/files/000/000/036/@1x/48fae915974236d9.png"
+},
+{
+"domain": "osna.social",
+"description": "Das soziale Netzwerk für Osnabrück und Umgebung: Umgesetzt mit freier Software, betrieben vom Chaostreff Osnabrück und frei von Massenüberwachung. Lokal und trotzdem mit der ganzen Welt verknüpft.",
+"languages": [
+"en"
+],
+"last_week_users": 159,
+"total_users": 548,
+"approval_required": true,
+"closed": false,
+"title": "Mastodon für Osnabrück",
+"proxied_thumbnail": "https://osna.social/system/site_uploads/files/000/000/002/@1x/7a49992fc92ae681.png"
+},
+{
+"domain": "m.ai6yr.org",
+"description": "This is the personal Mastodon server of Ben, AI6YR. Friends and friends of friends welcome (I personally approve everyone who joins here, so it might take some time!).",
+"languages": [
+"en"
+],
+"last_week_users": 158,
+"total_users": 624,
+"approval_required": false,
+"closed": true,
+"title": "AI6YR's Mastodon",
+"proxied_thumbnail": "https://m.ai6yr.org/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "retirenow.top",
+"description": "这里是retirenow.top！我们的心声是——不想上班！我们的目标是——早日退休！",
+"languages": [
+"en"
+],
+"last_week_users": 157,
+"total_users": 597,
+"approval_required": false,
+"closed": true,
+"title": "Retire Now!",
+"proxied_thumbnail": "https://retirenow.top/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "twiukraine.com",
+"description": "Український Mastodon для біженців з Twitterу. Twiukraine twiukraine.com Щоб додати посилання сюди з Твіттеру, використовуйте https://gotwu.me/@twiukraine/109523576844900640",
+"languages": [
+"uk"
+],
+"last_week_users": 156,
+"total_users": 2256,
+"approval_required": true,
+"closed": false,
+"title": "Український Mastodon",
+"proxied_thumbnail": "https://twiukraine.com/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "mastoot.fr",
+"description": "Serveur généraliste où la bienveillance, le respect, la fraternité et la sororité sont de mise. Tendance à Gauche.",
+"languages": [
+"en"
+],
+"last_week_users": 155,
+"total_users": 2274,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon — Mastoot.fr",
+"proxied_thumbnail": "https://mastoot.fr/system/site_uploads/files/000/000/002/@1x/33c387c0c8f3b152.png"
+},
+{
+"domain": "mastodon.hypnoguys.com",
+"description": "A social network for guys who are into hypnosis.",
+"languages": [
+"en"
+],
+"last_week_users": 149,
+"total_users": 1722,
+"approval_required": true,
+"closed": false,
+"title": "HypnoGuys",
+"proxied_thumbnail": "https://cdn.masto.host/mastodonhypnoguyscom/site_uploads/files/000/000/003/@1x/a0a0871905cffc2f.png"
+},
+{
+"domain": "pnw.zone",
+"description": "Come join the Pacific Northwest (US/Canada) Community! A regional instance for anyone that lives in or enjoys the PNW.",
+"languages": [
+"en"
+],
+"last_week_users": 149,
+"total_users": 1784,
+"approval_required": false,
+"closed": true,
+"title": "The PNW Zone",
+"proxied_thumbnail": "https://files.pnw.zone/site_uploads/files/000/000/004/@1x/0e3717a9a9076ac6.png"
+},
+{
+"domain": "mastodon.tetaneutral.net",
+"description": "Instance de Mastodon, réseau social de micro-blogging libre et décentralisé hébergée par l'association Tetaneutral.net.",
+"languages": [
+"fr"
+],
+"last_week_users": 148,
+"total_users": 935,
+"approval_required": true,
+"closed": false,
+"title": "Mastodon Tetaneutral.net",
+"proxied_thumbnail": "https://mastodon.tetaneutral.net/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "social.librem.one",
+"description": "",
+"languages": [],
+"last_week_users": 148,
+"total_users": 7098,
+"approval_required": false,
+"closed": true
+},
+{
+"domain": "tenforward.social",
+"description": "Ten Forward is a fediverse server run by guinan aka packetcat. It is for everyone who wants a strongly moderated community space to make their fediverse home in.",
+"languages": [
+"en"
+],
+"last_week_users": 148,
+"total_users": 711,
+"approval_required": false,
+"closed": true,
+"title": "Ten Forward",
+"proxied_thumbnail": "https://cdn.tenforward.social/site_uploads/files/000/000/001/@1x/8d41cab72b69cce5.png"
+},
+{
+"domain": "mastodonsweden.se",
+"description": "Svensk version av Mastodon.",
+"languages": [
+"en"
+],
+"last_week_users": 147,
+"total_users": 761,
+"approval_required": true,
+"closed": false,
+"title": "MastodonSweden",
+"proxied_thumbnail": "https://cdn.masto.host/mastodonswedense/site_uploads/files/000/000/008/@1x/149d1d9970ea83c0.png"
+},
+{
+"domain": "social.darc.de",
+"description": "Offizielle Mastodon-Instanz des Deutschen Amateur-Radio-Clubs e. V. (DARC e. V.) Accounts für OVs und DVs sind möglich. Dazu bitte per Mail Kontakt aufnehmen! Kontakt: mastodon@darc.de",
+"languages": [
+"en"
+],
+"last_week_users": 147,
+"total_users": 707,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://social.darc.de/system/site_uploads/files/000/000/001/@1x/7c7c3f5059144f69.png"
+},
+{
+"domain": "kafeneio.social",
+"description": "All people are welcome, except those who don't accept other people.",
+"languages": [
+"en"
+],
+"last_week_users": 146,
+"total_users": 522,
+"approval_required": true,
+"closed": false,
+"title": "kafeneio",
+"proxied_thumbnail": "https://media.kafeneio.social/site_uploads/files/000/000/006/@1x/5d366333a2173545.png"
+},
+{
+"domain": "ukadon.shillest.net",
+"description": "うかどんはデスクトップマスコットソフト「伺か」向け主体（専用とは言ってない）のMastodonサーバです。うどんでも新手のどんぶりでもありません。",
+"languages": [
+"ja"
+],
+"last_week_users": 146,
+"total_users": 354,
+"approval_required": true,
+"closed": false,
+"title": "うかどん",
+"proxied_thumbnail": "https://ukadon.shillest.net/system/site_uploads/files/000/000/001/@1x/76121c39bb97d3b7.png"
+},
+{
+"domain": "blimps.xyz",
+"description": "Devoted to furries who love big things, puffy things, and puffy things getting bigger!",
+"languages": [
+"en"
+],
+"last_week_users": 144,
+"total_users": 725,
+"approval_required": false,
+"closed": true,
+"title": "Blimpstodon",
+"proxied_thumbnail": "https://blimps.xyz/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "handon.club",
+"description": "はん（highemerly）が個人で運営しているサーバーです。登録はどなたでも歓迎で、話題に制限もありません。",
+"languages": [
+"ja"
+],
+"last_week_users": 142,
+"total_users": 364,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://handon.club/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "4bear.com",
+"description": "Mastodon Server for the LGBT+ Bear Community. Be Nice. Be over 18 years old. Registrations are free. Simply email admin@4bear.com with a little about your for an invite!",
+"languages": [
+"en"
+],
+"last_week_users": 139,
+"total_users": 1663,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://media.4bear.com/site_uploads/files/000/000/006/@1x/5064143d923ea0fd.png"
+},
+{
+"domain": "neuromatch.social",
+"description": "We are a cooperatively-governed instance. Please read our About page for further details.",
+"languages": [
+"en"
+],
+"last_week_users": 138,
+"total_users": 1513,
+"approval_required": true,
+"closed": false,
+"title": "neurospace.live",
+"proxied_thumbnail": "https://media.neuromatch.social/site_uploads/files/000/000/003/@1x/3656f5006b1dd067.png"
+},
+{
+"domain": "chaosfem.tw",
+"description": "Another transfem server. Rules: 1. No buttheads",
+"languages": [
+"en"
+],
+"last_week_users": 137,
+"total_users": 443,
+"approval_required": false,
+"closed": true,
+"title": "Chaosfem",
+"proxied_thumbnail": "https://chaosfem.tw/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "cathode.church",
+"description": "A place for trans makers, coders, tinkerers and dreamers.",
+"languages": [
+"en"
+],
+"last_week_users": 136,
+"total_users": 329,
+"approval_required": false,
+"closed": true,
+"title": "Cathode Church",
+"proxied_thumbnail": "https://deflector.cathode.church/site_uploads/files/000/000/002/@1x/76ae16e96a010677.png"
+},
+{
+"domain": "critter.cafe",
+"description": "A small place for critters tired of modern social media. Also check out critters.gay!",
+"languages": [
+"en"
+],
+"last_week_users": 136,
+"total_users": 280,
+"approval_required": false,
+"closed": true,
+"title": "Critter Cafe",
+"proxied_thumbnail": "https://critter.cafe/system/site_uploads/files/000/000/001/@1x/0198881960f22cf9.png"
+},
+{
+"domain": "mastodon.compositecomputer.club",
+"description": "九工大情報工学部公式サークルC3のMastodonサーバー！",
+"languages": [
+"en"
+],
+"last_week_users": 136,
+"total_users": 434,
+"approval_required": true,
+"closed": false,
+"title": "あつまれ！C3の溜まり場",
+"proxied_thumbnail": "https://s3.ap-northeast-1.wasabisys.com/mastodondb/site_uploads/files/000/000/003/@1x/c3-mastodon-hero.png"
+},
+{
+"domain": "pieville.org",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 136,
+"total_users": 1343,
+"approval_required": true,
+"closed": false,
+"title": "pieville",
+"proxied_thumbnail": "https://s3.us-west-004.backblazeb2.com/pievillecdn/site_uploads/files/000/000/001/@1x/8ce32c049a401f28.png",
+"blocked_by": {
+"mastodon.social": {
+"severity": "suspend",
+"reason": "Hate speech"
+}
+}
+},
+{
+"domain": "icosahedron.website",
+"description": "Icosahedron.website is a mastodon instance and part of the ActivityPub network / the Fediverse.",
+"languages": [
+"en"
+],
+"last_week_users": 135,
+"total_users": 900,
+"approval_required": false,
+"closed": true,
+"title": "Icosahedron",
+"proxied_thumbnail": "https://icosahedron.website/system/site_uploads/files/000/000/001/@1x/96e544dbb205e645.png"
+},
+{
+"domain": "social.cleverlibre.org",
+"description": "CleverLibre Social is an inclusive social instance for open discussion, learning, and community. All cultures welcome. Hate speech and harassment strictly forbidden.",
+"languages": [],
+"last_week_users": 133,
+"total_users": 26865,
+"approval_required": false,
+"closed": false
+},
+{
+"domain": "stranger.social",
+"description": "Welcome to Stranger Social, where strangers become friends and the world becomes a little smaller. We're a friendly and welcoming community that's open to everyone - so come on in and join the party!",
+"languages": [
+"en"
+],
+"last_week_users": 133,
+"total_users": 10146,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://stranger-social-bucket.us-southeast-1.linodeobjects.com/site_uploads/files/000/000/001/@1x/0b1c8f50a0b9fe32.png"
+},
+{
+"domain": "social.bau-ha.us",
+"description": "social.bau-ha.us is your friendly neighbourhood mastodon instance proudly presented by Maschinenraum Weimar. Our focus is community. Feel free to join, but please be aware that there are some rules!",
+"languages": [
+"en"
+],
+"last_week_users": 132,
+"total_users": 819,
+"approval_required": false,
+"closed": true,
+"title": "mastodon@bau-ha.us",
+"proxied_thumbnail": "https://social.bau-ha.us/system/site_uploads/files/000/000/001/@1x/0c90a157ab69c049.png"
+},
+{
+"domain": "truthsocial.co.in",
+"description": "Let's Make Social Media Great Again. Truth Social coin is run by AGK FIRE INC to provide a space that lets users be themselves.",
+"languages": [
+"en"
+],
+"last_week_users": 131,
+"total_users": 14810,
+"approval_required": false,
+"closed": false,
+"title": "Truth Social",
+"proxied_thumbnail": "https://truthsocial.blr1.digitaloceanspaces.com/truthsocial/site_uploads/files/000/000/006/@1x/830f7f90299ae028.png",
+"blocked_by": {
+"mastodon.social": {
+"severity": "suspend",
+"reason": "Unmanaged spam"
+}
+}
+},
+{
+"domain": "kirakiratter.com",
+"description": "Kirakiratter is an Aikatsu-themed Mastodon instance!",
+"languages": [
+"en"
+],
+"last_week_users": 130,
+"total_users": 5445,
+"approval_required": false,
+"closed": true,
+"title": "Kirakiratter",
+"proxied_thumbnail": "https://files.kirakiratter.com/site_uploads/files/000/000/001/@1x/0a84465703dfa1fd.png"
+},
+{
+"domain": "shrike.club",
+"description": "A PERSONAL FEDERATED SOCIAL MEDIA INSTANCE FOR SMALL CARNIVOROUS BIRDS BY SMALL CARNIVOROUS BIRDS",
+"languages": [
+"en"
+],
+"last_week_users": 130,
+"total_users": 231,
+"approval_required": false,
+"closed": true,
+"title": "SHRIKE CLUB",
+"proxied_thumbnail": "https://s3-us-west-2.amazonaws.com/shrikeclub/site_uploads/files/000/000/180/@1x/48fec75116494519.png"
+},
+{
+"domain": "iztasocial.site",
+"description": "Instancia para uso académico de SUAyED Psicología. Universidad Nacional Autónoma de México Red social disciplinar para la discusión de psicología. Dudas manuel.meza@iztacala.unam.mx",
+"languages": [
+"en"
+],
+"last_week_users": 129,
+"total_users": 3516,
+"approval_required": true,
+"closed": false,
+"title": "Iztasocial - La red social de la FES Iztacala",
+"proxied_thumbnail": "https://cdn.masto.host/iztasocialsite/site_uploads/files/000/000/001/@1x/1229c2bf6d9650ca.png"
+},
+{
+"domain": "podcastindex.social",
+"description": "Intended for all stake holders of podcasting who are interested in improving the ecosystem",
+"languages": [
+"en"
+],
+"last_week_users": 129,
+"total_users": 1385,
+"approval_required": false,
+"closed": true,
+"title": "PodcastIndex Social",
+"proxied_thumbnail": "https://cdn.masto.host/podcastindexsocial/site_uploads/files/000/000/001/@1x/950173A7-9593-4BD9-9267-6A3CE7C4B127.png"
+},
+{
+"domain": "jawns.club",
+"description": "Welcome to the first mastodon based community for Philadelphians who ❤️Philadelphia! Think of this instance as a new neighborhood in Philly that anyone can be a part of, because it's online.",
+"languages": [
+"en"
+],
+"last_week_users": 127,
+"total_users": 1021,
+"approval_required": false,
+"closed": true,
+"title": "jawns.club 🐘",
+"proxied_thumbnail": "https://cdn.masto.host/jawnsclub/site_uploads/files/000/000/003/@1x/462784220dadf661.png"
+},
+{
+"domain": "dobbs.town",
+"description": "Church of the SubGenius Members-Only MastoDobbs.",
+"languages": [
+"en"
+],
+"last_week_users": 126,
+"total_users": 1117,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://cdn.masto.host/dobbstown/site_uploads/files/000/000/004/@1x/5ec30896d1bd9581.png"
+},
+{
+"domain": "dotnet.social",
+"description": "Console.WriteLine(\"Hello W🌍rld!\"); .NET Community on Mastodon; not affiliated with Microsoft. We welcome all people interested in coding technologies and .NET.",
+"languages": [
+"en"
+],
+"last_week_users": 126,
+"total_users": 1301,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://media.dotnet.social/system/site_uploads/files/000/000/005/@1x/ad136bb3d3a3233b.png"
+},
+{
+"domain": "toot.berlin",
+"description": "The Mastodon instance for Berlin. Open to all. Die Mastoden-Instanz für Berlin, offen für Alle, selbst Brandenburger 😉",
+"languages": [
+"en"
+],
+"last_week_users": 126,
+"total_users": 990,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://toot.berlin/system/site_uploads/files/000/000/001/@1x/c30107523531a74c.png"
+},
+{
+"domain": "libretooth.gr",
+"description": "a mastodon instance run by LibreOps",
+"languages": [
+"en"
+],
+"last_week_users": 125,
+"total_users": 2327,
+"approval_required": false,
+"closed": true,
+"title": "libretooth",
+"proxied_thumbnail": "https://libretooth.gr/system/site_uploads/files/000/000/001/@1x/0524cc8616a5c2b6.png"
+},
+{
+"domain": "a2mi.social",
+"description": "👋 A2mi.social is a friendly social network for people living, working, or studying around Ann Arbor — including Ypsilanti and elsewhere — and our friends.",
+"languages": [
+"en"
+],
+"last_week_users": 124,
+"total_users": 476,
+"approval_required": true,
+"closed": false,
+"title": "Ann Arbor, Ypsilanti & Friends Community",
+"proxied_thumbnail": "https://files.a2mi.social/site_uploads/files/000/000/003/@1x/818cf8e9e5b72737.png"
+},
+{
+"domain": "radikal.social",
+"description": "radikal.social was created by a group of activists to offer federated social media for the radical left in and around Denmark.",
+"languages": [
+"en"
+],
+"last_week_users": 123,
+"total_users": 721,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://cdn.masto.host/radikalsocial/site_uploads/files/000/000/001/@1x/2877d906cf229b72.png"
+},
+{
+"domain": "mast.shitpostbot.com",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 122,
+"total_users": 385,
+"approval_required": false,
+"closed": false,
+"title": "Mastodon",
+"proxied_thumbnail": "https://mast-files.shitpostbot.com/site_uploads/files/000/000/001/@1x/logo.png"
+},
+{
+"domain": "pullopen.xyz",
+"description": "这里是在宇宙中漂流的蓝盒子，Speak friend and enter！",
+"languages": [
+"en"
+],
+"last_week_users": 122,
+"total_users": 387,
+"approval_required": false,
+"closed": true,
+"title": "蓝盒子",
+"proxied_thumbnail": "https://media.pullopen.xyz/site_uploads/files/000/000/011/@1x/eecd5b03152be442.png"
+},
+{
+"domain": "mastodon.mim-libre.fr",
+"description": "Mutualisation Inter-Ministérielle Logiciels Libres",
+"languages": [
+"fr"
+],
+"last_week_users": 120,
+"total_users": 1106,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon",
+"proxied_thumbnail": "https://mastodon.mim-libre.fr/system/site_uploads/files/000/000/004/@1x/2618b551977a6143.png"
+},
+{
+"domain": "oc.todon.fr",
+"description": "oc.todon.fr est une petite instance Mastodon généraliste, principalement francophone et avec une modération active. oc.todon.fr is a mostly French-speaking Mastodon instance with an active moderation.",
+"languages": [
+"en"
+],
+"last_week_users": 120,
+"total_users": 2852,
+"approval_required": true,
+"closed": false,
+"title": "Octodon",
+"proxied_thumbnail": "https://oc.todon.fr/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "mastodon.hams.social",
+"description": "A home on the Fediverse for Amateur Radio operators.",
+"languages": [
+"en"
+],
+"last_week_users": 116,
+"total_users": 840,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://mastodon.hams.social/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "neurodifferent.me",
+"description": "A friendly space for neurodifferent folks.",
+"languages": [
+"en"
+],
+"last_week_users": 116,
+"total_users": 1592,
+"approval_required": true,
+"closed": false,
+"title": "Neurodifferent Me",
+"proxied_thumbnail": "https://media.neurodifferent.me/site_uploads/files/000/000/004/@1x/733a5cfb75f2cf26.png"
+},
+{
+"domain": "trpg.cloud",
+"description": "trpg.cloud一个面向trpg（跑团）玩家的mastodon社区，如果你对跑团有兴趣并且想找一群志同道合的人那么快加入吧w",
+"languages": [
+"en"
+],
+"last_week_users": 116,
+"total_users": 1119,
+"approval_required": false,
+"closed": true,
+"title": "团象",
+"proxied_thumbnail": "https://trpg.cloud/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "linke.social",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 115,
+"total_users": 289,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://linke.social/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "dragonchat.org",
+"description": "Dragonchat- By dragons, for dragons.",
+"languages": [
+"en"
+],
+"last_week_users": 114,
+"total_users": 332,
+"approval_required": false,
+"closed": true,
+"title": "Dragonchat",
+"proxied_thumbnail": "https://media.dragonchat.org/dragonchat/site_uploads/files/000/000/001/@1x/f9dad78a6c9558f0.png"
+},
+{
+"domain": "mastobate.social",
+"description": "Mastobate is a Mastodon jack-off club: An NSFW community for adult men who love and share male masturbation with other adult men. 18+ only. Male only. Human only. No ads. No hate. No trolls. No anal.",
+"languages": [
+"en"
+],
+"last_week_users": 114,
+"total_users": 421,
+"approval_required": true,
+"closed": false,
+"title": "Mastobate",
+"proxied_thumbnail": "https://mastobate.social/system/site_uploads/files/000/000/001/@1x/0f171646ecce0081.png"
+},
+{
+"domain": "mstdn.lalafell.org",
+"description": "光の戦士(ff14プレイヤー)向けマストドンインスタンス。 ララフェル歓迎",
+"languages": [
+"ja"
+],
+"last_week_users": 114,
+"total_users": 256,
+"approval_required": false,
+"closed": false,
+"title": "ララフェル丼",
+"proxied_thumbnail": "https://media.lalafell.org/site_uploads/files/000/000/004/@1x/ae2464682c16fc70.png"
+},
+{
+"domain": "owo.cafe",
+"description": "Tu cafetería de confianza para hablar de las cosas que te gustan.",
+"languages": [
+"es"
+],
+"last_week_users": 114,
+"total_users": 339,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://cdn.owo.cafe/site_uploads/files/000/000/007/@1x/028bc7582816d374.png"
+},
+{
+"domain": "foojay.social",
+"description": "This Foojay.social Mastodon server is aimed at anyone active in the OpenJDK, Java, JavaFX, JVM, and related communities.",
+"languages": [
+"en"
+],
+"last_week_users": 113,
+"total_users": 295,
+"approval_required": true,
+"closed": false,
+"title": "Foojay, the Friends Of OpenJDK",
+"proxied_thumbnail": "https://foojay.social/system/site_uploads/files/000/000/002/@1x/29a9c0f4fae33a8a.png"
+},
+{
+"domain": "macrofurs.social",
+"description": "This instance focuses on the macro/micro side of furries. We're open to both big and small~",
+"languages": [
+"en"
+],
+"last_week_users": 112,
+"total_users": 1082,
+"approval_required": false,
+"closed": true,
+"title": "MacroFurs.social - Where the very big and small meet",
+"proxied_thumbnail": "https://cdn.macrofurs.social/site_uploads/files/000/000/002/@1x/c2b10cd31d8d03d8.png"
+},
+{
+"domain": "mendeddrum.org",
+"description": "This is the Mended Drum, Discworlds best known disreputable tavern.",
+"languages": [
+"en"
+],
+"last_week_users": 112,
+"total_users": 289,
+"approval_required": false,
+"closed": true,
+"title": "The Mended Drum",
+"proxied_thumbnail": "https://fsn1.your-objectstorage.com/drum/site_uploads/files/000/000/006/@1x/f131dfdb32817d35.png"
+},
+{
+"domain": "unstable.icu",
+"description": "站民的主要成分：比格犬、社交功能损坏患者、性少数、避世者。站长独裁，规则里没写具体的都是站长和管理员的自由裁量空间，谢谢大家拥护！邀请大家公投的时候请积极参与，让我们一起来假装这是一个和谐开明的民主实例！",
+"languages": [
+"en"
+],
+"last_week_users": 112,
+"total_users": 891,
+"approval_required": false,
+"closed": true,
+"title": "创新比格云计算 Beagle Cloud™",
+"proxied_thumbnail": "https://unstable.icu/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "counterforce.social",
+"description": "This Mastodon instance is operated by The Counterforce, an initiative to push back against the corporate capture of hardcore punk. No gods, no algorithms.",
+"languages": [
+"en"
+],
+"last_week_users": 111,
+"total_users": 284,
+"approval_required": true,
+"closed": false,
+"proxied_thumbnail": "https://files.counterforce.social/site_uploads/files/000/000/001/@1x/6f3175966bd14707.png"
+},
+{
+"domain": "econtwitter.net",
+"description": "A Mastodon instance for Economists.",
+"languages": [
+"en"
+],
+"last_week_users": 111,
+"total_users": 7989,
+"approval_required": false,
+"closed": true,
+"title": "EconTwitter",
+"proxied_thumbnail": "https://econtwitter.net/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "wobbl.xyz",
+"description": "",
+"languages": [],
+"last_week_users": 111,
+"total_users": 1092,
+"approval_required": false,
+"closed": true
+},
+{
+"domain": "blog.tyrol.social",
+"description": "tyrol.social - Deine Community für Tirol, Südtirol und alle, die sich in den Alpen wohlfühlen. Vernetze dich, teile deine Erlebnisse und triff Gleichgesinnte.",
+"languages": [
+"de"
+],
+"last_week_users": 109,
+"total_users": 1320,
+"approval_required": true,
+"closed": false,
+"title": "tyrol.social - Deine Community in Tirol & Umgebung",
+"proxied_thumbnail": "https://tyrol.social/system/site_uploads/files/000/000/017/@1x/aaf41ca57eb2b5c0.png"
+},
+{
+"domain": "corneill.es",
+"description": "Instance Mastodon francophone queer-centrée à tendance gauchiste qui essaie d'être un endroit sympa.",
+"languages": [
+"fr"
+],
+"last_week_users": 109,
+"total_users": 280,
+"approval_required": true,
+"closed": false,
+"title": "Corneilles",
+"proxied_thumbnail": "https://corneilles.files.fedi.monster/site_uploads/files/000/000/001/@1x/8cdba9296166da9e.png"
+},
+{
+"domain": "events.tyrol.social",
+"description": "tyrol.social - Deine Community für Tirol, Südtirol und alle, die sich in den Alpen wohlfühlen. Vernetze dich, teile deine Erlebnisse und triff Gleichgesinnte.",
+"languages": [
+"de"
+],
+"last_week_users": 109,
+"total_users": 1320,
+"approval_required": true,
+"closed": false,
+"title": "tyrol.social - Deine Community in Tirol & Umgebung",
+"proxied_thumbnail": "https://tyrol.social/system/site_uploads/files/000/000/017/@1x/aaf41ca57eb2b5c0.png"
+},
+{
+"domain": "test.tyrol.social",
+"description": "tyrol.social - Deine Community für Tirol, Südtirol und alle, die sich in den Alpen wohlfühlen. Vernetze dich, teile deine Erlebnisse und triff Gleichgesinnte.",
+"languages": [
+"de"
+],
+"last_week_users": 109,
+"total_users": 1320,
+"approval_required": true,
+"closed": false,
+"title": "tyrol.social - Deine Community in Tirol & Umgebung",
+"proxied_thumbnail": "https://tyrol.social/system/site_uploads/files/000/000/017/@1x/aaf41ca57eb2b5c0.png"
+},
+{
+"domain": "kirishima.cloud",
+"description": "このインスタンスは霧島ひなたによって管理運営されているmastodonのインスタンスの一つです 面白そうな機能を実装したり外したりを繰り返しているインスタンスのため それなりに不具合があったりもします。お許しください投稿内容に制限はありません。 ペットのインコの日常から政治の内容まで思うがままに投稿してください。 莫大な量の文字数が投稿できます。話し合いの場としても活用していただけたら幸いです。 霧島ひなた アスタルテは以下の支援者様に支えられて運営しています。 mopopo様 こっちゃー様 🔥NanaYū❄様 Cutls P様 うんぼぼ様 まるげん様 🐛様 えんだまどかちゃん おいくらことみ様 シンデレラ様 ot_inc様 ねじりわさび様 古山キリヲ様 しろ様 みぷ様 める様 わさぎ様 支援ありがとうございます！これかもアスタルテをよりよいSNSとして成長させていけるよう頑張っていきたいと思います 現在実装されている機能に関しては下記のページに書いてあります。 アスタルテについて アスタルテはCutls Pさんが制作しているTheDeskを公認クライアントとしています。 TheDes",
+"languages": [
+"en"
+],
+"last_week_users": 108,
+"total_users": 1224,
+"approval_required": true,
+"closed": false,
+"title": "アスタルテ",
+"proxied_thumbnail": "https://media-astarte.global.ssl.fastly.net/site_uploads/files/000/000/001/@1x/UNADJUSTEDNONRAW_thumb_a96.png"
+},
+{
+"domain": "dizl.de",
+"description": "dizl.de ist eine kleine Mastodon Instanz. Wir bieten einen kleinen Gemeinschaftsraum - Be excellent to each other. Die Hauptsprache dieser Instanz ist deutsch.",
+"languages": [
+"de"
+],
+"last_week_users": 107,
+"total_users": 2540,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://media.dizl.de/dizl-de/site_uploads/files/000/000/003/@1x/86d478c991e6944a.png"
+},
+{
+"domain": "macaw.social",
+"description": "A small server by some ex-tweeps mostly for other *tweeps and friends.",
+"languages": [
+"en"
+],
+"last_week_users": 107,
+"total_users": 1062,
+"approval_required": false,
+"closed": true,
+"title": "Macaw-Social",
+"proxied_thumbnail": "https://macawsocial.sfo3.cdn.digitaloceanspaces.com/site_uploads/files/000/000/003/@1x/6d18638ab8077a90.png"
+},
+{
+"domain": "helvede.net",
+"description": "Velkommen til Helvede, fediversets hotteste instance! Vi er en queerfeministisk server, der shitposter i den 9. cirkel. Welcome to Hell, We’re a DK-based queerfeminist server. Read our server rules!",
+"languages": [
+"en"
+],
+"last_week_users": 106,
+"total_users": 357,
+"approval_required": false,
+"closed": true,
+"title": "Helvede",
+"proxied_thumbnail": "https://cdn.masto.host/helvedenet/site_uploads/files/000/000/011/@1x/9c4e2be19605f969.png"
+},
+{
+"domain": "pony.social",
+"description": "Ponies on the Fediverse, Ponies on the Timeline, Ponies Everywhere. No horsing around. For nerds, LGBTQ+ or just people looking for a comfy place to call a home in this wild internet.",
+"languages": [
+"en"
+],
+"last_week_users": 106,
+"total_users": 486,
+"approval_required": true,
+"closed": false,
+"title": "Ponies on Mastodon",
+"proxied_thumbnail": "https://cdn.pony.social/site_uploads/files/000/000/002/@1x/2aa50e70013a85c6.png"
+},
+{
+"domain": "academiccloud.social",
+"description": "Willkommen auf der Mastodon Instanz der Academic Cloud",
+"languages": [
+"de"
+],
+"last_week_users": 105,
+"total_users": 1067,
+"approval_required": false,
+"closed": true,
+"title": "Academiccloud",
+"proxied_thumbnail": "https://academiccloud.social/system/site_uploads/files/000/000/001/@1x/c409cb35b9064b23.png"
+},
+{
+"domain": "col.social",
+"description": "Un mastodonte colombiano.",
+"languages": [
+"en"
+],
+"last_week_users": 105,
+"total_users": 819,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://media.col.social/site_uploads/files/000/000/002/@1x/97d1c9301ec9e96f.png"
+},
+{
+"domain": "lile.cl",
+"description": "Servidor chileno de Mastodon cuyo nombre hace referencia a un ave nativa del país. Aspiramos a ser una comunidad acogedora y respetuosa de la privacidad de nuestros usuarios. Banner por Marcisol",
+"languages": [
+"es"
+],
+"last_week_users": 104,
+"total_users": 3177,
+"approval_required": false,
+"closed": true,
+"title": "Lile",
+"proxied_thumbnail": "https://lile.cl/system/site_uploads/files/000/000/005/@1x/877f7d9c81d94e15.png"
+},
+{
+"domain": "eigadon.net",
+"description": "",
+"languages": [],
+"last_week_users": 102,
+"total_users": 1290,
+"approval_required": false,
+"closed": false
+},
+{
+"domain": "mastodon.coffee",
+"description": "A coffee-purpose, English speaking Mastodon server that runs on coffee.",
+"languages": [
+"en"
+],
+"last_week_users": 102,
+"total_users": 1356,
+"approval_required": false,
+"closed": true,
+"title": "Mastodon ☕",
+"proxied_thumbnail": "https://cdn.mastodon.coffee/site_uploads/files/000/000/001/@1x/6319c3d585d2f5df.png"
+},
+{
+"domain": "mastodon.economiasocial.org",
+"description": "(CAT) Aquest servidor ECONOMIASOCIAL està pensat per a persones, entitats i empreses de l'Economia Social i Solidària (ES) Este servidor ECONOMIASOCIAL está pensado para personas, entidades y empresas de la Economía Social y Solidaria.",
+"languages": [
+"ca"
+],
+"last_week_users": 102,
+"total_users": 382,
+"approval_required": true,
+"closed": false,
+"title": "Mastodon",
+"proxied_thumbnail": "https://mastodon.economiasocial.org/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "musicians.today",
+"description": "Fediverse community for musicians of all levels, instruments, regions, languages, and genres.",
+"languages": [
+"en"
+],
+"last_week_users": 102,
+"total_users": 914,
+"approval_required": false,
+"closed": true,
+"title": "Musicians Today",
+"proxied_thumbnail": "https://s3.us-east-005.backblazeb2.com/musicianstoday/site_uploads/files/000/000/002/@1x/761617690c4802a6.png"
+},
+{
+"domain": "brettspiel.space",
+"description": "Von Brettspielern für Brettspieler.",
+"languages": [
+"en"
+],
+"last_week_users": 101,
+"total_users": 369,
+"approval_required": false,
+"closed": true,
+"proxied_thumbnail": "https://brettspiel.space/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "toot.portes-imaginaire.org",
+"description": "Une instance du réseau Mastodon ouverte à celles et ceux qui souhaitent y diffuser du contenu autour du jeu de rôle et de la culture de l'imaginaire.",
+"languages": [
+"en"
+],
+"last_week_users": 101,
+"total_users": 950,
+"approval_required": true,
+"closed": false,
+"title": "Toot' Aux Portes de l'Imaginaire",
+"proxied_thumbnail": "https://toot.portes-imaginaire.org/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "wikis.world",
+"description": "Wikis World is a Mastodon server for wiki enthusiasts.",
+"languages": [
+"en"
+],
+"last_week_users": 100,
+"total_users": 230,
+"approval_required": false,
+"closed": true,
+"title": "Wikis World",
+"proxied_thumbnail": "https://wikis.world/packs/assets/preview-vSUsFXid.png"
+},
+{
+"domain": "quokka.city",
+"description": "",
+"languages": [
+"en"
+],
+"last_week_users": 99,
+"total_users": 912,
+"approval_required": true,
+"closed": false,
+"title": "Quokka City",
+"proxied_thumbnail": "https://cdn.masto.host/quokkacity/site_uploads/files/000/000/002/@1x/19b26a3f72eb0424.png"
+}
+]
+}

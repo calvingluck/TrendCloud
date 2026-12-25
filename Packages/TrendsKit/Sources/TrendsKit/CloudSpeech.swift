@@ -109,6 +109,9 @@ public struct CloudSpeech: Sendable {
         return parts.joined(separator: spoken ? " and " : " · ")
     }
 
+    /// Under the cloud when the setting leaves tags out: "3 adult or opt-out tags left out".
+    public static func leftOut(_ n: Int) -> String { "\(n) adult or opt-out tag\(n == 1 ? "" : "s") left out" }
+
     // MARK: Actions (AF)
 
     public static let showPosts = "Show posts"

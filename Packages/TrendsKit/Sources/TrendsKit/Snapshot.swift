@@ -16,6 +16,31 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
     public var recent: [Item]?
     /// Without `recent`: when the 6-hour view will be ready (6 hours after the oldest saved counts).
     public var recentFrom: Date?
+    /// Trending tags the "Leave out adult and opt-out tags" setting is about, whether it's on or not; most accounts first.
+    public var adultOrOptOut: [LeftOutTag]?
+
+    /// A tag on an unreviewed list (Misskey, Friendica) and the servers it trends on.
+    public struct LeftOutTag: Codable, Sendable, Hashable, Identifiable {
+        public var name: String
+        public var accounts: Int
+        public var servers: [String]
+        public var id: String { name.lowercased() }
+        public init(name: String, accounts: Int, servers: [String]) { self.name = name; self.accounts = accounts; self.servers = servers }
+
+        /// The block list's tags among each server's (name, accounts).
+        static func find(_ tags: [String: [(String, Int)]]) -> [LeftOutTag] {
+            var found: [String: LeftOutTag] = [:]
+            for (host, list) in tags.sorted(by: { $0.key < $1.key }) {
+                for (name, accounts) in list where MisskeyClient.blockList.contains(name.lowercased()) {
+                    var tag = found[name.lowercased()] ?? LeftOutTag(name: name, accounts: 0, servers: [])
+                    tag.accounts += accounts
+                    if !tag.servers.contains(host) { tag.servers.append(host) }
+                    found[name.lowercased()] = tag
+                }
+            }
+            return found.values.sorted { ($1.accounts, $0.id) < ($0.accounts, $1.id) }
+        }
+    }
 
     /// Which words to show (the Both/Hashtags/Words picker, AH).
     public enum Kinds: String, Codable, Sendable, CaseIterable, Identifiable {

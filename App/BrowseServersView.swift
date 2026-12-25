@@ -4,7 +4,7 @@ import TrendsKit
 /// Sources › Browse Servers.
 struct BrowseServersRef: Hashable {}
 
-/// Mastodon servers from joinmastodon.org's list (CF), for finding trends to count or a server to join.
+/// Mastodon servers from joinmastodon.org's list (CF) and Trend Cloud's list of others (CK), for finding trends to count or a server to join.
 /// No server is contacted until its page is opened.
 struct BrowseServersView: View {
     @State private var directory = TrendStore.shared().serverDirectory()
@@ -36,12 +36,14 @@ struct BrowseServersView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .searchable(text: $filter.search, prompt: "Name or description")
+        .searchable(text: $filter.search, prompt: "Name, topic or description")
         .task { if directory?.isDue() ?? true { await load() } }
     }
 
     @ViewBuilder private func content(_ directory: ServerDirectory) -> some View {
         let found = directory.matching(full)
+        // Servers the search finds that the other filters leave out.
+        let hidden = full.search.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : directory.matching(full.searchOnly).count - found.count
         Section {
             Picker("Language", selection: $language) {
                 Text(mine.sorted().map(Languages.name).joined(separator: ", ")).tag("mine")
@@ -87,15 +89,18 @@ struct BrowseServersView: View {
         Section {
             if found.isEmpty {
                 Text("No servers match.").foregroundStyle(.secondary)
-                Button("Clear Filters") { filter = .init(); language = "all" }
+                if hidden == 0 { Button("Clear Filters") { filter = .init(); language = "all" } }
             }
             ForEach(found) { server in
                 NavigationLink(value: server) { ServerRow(server: server) }
             }
+            if hidden > 0 {
+                Button("Show \(hidden) More in Other Languages or Filters") { filter = filter.searchOnly; language = "all" }
+            }
         } header: {
             Text(found.count == 1 ? "1 server" : "\(found.count) servers, largest first")
         } footer: {
-            Text("The list comes from joinmastodon.org, \(directory.date.formatted(date: .abbreviated, time: .omitted)).")
+            Text("The list comes from joinmastodon.org, FediDB (fedidb.com) and the servers' own descriptions, \(directory.date.formatted(date: .abbreviated, time: .omitted)).")
         }
     }
 
@@ -104,7 +109,7 @@ struct BrowseServersView: View {
         loading = true
         defer { loading = false }
         do {
-            let new = try await ServerDirectory.fetch()
+            let new = try await ServerDirectory.fetch(previous: directory)
             guard !new.servers.isEmpty else { failed = true; return }
             _ = try? TrendStore.shared().save(new)
             directory = new
@@ -125,9 +130,9 @@ private struct ServerRow: View {
                 Text(server.host).font(.headline)
                 if added { Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).accessibilityLabel("In your sources") }
             }
-            let about = note ?? server.about.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let about = note ?? (server.about.isEmpty ? server.title ?? "" : server.about).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             if !about.isEmpty { Text(about).font(.subheadline).lineLimit(2) }
-            Text((["\(server.weeklyActive.formatted()) active a week"] + server.topics.prefix(2).map(DirectoryServer.topicName)).joined(separator: " · "))
+            Text((["\(server.monthlyActive.formatted()) active a month"] + server.topics.prefix(2).map(DirectoryServer.topicName)).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
@@ -139,6 +144,7 @@ struct ServerPage: View {
     let server: DirectoryServer
     @State private var trends: ServerTrends?
     @State private var added: Bool
+    @State private var blocks = TrendStore.shared().serverBlocks()
     private let casing = TrendStore.shared().casing()
 
     init(server: DirectoryServer) {
@@ -155,12 +161,24 @@ struct ServerPage: View {
                         .accessibilityHidden(true)
                 }
                 if !server.about.isEmpty { Text(server.about).textSelection(.enabled) }
-                LabeledContent("Active in a week", value: server.weeklyActive.formatted())
+                if !server.listed {
+                    Label("This server is not on the joinmastodon.org list of servers that have promised to moderate, make backups and give notice before closing.",
+                          systemImage: "info.circle")
+                        .font(.subheadline)
+                }
+                ForEach(blockLines, id: \.self) { line in
+                    Label(line, systemImage: "hand.raised").font(.subheadline)
+                }
+                if !silent.isEmpty {
+                    Text("\(silent.formatted(.list(type: .and))) \(silent.count == 1 ? "doesn't" : "don't") publish which servers \(silent.count == 1 ? "it blocks" : "they block").")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                LabeledContent("Active in a month", value: server.monthlyActive.formatted())
                 LabeledContent("Accounts", value: server.accounts.formatted())
                 if !server.languages.isEmpty { LabeledContent("Language", value: server.languages.map(Languages.name).joined(separator: ", ")) }
                 if !server.topics.isEmpty { LabeledContent("Topic", value: server.topics.map(DirectoryServer.topicName).joined(separator: ", ")) }
                 if !server.region.isEmpty { LabeledContent("Region", value: DirectoryServer.regionName(server.region)) }
-                LabeledContent("New accounts", value: server.approval ? "Need approval" : "Join right away")
+                LabeledContent("New accounts", value: server.closed ? "Closed, or by invitation" : server.approval ? "Need approval" : "Join right away")
             }
             Section {
                 NavigationLink(value: FeedRef(host: server.host)) { Label("Local timeline", systemImage: "person.3") }
@@ -216,6 +234,33 @@ struct ServerPage: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .task { if trends == nil { await load() } }
+        .task { await loadBlocks() }
+    }
+
+    /// The Mastodon servers that are counted now: their block lists say something about this one.
+    private var sources: [String] {
+        TrendStore.enabledServers.filter { $0 != server.host && (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }
+    }
+    private var blockLines: [String] {
+        let own = sources.compactMap { source in blocks.block(of: server.host, by: source).map { ServerBlocks.line(source, $0) } }
+        // From the monthly list, unless the source itself answered.
+        let others = (server.blockedBy ?? [:]).filter { blocks.lists[$0.key]?.blocks == nil || !sources.contains($0.key) }
+        return own + others.sorted { $0.key < $1.key }.map { ServerBlocks.line($0.key, $0.value) }
+    }
+    private var silent: [String] { sources.filter { blocks.lists[$0].map { $0.blocks == nil } ?? false } }
+
+    /// Each source's block list, once a week.
+    private func loadBlocks() async {
+        let due = sources.filter { blocks.isDue($0) }
+        guard !due.isEmpty else { return }
+        await withTaskGroup(of: (String, ServerBlocks.List?).self) { group in
+            for source in due {
+                let client = AccountStore.shared.client(host: source, account: nil)
+                group.addTask { (source, await ServerBlocks.read(client)) }
+            }
+            for await (source, list) in group { if let list { blocks.lists[source] = list } }
+        }
+        if !Task.isCancelled { _ = try? TrendStore.shared().save(blocks) }
     }
 
     private func accounts(_ history: [TrendDay]) -> String {

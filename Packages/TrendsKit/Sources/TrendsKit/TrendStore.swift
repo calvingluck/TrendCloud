@@ -118,7 +118,7 @@ public struct TrendStore: Sendable {
         r.platforms = serverPlatforms
         r.nameEvidence = TrendStore.shared().nameEvidence()
         r.countHistory = TrendStore.shared().countHistory()
-        r.blockedTags = blockUnreviewedTags ? MisskeyClient.blockList : []
+        r.blockedTags = blockUnreviewedTags ? MisskeyClient.blockList : MisskeyClient.alwaysLeftOut
         r.lemmyServer = readPosts && lemmyOn ? lemmyServer : nil   // app only (AV)
         #if os(macOS)
         r.samplePosts = readPosts   // words from posts: the Mac app only for now (BA)
@@ -198,6 +198,11 @@ public struct TrendStore: Sendable {
     var directoryURL: URL { directory.appendingPathComponent("serverdirectory.json") }
     public func serverDirectory() -> ServerDirectory? { read(directoryURL) }
     @discardableResult public func save(_ servers: ServerDirectory) throws -> Bool { try write(servers, to: directoryURL) }
+
+    /// The block lists of the reader's sources, for Browse Servers. App only.
+    var blocksURL: URL { directory.appendingPathComponent("serverblocks.json") }
+    public func serverBlocks() -> ServerBlocks { read(blocksURL) ?? ServerBlocks() }
+    @discardableResult public func save(_ blocks: ServerBlocks) throws -> Bool { try write(blocks, to: blocksURL) }
 
     private func read<T: Decodable>(_ url: URL) -> T? {
         guard let data = try? Data(contentsOf: url) else { return nil }

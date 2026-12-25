@@ -53,12 +53,16 @@ nonisolated final class DemoServer: URLProtocol {
             switch url.path() {
             case "/.well-known/nodeinfo": return #"{"links":[{"rel":"http://nodeinfo.diaspora.software/ns/schema/2.0","href":"https://friend.example/nodeinfo/2.0"}]}"#
             case "/nodeinfo/2.0": return #"{"version":"2.0","software":{"name":"friendica","version":"2026.05"},"usage":{"users":{"activeMonth":20}},"openRegistrations":true}"#
-            case "/api/v1/trends/tags": return #"[{"name":"gardening","url":"https://friend.example/search?tag=gardening",\#(history)}]"#
+            case "/api/v1/trends/tags": return #"[{"name":"gardening","url":"https://friend.example/search?tag=gardening",\#(history)},{"name":"NoBot","url":"https://friend.example/search?tag=nobot",\#(history)}]"#
             case "/api/v1/trends/links": return #"[{"url":"https://news.example/garden","title":"Garden show opens in Oslo",\#(history)}]"#
             case "/api/v1/timelines/public": return url.query()?.contains("_id=") == true ? "[]"
                 : #"[{"id":"9","created_at":"2026-12-24T10:00:00.000Z","content":"Tomatoes on the balcony.","sensitive":false,"spoiler_text":"My small garden","url":"https://friend.example/display/9","friendica":{"title":"My small garden"},"account":{"id":"f","acct":"frida","display_name":"Frida"}}]"#
             default: return nil
             }
+        }
+        // Trend Cloud's own list of servers that aren't on joinmastodon.org (CK).
+        if url.host() == "raw.githubusercontent.com" {
+            return #"{"date":"2026-12-25","servers":[{"domain":"hams.example","title":"Hams","description":"A home for Amateur Radio operators.","languages":["en"],"last_week_users":116,"total_users":840,"approval_required":false,"closed":true,"blocked_by":{"mastodon.social":{"severity":"suspend","reason":"Too much static"}}},{"domain":"funk.example","description":"Amateurfunk und Radio.","languages":["de"],"last_week_users":50,"total_users":90,"approval_required":false,"closed":false}]}"#
         }
         guard url.host() == "api.joinmastodon.org" else { return nil }
         func one(_ host: String, _ about: String, _ language: String, _ topic: String, _ week: Int, _ approval: Bool) -> String {

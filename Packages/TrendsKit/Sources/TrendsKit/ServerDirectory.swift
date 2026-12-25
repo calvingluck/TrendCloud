@@ -1,8 +1,10 @@
 import Foundation
 
-/// A server in joinmastodon.org's public list (decision CF; other platforms come later from FediDB).
+/// A server in joinmastodon.org's public list (CF), or in Trend Cloud's own list of others (CK).
 public struct DirectoryServer: Codable, Sendable, Hashable, Identifiable {
     public let host: String
+    /// Its name, when that says more than its address (only in Trend Cloud's list).
+    public let title: String?
     public let about: String
     /// Language codes, the main one first.
     public let languages: [String]
@@ -11,23 +13,33 @@ public struct DirectoryServer: Codable, Sendable, Hashable, Identifiable {
     /// "europe", "north_america" …; empty when unknown.
     public let region: String
     public let accounts: Int
-    public let weeklyActive: Int
+    /// People active in a month. joinmastodon.org calls it "last week", but it's the servers' number for
+    /// the month (the same as FediDB's for nearly all of them, 2026-12-25).
+    public let monthlyActive: Int
     /// Someone approves each new account.
     public let approval: Bool
+    /// Takes no new accounts (or only by invitation).
+    public let closed: Bool
     public let picture: String?
+    /// In joinmastodon.org's list: the operators promised to moderate, back up and give notice before closing.
+    public var listed = true
+    /// Only in Trend Cloud's list: mastodon.social's decision about it.
+    public var blockedBy: [String: ServerBlocks.Block]?
     public var id: String { host }
 
     enum CodingKeys: String, CodingKey {
         case host = "domain", about = "description", languages, topics = "categories", region
-        case accounts = "total_users", weeklyActive = "last_week_users", approval = "approval_required", picture = "proxied_thumbnail"
+        case accounts = "total_users", monthlyActive = "last_week_users", approval = "approval_required", picture = "proxied_thumbnail", title, closed, listed, blockedBy = "blocked_by"
     }
 
     private enum Correction: String, CodingKey { case languages = "language_override" }
 
     public init(host: String, about: String = "", languages: [String] = ["en"], topics: [String] = ["general"], region: String = "",
-                accounts: Int = 0, weeklyActive: Int = 0, approval: Bool = false, picture: String? = nil) {
+                accounts: Int = 0, monthlyActive: Int = 0, approval: Bool = false, picture: String? = nil,
+                title: String? = nil, closed: Bool = false, listed: Bool = true) {
         self.host = host; self.about = about; self.languages = languages; self.topics = topics; self.region = region
-        self.accounts = accounts; self.weeklyActive = weeklyActive; self.approval = approval; self.picture = picture
+        self.accounts = accounts; self.monthlyActive = monthlyActive; self.approval = approval; self.picture = picture
+        self.title = title; self.closed = closed; self.listed = listed
     }
 
     public init(from decoder: Decoder) throws {
@@ -41,14 +53,18 @@ public struct DirectoryServer: Codable, Sendable, Hashable, Identifiable {
         topics = (try? c.decode([String].self, forKey: .topics)) ?? []
         region = (try? c.decode(String.self, forKey: .region)) ?? ""
         accounts = (try? c.decode(Int.self, forKey: .accounts)) ?? 0
-        weeklyActive = (try? c.decode(Int.self, forKey: .weeklyActive)) ?? 0
+        monthlyActive = (try? c.decode(Int.self, forKey: .monthlyActive)) ?? 0
         approval = (try? c.decode(Bool.self, forKey: .approval)) ?? false
         picture = try? c.decode(String.self, forKey: .picture)
+        title = try? c.decode(String.self, forKey: .title)
+        closed = (try? c.decode(Bool.self, forKey: .closed)) ?? false
+        listed = (try? c.decode(Bool.self, forKey: .listed)) ?? true
+        blockedBy = try? c.decode([String: ServerBlocks.Block].self, forKey: .blockedBy)
     }
 
-    public var size: Size { weeklyActive >= 1000 ? .large : weeklyActive >= 100 ? .medium : .small }
+    public var size: Size { monthlyActive >= 1000 ? .large : monthlyActive >= 100 ? .medium : .small }
 
-    /// By people active in a week.
+    /// By people active in a month.
     public enum Size: String, Sendable, CaseIterable, Identifiable {
         case large, medium, small
         public var id: String { rawValue }
@@ -73,20 +89,51 @@ public struct DirectoryServer: Codable, Sendable, Hashable, Identifiable {
 public struct ServerDirectory: Codable, Sendable {
     public var date: Date
     public var servers: [DirectoryServer]
-    public init(date: Date, servers: [DirectoryServer]) { self.date = date; self.servers = servers }
+    /// Whether the servers that aren't on joinmastodon.org were read too; nil in lists saved before CK.
+    public var complete: Bool?
+    public init(date: Date, servers: [DirectoryServer], complete: Bool? = true) { self.date = date; self.servers = servers; self.complete = complete }
 
     static let source = "api.joinmastodon.org"
     static let week: TimeInterval = 7 * 24 * 3600
-    public func isDue(at now: Date = .now) -> Bool { now.timeIntervalSince(date) >= Self.week || servers.isEmpty }
+    /// After a week; after a day when a part is missing; at once when saved by an earlier version.
+    public func isDue(at now: Date = .now) -> Bool {
+        guard let complete, !servers.isEmpty else { return true }
+        return now.timeIntervalSince(date) >= (complete ? Self.week : 24 * 3600)
+    }
 
-    /// One request, about 210 KB. An entry that can't be read is left out.
-    public static func fetch() async throws -> ServerDirectory {
-        struct Entry: Decodable {
-            let server: DirectoryServer?
-            init(from decoder: Decoder) throws { server = try? DirectoryServer(from: decoder) }
+    /// Trend Cloud's own list (CK): Mastodon servers that aren't on joinmastodon.org, with the short
+    /// description each publishes. Made with Tools/server_list.py about once a month.
+    static let ownHost = "raw.githubusercontent.com"
+    static let ownPath = "/calvingluck/TrendCloud/main/Directory/servers.json"
+
+    /// Reads an entry, or nothing when it can't be read.
+    private struct Entry: Decodable {
+        let server: DirectoryServer?
+        init(from decoder: Decoder) throws { server = try? DirectoryServer(from: decoder) }
+    }
+    struct OwnList: Decodable {
+        let servers: [DirectoryServer]
+        private enum Keys: String, CodingKey { case servers }
+        init(from decoder: Decoder) throws {
+            servers = try decoder.container(keyedBy: Keys.self).decode([Entry].self, forKey: .servers).compactMap(\.server)
+                .map { var s = $0; s.listed = false; return s }
         }
+    }
+
+    /// joinmastodon.org's servers, then the others that aren't among them.
+    static func merged(_ listed: [DirectoryServer], _ others: [DirectoryServer]) -> [DirectoryServer] {
+        let known = Set(listed.map(\.host))
+        return listed + others.filter { !known.contains($0.host) }
+    }
+
+    /// Two requests, about 210 and 100 KB. An entry that can't be read is left out. Without the second
+    /// list, the other servers are kept from `previous`.
+    public static func fetch(previous: ServerDirectory? = nil) async throws -> ServerDirectory {
+        async let own: OwnList? = try? MastodonClient(host: ownHost, timeout: 20).get(ownPath, [:])
         let list: [Entry] = try await MastodonClient(host: source, timeout: 20).get("/servers", [:])
-        return ServerDirectory(date: .now, servers: list.compactMap(\.server))
+        let others = await own
+        return ServerDirectory(date: .now, servers: merged(list.compactMap(\.server), others?.servers ?? previous?.servers.filter { !$0.listed } ?? []),
+                               complete: others != nil)
     }
 
     /// What Browse Servers shows (CH): the reader's languages first, the largest servers on top.
@@ -96,7 +143,7 @@ public struct ServerDirectory: Codable, Sendable {
         public var topic: String?
         public var size: DirectoryServer.Size?
         public var region: String?
-        /// True: anyone can join right away. False: someone approves new accounts.
+        /// True: anyone can join right away. False: someone approves new accounts. Neither: servers that take none.
         public var openSignUp: Bool?
         public var search = ""
         public init(languages: Set<String> = [], topic: String? = nil, size: DirectoryServer.Size? = nil, region: String? = nil,
@@ -106,18 +153,36 @@ public struct ServerDirectory: Codable, Sendable {
         }
 
         public func keeps(_ s: DirectoryServer) -> Bool {
-            let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (languages.isEmpty || !languages.isDisjoint(with: s.languages))
+            (languages.isEmpty || !languages.isDisjoint(with: s.languages))
                 && (topic == nil || s.topics.contains(topic!))
                 && (size == nil || s.size == size)
                 && (region == nil || s.region == region)
-                && (openSignUp == nil || s.approval != openSignUp)
-                && (text.isEmpty || s.host.localizedStandardContains(text) || s.about.localizedStandardContains(text))
+                && (openSignUp == nil || !s.closed && s.approval != openSignUp)
+                && finds(s)
         }
+
+        /// Every word of the search begins a word of the server's address, name, description or topics, in any
+        /// order: "ham" finds "hams.social" and "(Ham)", not "Birmingham". Four letters or more are also found
+        /// inside the address ("photo" in "myphotos.example"), and text without spaces between words anywhere.
+        func finds(_ s: DirectoryServer) -> Bool {
+            let wanted = Self.words(search)
+            guard !wanted.isEmpty else { return true }
+            let text = ([s.host, s.title ?? "", s.about] + s.topics.map(DirectoryServer.topicName)).joined(separator: " ")
+            let words = Self.words(text), host = Self.plain(s.host)
+            return wanted.allSatisfy { w in
+                words.contains { $0.hasPrefix(w) } || (w.count >= 4 && host.contains(w))
+                    || (w.unicodeScalars.contains { $0.value >= 0x0E00 } && Self.plain(text).contains(w))
+            }
+        }
+        private static func plain(_ text: String) -> String { text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil) }
+        private static func words(_ text: String) -> [String] { plain(text).split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+
+        /// The search alone, to say how many servers the other filters hide.
+        public var searchOnly: Filter { Filter(search: search) }
     }
 
     public func matching(_ filter: Filter) -> [DirectoryServer] {
-        servers.filter(filter.keeps).sorted { ($1.weeklyActive, $0.host) < ($0.weeklyActive, $1.host) }
+        servers.filter(filter.keeps).sorted { ($1.monthlyActive, $0.host) < ($0.monthlyActive, $1.host) }
     }
 
     /// Everything the list has, for the filter menus; topics by how many servers have them.

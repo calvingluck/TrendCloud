@@ -23,6 +23,8 @@ struct TrendListView: View {
     var onRefresh: () async -> Void
     /// "Show the last 7 days" under thin 24-hour data (AG); nil = no button.
     var onShowWeek: (() -> Void)? = nil
+    /// Tags the "Leave out adult and opt-out tags" setting left out; a link to them.
+    var leftOut = 0
 
     private let speech = CloudSpeech()
 
@@ -52,7 +54,7 @@ struct TrendListView: View {
                     .accessibilityLabel(intro)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                if !notes.isEmpty || onShowWeek != nil {
+                if !notes.isEmpty || onShowWeek != nil || leftOut > 0 {
                     VStack(alignment: .leading, spacing: 8) {
                         if !notes.isEmpty {
                             Text(notes.joined(separator: "\n"))
@@ -61,6 +63,9 @@ struct TrendListView: View {
                         if let onShowWeek {
                             Button(CloudSpeech.showSevenDays, action: onShowWeek)
                                 .font(.subheadline.weight(.semibold))
+                        }
+                        if leftOut > 0 {
+                            NavigationLink(CloudSpeech.leftOut(leftOut), value: LeftOutRef()).font(.subheadline.weight(.semibold))
                         }
                     }
                 }

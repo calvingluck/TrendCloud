@@ -24,7 +24,7 @@ public struct TrendRefresher: Sendable {
     /// What each server runs; missing = Mastodon (decision AT).
     public var platforms: [String: ServerPlatform] = [:]
     /// Tags left out of Misskey-family trends (the block list when it's on, AU).
-    public var blockedTags: Set<String> = []
+    public var blockedTags: Set<String> = MisskeyClient.alwaysLeftOut
     /// The Lemmy server to read top posts from (AV); nil = Lemmy off. Not in widgets (~5 KB a post).
     public var lemmyServer: String?
     /// Sample each federated feed (up to 400 posts / 3 h) for words from posts (AZ). The Mac only
@@ -61,6 +61,8 @@ public struct TrendRefresher: Sendable {
         var links: [TrendLink] = []
         /// Kept apart from `links`: other numbers (CJ).
         var friendicaLinks: [TrendLink] = []
+        /// Friendica's hashtags before any are left out, with their accounts.
+        var unreviewed: [(String, Int)] = []
         var posts: [Status] = []
         var federated: [Status] = []
     }
@@ -88,7 +90,9 @@ public struct TrendRefresher: Sendable {
                         // Slower than Mastodon. Its posts aren't read: 45 KB each, only for hashtag capitals.
                         let client = MastodonClient(host: host, timeout: 15)
                         var r = ServerResult()
-                        r.tags = (try? await client.trendTags())?.filter { !blockedTags.contains($0.name.lowercased()) }
+                        let tags = try? await client.trendTags()
+                        r.tags = tags?.filter { !blockedTags.contains($0.name.lowercased()) }
+                        r.unreviewed = (tags ?? []).map { ($0.name, Int(Blend.accounts($0.history, now: now, hours: 24).rounded())) }
                         r.friendicaLinks = (try? await client.trendLinks()) ?? []
                         return (host, r)
                     }
@@ -241,6 +245,9 @@ public struct TrendRefresher: Sendable {
         let shown = Set((day + (recent ?? [])).map { TrendMerger.matchKey($0.key) })
         var snapshot = TrendSnapshot(date: now, servers: answered, failed: failed, items: day, week: week)
         snapshot.recent = recent
+        snapshot.adultOrOptOut = TrendSnapshot.LeftOutTag.find(results.mapValues { r in
+            r.unreviewed + (r.misskeyTags ?? []).filter { $0.chart.contains { $0 > 0 } }.map { ($0.tag, $0.usersCount) }
+        })
         snapshot.recentFrom = recent == nil ? counts.availableFrom() : nil
         return Result(snapshot: snapshot, casing: casing, wordPosts: postsByWord.filter { shown.contains($0.key) },
                       names: nameEvidence, counts: counts)

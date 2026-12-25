@@ -98,6 +98,7 @@ struct ContentView: View {
     /// The Both/Hashtags/Words and time pickers (AH), kept per device; 6 h from the app's own counts (AX).
     @AppStorage("kinds") private var kinds: TrendSnapshot.Kinds = .both
     @AppStorage("windowHours") private var windowHours = 24
+    @AppStorage("blockUnreviewedTags", store: UserDefaults(suiteName: TrendStore.appGroup)) private var blocksUnreviewed = false
     private let speech = CloudSpeech()
 
     /// What the cloud and list show: the picked window and kinds, without hidden words.
@@ -142,6 +143,7 @@ struct ContentView: View {
             .navigationDestination(for: FeedRef.self) { FeedView(feed: $0) }
             .navigationDestination(for: BrowseServersRef.self) { _ in BrowseServersView() }
             .navigationDestination(for: DirectoryServer.self) { ServerPage(server: $0) }
+            .navigationDestination(for: LeftOutRef.self) { _ in LeftOutView() }
             .navigationDestination(for: PostRef.self) { PostView(ref: $0) }
             .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) { hide($0) } }
             .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }
@@ -277,7 +279,7 @@ struct ContentView: View {
         TrendListView(items: snapshot.top(40), windowHours: snapshot.windowHours,
                       intro: intro(snapshot), notes: notes(snapshot),
                       onHide: { hide($0) }, onRefresh: { await model.refresh() },
-                      onShowWeek: offersWeek(snapshot) ? { windowHours = 168 } : nil)
+                      onShowWeek: offersWeek(snapshot) ? { windowHours = 168 } : nil, leftOut: leftOut)
     }
 
     @ViewBuilder private func cloud(_ snapshot: TrendSnapshot) -> some View {
@@ -296,8 +298,16 @@ struct ContentView: View {
                     .font(.footnote.weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if leftOut > 0 {
+                NavigationLink(CloudSpeech.leftOut(leftOut), value: LeftOutRef())
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
+
+    /// How many tags the "Leave out adult and opt-out tags" setting left out of this refresh.
+    private var leftOut: Int { blocksUnreviewed && kinds != .words ? model.snapshot?.adultOrOptOut?.count { !MisskeyClient.alwaysLeftOut.contains($0.id) } ?? 0 : 0 }
 
     /// Thin 24-hour data offers the 7 days (AG: "Show the last 7 days, button.").
     private func offersWeek(_ snapshot: TrendSnapshot) -> Bool {
