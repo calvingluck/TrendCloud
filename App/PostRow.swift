@@ -311,6 +311,7 @@ struct PostMenuItems: View {
         if let actions {
             SafetyItems(person: post.person, post: post, actions: actions)
             if let mine = AccountStore.shared.author(of: post) {
+                Button("Edit Post…", systemImage: "pencil") { actions.edit(post, as: mine) }
                 Button("Delete Post…", systemImage: "trash", role: .destructive) { actions.deleting = .init(post: post, account: mine) }
             }
         }

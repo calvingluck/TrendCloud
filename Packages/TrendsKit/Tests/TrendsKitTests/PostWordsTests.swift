@@ -41,7 +41,7 @@ private func post(_ id: String, _ account: String, _ text: String) -> Status {
 
     let speech = CloudSpeech()
     let item = TrendSnapshot.Item(key: "bill", kind: .word, name: "bill", score: 2, accounts: 11, servers: 1, postAccounts: 10)
-    #expect(speech.summary(item).hasPrefix("11 accounts on 1 server · 10 accounts in recent posts"))
+    #expect(speech.summary(item).hasPrefix("11 accounts · 10 accounts in recent posts"))
     let only = TrendSnapshot.Item(key: "house", kind: .word, name: "House", score: 1, accounts: 0, servers: 0, postAccounts: 8)
     #expect(speech.summary(only).hasPrefix("8 accounts in recent posts"))
     #expect(only.weight == 8 && item.weight == 11)

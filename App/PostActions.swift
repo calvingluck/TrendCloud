@@ -29,6 +29,16 @@ import TrendsKit
         deleted.insert(post.id)
         sent.removeAll { $0.id == post.id }
     }
+    /// Posts edited this launch, by server and ID, so every page shows the new text at once.
+    private var edited: [String: Status] = [:]
+    func add(edited status: Status, on host: String) { edited[host + "/" + status.id] = status }
+    /// The post as it is after an edit, unless what was read is newer.
+    func current(_ post: ListedPost) -> ListedPost {
+        guard let new = edited[post.server + "/" + post.status.id], (post.status.editedAt ?? .distantPast) < (new.editedAt ?? .now) else { return post }
+        var post = post
+        post.status = new
+        return post
+    }
     func sent(on host: String) -> [Status] { sent.filter { $0.server == host }.map(\.status) }
     private(set) var hidden: [Hidden]
     @ObservationIgnored private var hiddenNow: Set<Hidden> = []
@@ -121,7 +131,11 @@ import TrendsKit
     /// `post`: the one reported, or nil for the person alone.
     struct ReportRequest: Identifiable { let id = UUID(); var person: Person; var post: ListedPost?; var account: SavedAccount }
     /// Something to write. `post`: the one it answers, or nil for a new post, which starts with `start`.
-    struct ComposeRequest: Identifiable { let id = UUID(); var post: ListedPost?; var account: SavedAccount; var start = "" }
+    struct ComposeRequest: Identifiable { let id = UUID(); var post: ListedPost?; var account: SavedAccount; var start = ""; var editing: Editing? }
+    /// One of the account's own posts being changed: as it is on the account's server, and as it was typed.
+    struct Editing { var status: Status; var source: PostSource }
+    /// A photo or video to send: a file, or one the edited post has already (`attached`, its ID).
+    struct Media { var id: UUID; var file: UploadMedia?; var attached: String?; var alt: String }
     struct DeleteRequest: Identifiable { let id = UUID(); var post: ListedPost; var account: SavedAccount }
     struct Notice { let id = UUID(); var text: String; var undo: (() -> Void)? }
 
@@ -255,6 +269,51 @@ import TrendsKit
         return found
     }
 
+    /// Opens one of the reader's own posts for changes, freshly read, as the page may be old.
+    func edit(_ post: ListedPost, as account: SavedAccount) {
+        show("Opening your post…")
+        Task {
+            do {
+                let client = accounts.client(host: account.host, account: account.id)
+                let id = try await locate(post, account, client).id
+                let status = try await client.status(id)
+                guard status.poll == nil else {
+                    notice = nil
+                    problem = "Trend Cloud can't edit posts with a poll yet. Use Open in to edit it in another app."
+                    return
+                }
+                let source = try await client.source(of: id)
+                notice = nil
+                compose = .init(post: nil, account: account, start: source.text, editing: .init(status: status, source: source))
+            } catch {
+                notice = nil
+                fail(error, account)
+            }
+        }
+    }
+
+    /// Saves the changes to a post. `language`: nil keeps it.
+    func save(_ editing: Editing, as account: SavedAccount, text: String, warning: String, sensitive: Bool, language: String?,
+              media files: [Media], progress: @escaping @MainActor (String) -> Void) async -> Bool {
+        do {
+            let client = accounts.client(host: account.host, account: account.id, timeout: 60)
+            let media = try await upload(files, as: account, client, progress)
+            try Task.checkCancellation()
+            progress(Self.savingText)
+            let status = try await client.edit(editing.status.id, to: PostEdit(
+                text: text.trimmingCharacters(in: .whitespacesAndNewlines), warning: warning, sensitive: sensitive, language: language, mediaIDs: media,
+                altTexts: files.compactMap { one in one.attached.map { .init(id: $0, description: one.alt) } }))
+            uploads = [:]
+            states.add(edited: status, on: account.host)
+            show("Changes saved.")
+            return true
+        } catch {
+            if !Task.isCancelled { fail(error, account) }
+            return false
+        }
+    }
+    static let savingText = "Saving the changes…"
+
     func delete(_ r: DeleteRequest) {
         Task {
             do {
@@ -281,51 +340,78 @@ import TrendsKit
         ReplyText.mentions(answering: post.status, on: post.server, from: account.id)
     }
 
-    /// Sends a reply or a new post.
-    func send(_ r: ComposeRequest, from account: SavedAccount, text: String, warning: String, visibility: PostVisibility, language: String,
-               media files: [(id: UUID, file: UploadMedia, alt: String)], progress: @escaping @MainActor (String) -> Void) async -> Bool {
+    enum Outcome {
+        case sent, failed
+        /// A thread that stopped partway: its last post so far, and what's left to send.
+        case partly(last: ListedPost, rest: [String])
+    }
+
+    /// Sends a reply or a new post, or several `texts` as a thread, each answering the one before. Photos go
+    /// with the first; the others are quiet public (user). `after`: goes on with a thread that stopped there.
+    func send(_ r: ComposeRequest, from account: SavedAccount, texts: [String], after: ListedPost? = nil, warning: String, visibility: PostVisibility, language: String,
+               media files: [Media], progress: @escaping @MainActor (String) -> Void) async -> Outcome {
+        var last = after, done = 0
         do {
             let client = accounts.client(host: account.host, account: account.id, timeout: 60)
-            var parent: String?
-            if let post = r.post { parent = try await locate(post, account, client).id }
-            var media: [String] = []
-            for (n, one) in files.enumerated() {
-                let key = "\(one.id)|\(account.id)|\(one.alt)"
-                if uploads[key] == nil {
-                    switch one.file {
-                    case .image(let image):
-                        progress(files.count == 1 ? "Sending the photo…" : "Sending photo \(n + 1) of \(files.count)…")
-                        uploads[key] = try await client.upload(image, alt: one.alt)
-                    case .video(let video):
-                        progress("Sending the video…")
-                        uploads[key] = try await client.upload(video, alt: one.alt) { part in
-                            Task { @MainActor in
-                                progress(part < 1 ? "Sending the video… \(Int(part * 100))%" : "\(account.host) is preparing the video…")
-                            }
-                        }
-                    }
-                }
-                media.append(uploads[key]!)
-            }
+            var parent = after?.status.id
+            if let post = r.post, parent == nil { parent = try await locate(post, account, client).id }
+            let media = try await upload(files, as: account, client, progress)
             try Task.checkCancellation()
-            progress(Self.sendingText(reply: r.post != nil))
-            let new = NewPost(text: text.trimmingCharacters(in: .whitespacesAndNewlines), warning: warning.isEmpty ? nil : warning,
-                              visibility: visibility, replyTo: parent, mediaIDs: media, language: language)
-            // The same text sent again after a lost connection isn't posted twice; a changed one is new.
-            var hash = Hasher()
-            hash.combine(new.text); hash.combine(new.warning); hash.combine(new.visibility); hash.combine(new.mediaIDs); hash.combine(new.language)
-            let status = try await client.publish(new, key: "\(r.id)-\(account.id)-\(hash.finalize())")
-            uploads = [:]
-            states.add(sent: ListedPost(status: status, server: account.host, account: account.id))
-            if let post = r.post {
+            for text in texts {
+                let first = last == nil
+                progress(texts.count > 1 ? "Sending post \(done + 1) of \(texts.count)…" : Self.sendingText(reply: r.post != nil))
+                let new = NewPost(text: text.trimmingCharacters(in: .whitespacesAndNewlines), warning: warning.isEmpty ? nil : warning,
+                                  visibility: first ? visibility : visibility.continued, replyTo: parent, mediaIDs: first ? media : [], language: language)
+                // The same text sent again after a lost connection isn't posted twice; a changed one is new.
+                var hash = Hasher()
+                hash.combine(new.text); hash.combine(new.warning); hash.combine(new.visibility); hash.combine(new.mediaIDs); hash.combine(new.language)
+                hash.combine(new.replyTo)
+                let status = try await client.publish(new, key: "\(r.id)-\(account.id)-\(hash.finalize())")
+                uploads = [:]
+                let post = ListedPost(status: status, server: account.host, account: account.id)
+                states.add(sent: post)
+                (last, parent, done) = (post, status.id, done + 1)
+            }
+            if after != nil { show("The rest of the thread is posted.") } else if texts.count > 1 {
+                show("Posted a thread of \(texts.count) as \(account.handle).")
+            } else if let post = r.post {
                 show(account.host == post.server ? "Reply sent as \(account.handle)."
                      : "Reply sent as \(account.handle). It can take a while to show up on \(post.server).")
             } else { show("Posted as \(account.handle).") }
-            return true
+            return .sent
         } catch {
             if !Task.isCancelled { fail(error, account) }   // stopped by the person writing
-            return false
+            guard done > 0, let last else { return .failed }
+            // The usual message says nothing was changed.
+            problem = "\(done) of \(texts.count) posts were sent, then \(account.host) stopped answering or refused one. The rest is still here: post it to go on with the thread."
+            return .partly(last: last, rest: Array(texts.dropFirst(done)))
         }
+    }
+
+    /// Uploads what the server doesn't have yet; returns the IDs of all, in order.
+    private func upload(_ files: [Media], as account: SavedAccount, _ client: MastodonClient, _ progress: @escaping @MainActor (String) -> Void) async throws -> [String] {
+        var media: [String] = []
+        for (n, one) in files.enumerated() {
+            if let id = one.attached { media.append(id); continue }
+            let key = "\(one.id)|\(account.id)|\(one.alt)"
+            if uploads[key] == nil {
+                switch one.file {
+                case .image(let image):
+                    progress(files.count == 1 ? "Sending the photo…" : "Sending photo \(n + 1) of \(files.count)…")
+                    uploads[key] = try await client.upload(image, alt: one.alt)
+                case .video(let video):
+                    progress("Sending the video…")
+                    uploads[key] = try await client.upload(video, alt: one.alt) { part in
+                        Task { @MainActor in
+                            progress(part < 1 ? "Sending the video… \(Int(part * 100))%" : "\(account.host) is preparing the video…")
+                        }
+                    }
+                case nil: continue
+                }
+            }
+            if let id = uploads[key] { media.append(id) }
+        }
+        return media
     }
 
     /// The last step, which can't be stopped: the server may already have it.

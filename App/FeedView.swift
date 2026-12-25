@@ -253,8 +253,9 @@ struct FeedView: View {
             .refreshable { await model?.refresh() }
             // A finger or trackpad; the list's own scrolling doesn't count.
             .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { scrolled = true } }
-            .onChange(of: states.sent.count) {
-                if let reply = states.sent.last, reply.server == feed.host { model?.add(sent: reply) }
+            .onChange(of: states.sent.count) { old, new in
+                // A thread can add several at once.
+                for post in states.sent.suffix(max(0, new - old)) where post.server == feed.host { model?.add(sent: post) }
             }
             .onChange(of: model?.scrollTarget) { _, target in
                 guard let target else { return }
@@ -444,7 +445,7 @@ struct FeedView: View {
     }
 
     private func listed(_ status: Status) -> ListedPost {
-        ListedPost(status: status, server: feed.host, account: AccountStore.shared.reader(host: feed.host, account: feed.account)?.id)
+        PostStates.shared.current(ListedPost(status: status, server: feed.host, account: AccountStore.shared.reader(host: feed.host, account: feed.account)?.id))
     }
 }
 

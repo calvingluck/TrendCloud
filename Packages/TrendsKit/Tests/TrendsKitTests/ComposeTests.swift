@@ -57,3 +57,14 @@ import UniformTypeIdentifiers
     #expect(small.type == "image/png" && properties(small.data)[kCGImagePropertyPixelWidth] as? Int == 300)
     #expect(UploadImage(Data("no".utf8)) == nil)
 }
+
+@Test func editIsTheWholePost() throws {
+    let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
+    let edit = PostEdit(text: "Hi", sensitive: true, mediaIDs: ["7", "m1"], altTexts: [.init(id: "7", description: "A cat")])
+    // An empty warning is sent, or the old one would stay; no language keeps the post's own.
+    #expect(String(decoding: try encoder.encode(edit), as: UTF8.self)
+            == #"{"media_attributes":[{"description":"A cat","id":"7"}],"media_ids":["7","m1"],"sensitive":true,"spoiler_text":"","status":"Hi"}"#)
+    let source = try JSONDecoder().decode(PostSource.self, from: Data(#"{"id":"1","text":"Hi @ben","spoiler_text":"cw"}"#.utf8))
+    #expect(source == PostSource(text: "Hi @ben", warning: "cw"))
+    #expect(try JSONDecoder().decode(MediaAttachment.self, from: Data(#"{"id":"7","type":"image","url":null}"#.utf8)).id == "7")
+}

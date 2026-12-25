@@ -91,7 +91,7 @@ struct WordDetailView: View {
                         if posts.isEmpty && unlistedNote == nil {
                             Text("No posts to show.").foregroundStyle(.secondary)
                         }
-                        ForEach(posts.filter { !PostStates.shared.hides($0) }) { post in
+                        ForEach(posts.filter { !PostStates.shared.hides($0) }.map(PostStates.shared.current)) { post in
                             VStack(alignment: .leading, spacing: 4) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("\(post.author) · \(post.status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
@@ -264,7 +264,7 @@ struct WordDetailView: View {
         }
     }
 
-    /// "1,366 accounts on 4 servers · rising fast"
+    /// "1,366 accounts · rising fast"
     /// "politics@lemmy.world · 895 votes · 125 comments · 3h"
     private func lemmyLine(_ post: TrendSnapshot.Headline) -> String {
         var parts = [post.community ?? "Lemmy"]

@@ -35,13 +35,13 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
 
 @Test func detailsInThePostList() {
     #expect(speech.details(silent, posts: 50)
-            == "Hashtag Silent Sunday, rising fast. 1,366 accounts on 4 servers. 2 headlines, 50 posts.")
-    #expect(speech.details(photo) == "Hashtag Photography. 412 accounts on 2 servers.")
+            == "Hashtag Silent Sunday, rising fast. 1,366 accounts. 2 headlines, 50 posts.")
+    #expect(speech.details(photo) == "Hashtag Photography. 412 accounts.")
     var falling = photo
     falling.direction = .falling
     falling.accounts = 1
     falling.servers = 1
-    #expect(speech.details(falling) == "Hashtag Photography, falling. 1 account on 1 server.")
+    #expect(speech.details(falling) == "Hashtag Photography, falling. 1 account.")
 }
 
 @Test func widgetsSayHashtagEachTime() {
@@ -189,10 +189,10 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
 }
 
 @Test func listWording() {
-    #expect(speech.summary(silent) == "1,366 accounts on 4 servers · rising fast")
-    #expect(speech.summary(schumer) == "34 accounts on 1 server")
-    #expect(speech.listValue(silent) == "rising fast, 1,366 accounts on 4 servers")
-    #expect(speech.listValue(photo) == "412 accounts on 2 servers")
+    #expect(speech.summary(silent) == "1,366 accounts · rising fast")
+    #expect(speech.summary(schumer) == "34 accounts")
+    #expect(speech.listValue(silent) == "rising fast, 1,366 accounts")
+    #expect(speech.listValue(photo) == "412 accounts")
     #expect(speech.listHeading(windowHours: 24) == "Last 24 hours, most mentioned first")
     #expect(speech.listHeading(windowHours: 168) == "Last 7 days, most mentioned first")
 }
@@ -210,13 +210,13 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     #expect(snapshot.top(3).map(\.key) == ["big", "epsteinfiles", "veto"])
 }
 
-@Test func misskeyServersAreMarkedAsRecent() {
+@Test func serversAreNotCountedOut() {
     var both = silent; both.servers = 3; both.recentServers = 1; both.direction = .steady
-    #expect(speech.summary(both) == "1,366 accounts on 2 servers · 1 Misskey server (last 3 hours)")
-    #expect(speech.listValue(both) == "1,366 accounts on 2 servers and 1 Misskey server in the last 3 hours")
+    #expect(speech.summary(both) == "1,366 accounts")
+    #expect(speech.listValue(both) == "1,366 accounts")
     var only = photo; only.servers = 2; only.recentServers = 2
-    #expect(speech.summary(only) == "412 accounts on 2 Misskey servers (last 3 hours)")
-    #expect(speech.details(only) == "Hashtag Photography. 412 accounts on 2 Misskey servers in the last 3 hours.")
+    #expect(speech.summary(only) == "412 accounts")
+    #expect(speech.details(only) == "Hashtag Photography. 412 accounts.")
 }
 
 @Test func misskeyTrendsMergeWithMastodon() {
@@ -239,8 +239,8 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
 
 @Test func lemmyPostsInTheDetailsLine() {
     var both = schumer; both.lemmyPosts = 3
-    #expect(speech.summary(both) == "34 accounts on 1 server · 3 Lemmy posts")
-    #expect(speech.listValue(both) == "34 accounts on 1 server and 3 Lemmy posts")
+    #expect(speech.summary(both) == "34 accounts · 3 Lemmy posts")
+    #expect(speech.listValue(both) == "34 accounts and 3 Lemmy posts")
     let only = TrendSnapshot.Item(key: "veto", kind: .word, name: "veto", score: 1.5, accounts: 0, servers: 0, lemmyPosts: 2)
     #expect(speech.summary(only) == "2 Lemmy posts")
     #expect(speech.details(only) == "veto. 2 Lemmy posts.")

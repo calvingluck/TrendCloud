@@ -110,6 +110,8 @@ public struct Account: Decodable, Sendable {
 
 /// A photo, video or sound attached to a post.
 public struct MediaAttachment: Decodable, Sendable {
+    /// Its ID on the server; nil for posts from elsewhere or saved with a word.
+    public private(set) var id: String? = nil
     public let type: String          // image, gifv, video, audio, unknown
     public let description: String?  // alt text
     public let url: String?
@@ -123,7 +125,7 @@ public struct MediaAttachment: Decodable, Sendable {
         self.type = type; self.description = description; self.url = url; self.previewURL = previewURL; self.aspect = aspect; self.seconds = seconds
     }
 
-    enum CodingKeys: String, CodingKey { case type, description, url, previewURL = "preview_url", meta }
+    enum CodingKeys: String, CodingKey { case id, type, description, url, previewURL = "preview_url", meta }
     private struct Meta: Decodable {
         struct Size: Decodable { let aspect: Double? }
         let small: Size?
@@ -136,6 +138,7 @@ public struct MediaAttachment: Decodable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try? c.decodeIfPresent(String.self, forKey: .id)
         type = try c.decode(String.self, forKey: .type)
         description = try c.decodeIfPresent(String.self, forKey: .description)
         url = try c.decodeIfPresent(String.self, forKey: .url)

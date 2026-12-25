@@ -10,7 +10,7 @@ enum MainView: String, CaseIterable, Identifiable {
 
 /// The same words as the cloud, one per row, most mentioned first (decision R).
 /// Shown when picked, at accessibility text sizes, and when there are only a few words.
-/// Each row: the word as drawn (color and arrow), then "1,366 accounts on 4 servers · rising fast".
+/// Each row: the word as drawn (color and arrow), then "1,366 accounts · rising fast".
 /// VoiceOver: the short label (AD), then that line as the value; actions Show posts and Hide this word.
 struct TrendListView: View {
     var items: [TrendSnapshot.Item]

@@ -153,9 +153,9 @@ public actor MastodonClient {
         return try await fetch(url, body: (MastodonLogin.form(fields), "application/x-www-form-urlencoded"))
     }
 
-    func send<T: Decodable>(_ path: String, body: Data, type: String, headers: [String: String] = [:]) async throws -> T {
+    func send<T: Decodable>(_ path: String, method: String = "POST", body: Data, type: String, headers: [String: String] = [:]) async throws -> T {
         guard let url = URL(string: "https://\(host)\(path)") else { throw ClientError.badURL }
-        return try await fetch(url, body: (body, type), headers: headers)
+        return try await fetch(url, method: method, body: (body, type), headers: headers)
     }
 
     /// Sends a file made by `UploadForm`.
@@ -183,7 +183,7 @@ public actor MastodonClient {
         return try await fetch(url)
     }
 
-    /// `body` and its content type: sends it with POST instead of reading.
+    /// `body` and its content type: sends it with POST (or `method`) instead of reading.
     /// `file`: sends that instead, telling how much has gone out.
     private func fetch<T: Decodable>(_ url: URL, method: String = "GET", body: (Data, String)? = nil, file: (URL, @Sendable (Double) -> Void)? = nil,
                                      headers: [String: String] = [:]) async throws -> T {
@@ -199,7 +199,7 @@ public actor MastodonClient {
         request.httpMethod = method
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
-            request.httpMethod = "POST"
+            if method == "GET" { request.httpMethod = "POST" }
             request.httpBody = body.0
             request.setValue(body.1, forHTTPHeaderField: "Content-Type")
         }

@@ -18,7 +18,7 @@ nonisolated final class DemoServer: URLProtocol {
     override func stopLoading() {}
 
     override func startLoading() {
-        let url = request.url!, path = url.path(), post = request.httpMethod == "POST"
+        let url = request.url!, path = url.path(), post = ["POST", "PUT"].contains(request.httpMethod)
         let me = (request.value(forHTTPHeaderField: "Authorization") ?? "").replacingOccurrences(of: "Bearer demo-", with: "")
         var body = ""
         if let stream = request.httpBodyStream {
@@ -36,7 +36,7 @@ nonisolated final class DemoServer: URLProtocol {
             return
         }
         if request.httpMethod == "DELETE" { print("DEMO", me, "DELETE", path); Self.lock.withLock { Self.made.removeAll { $0.id == url.lastPathComponent } } }
-        let answer = Self.lock.withLock { url.host() == Self.host ? request.httpMethod == "DELETE" ? "{}" : Self.answer(path, me: me, query: url.query() ?? "", body: body) : nil }
+        let answer = Self.lock.withLock { url.host() == Self.host ? request.httpMethod == "DELETE" ? "{}" : request.httpMethod == "PUT" ? Self.change(url.lastPathComponent, body) : Self.answer(path, me: me, query: url.query() ?? "", body: body) : nil }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((answer ?? "{}").utf8))
@@ -66,6 +66,10 @@ nonisolated final class DemoServer: URLProtocol {
             return query.contains("max_id") || query.contains("min_id") ? "[]"
                 : "[" + (made.filter { $0.parent.isEmpty }.reversed().map(\.json) + ["104", "103", "102", "101"].compactMap { status($0, me) }).joined(separator: ",") + "]"
         case "statuses" where parts.count == 4: return made.first { $0.id == parts[3] }?.json ?? status(parts[3], me)
+        case "statuses" where parts.last == "source":
+            guard let one = made.first(where: { $0.id == parts[3] }), let s = try? JSONSerialization.jsonObject(with: Data(one.json.utf8)) as? [String: Any] else { return nil }
+            let text = (s["content"] as! String).dropFirst(3).dropLast(4)
+            return String(decoding: try! JSONSerialization.data(withJSONObject: ["id": parts[3], "text": String(text), "spoiler_text": s["spoiler_text"]!]), as: UTF8.self)
         case "statuses" where parts.last == "context": return #"{"ancestors":[],"descendants":[\#(made.filter { $0.parent == parts[3] }.map(\.json).joined(separator: ","))]}"#
         case "statuses":
             let undo = parts[4].hasPrefix("un"), key = "\(me) \(undo ? String(parts[4].dropFirst(2)) : parts[4]) \(parts[3])"
@@ -114,23 +118,47 @@ nonisolated final class DemoServer: URLProtocol {
     nonisolated(unsafe) private static var films: [Bool] = []
     nonisolated(unsafe) private static var made: [(id: String, parent: String, json: String)] = []
 
+    nonisolated(unsafe) private static var refused = false
+
     private static func reply(_ body: String, _ me: String) -> String? {
+        // A thread that stops partway: a post with this word is refused the first time.
+        if body.contains("Stumble"), !refused { refused = true; return nil }
         guard let new = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any], let text = new["status"] as? String else { return nil }
         let id = "\(200 + made.count)", parent = new["in_reply_to_id"] as? String ?? ""
-        let media: [[String: Any]] = (new["media_ids"] as? [String] ?? []).map {
-            ["type": films[Int($0.dropFirst())!] ? "video" : "image",
-             "url": "https://\(host)/" + (films[Int($0.dropFirst())!] ? "video.mp4" : "img/1200x900.png"), "preview_url": "https://\(host)/img/400x300.png",
-             "description": alts[Int($0.dropFirst())!], "meta": ["small": ["aspect": 1.33]]]
-        }
+        let media = attachments(new["media_ids"])
         var status: [String: Any] = [
             "id": id, "created_at": ISO8601DateFormatter().string(from: .now).replacing("Z", with: ".000Z"), "content": "<p>\(text)</p>",
-            "url": "https://\(host)/@\(me)/\(id)", "visibility": new["visibility"] ?? "public", "spoiler_text": new["spoiler_text"] ?? "",
+            "url": "https://\(host)/@\(me)/\(id)", "visibility": new["visibility"] ?? "public", "spoiler_text": new["spoiler_text"] ?? "", "language": new["language"] ?? "en",
             "in_reply_to_id": parent, "in_reply_to_account_id": "x", "media_attachments": media,
             "account": ["id": me, "acct": me, "display_name": me.capitalized]]
         if parent.isEmpty { status["in_reply_to_id"] = nil; status["in_reply_to_account_id"] = nil }
+        if text.contains("Poll:") { status["poll"] = ["options": [["title": "Yes", "votes_count": 1]], "votes_count": 1, "expired": false] }
         let json = String(decoding: try! JSONSerialization.data(withJSONObject: status), as: UTF8.self)
         made.append((id, parent, json))
         return json
+    }
+
+    /// An edit, like Mastodon's: everything that isn't sent again is gone.
+    private static func change(_ id: String, _ body: String) -> String? {
+        guard let i = made.firstIndex(where: { $0.id == id }), let new = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+              var status = try? JSONSerialization.jsonObject(with: Data(made[i].json.utf8)) as? [String: Any] else { return nil }
+        for one in new["media_attributes"] as? [[String: String]] ?? [] { alts[Int(one["id"]!.dropFirst())!] = one["description"]! }
+        status["content"] = "<p>\(new["status"] ?? "")</p>"
+        status["spoiler_text"] = new["spoiler_text"] ?? ""
+        status["sensitive"] = new["sensitive"] ?? false
+        status["language"] = new["language"] ?? status["language"]
+        status["media_attachments"] = attachments(new["media_ids"])
+        status["edited_at"] = ISO8601DateFormatter().string(from: .now).replacing("Z", with: ".000Z")
+        made[i].json = String(decoding: try! JSONSerialization.data(withJSONObject: status), as: UTF8.self)
+        return made[i].json
+    }
+
+    private static func attachments(_ ids: Any?) -> [[String: Any]] {
+        (ids as? [String] ?? []).map {
+            ["id": $0, "type": films[Int($0.dropFirst())!] ? "video" : "image",
+             "url": "https://\(host)/" + (films[Int($0.dropFirst())!] ? "video.mp4" : "img/1200x900.png"), "preview_url": "https://\(host)/img/400x300.png",
+             "description": alts[Int($0.dropFirst())!], "meta": ["small": ["aspect": 1.33]]]
+        }
     }
 
     private static func relationship(_ id: String, _ me: String) -> String {

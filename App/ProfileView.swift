@@ -160,7 +160,7 @@ struct ProfileView: View {
         return post.author != person.handle && states.hides(post)
             || status.isHidden(in: "account")
     }
-    private func listed(_ status: Status) -> ListedPost { ListedPost(status: status, server: person.server, account: person.account) }
+    private func listed(_ status: Status) -> ListedPost { states.current(ListedPost(status: status, server: person.server, account: person.account)) }
     private func row(_ status: Status) -> some View {
         PostRow(post: listed(status.shown), context: "account", boostedBy: status.isBoost ? status.account : nil)
     }

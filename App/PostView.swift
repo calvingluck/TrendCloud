@@ -16,6 +16,7 @@ struct PostView: View {
         ScrollViewReader { proxy in
             List {
                 ForEach((thread?.ancestors ?? []).filter { !states.hides(listed($0)) }, id: \.id) { PostRow(post: listed($0)) }
+                let post = post.map(states.current)
                 if let post, states.deleted.contains(post.id) {
                     Text("This post was deleted.").foregroundStyle(.secondary).id(ref.id)
                 } else if let post {
@@ -71,7 +72,7 @@ struct PostView: View {
     }
 
     private func listed(_ status: Status) -> ListedPost {
-        ListedPost(status: status, server: ref.host, account: AccountStore.shared.reader(host: ref.host, account: ref.account)?.id)
+        PostStates.shared.current(ListedPost(status: status, server: ref.host, account: AccountStore.shared.reader(host: ref.host, account: ref.account)?.id))
     }
 
     private func details(_ s: Status) -> some View {

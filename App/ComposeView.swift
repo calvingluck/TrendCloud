@@ -4,7 +4,7 @@ import SwiftUI
 import TrendsKit
 import UniformTypeIdentifiers
 
-/// Writes a reply (BL) or a new post: text, language, content warning, who sees it, and photos or a video with alt text.
+/// Writes a reply (BL) or a new post, or changes a post: text, language, content warning, who sees it, and photos or a video with alt text.
 struct ComposeView: View {
     let request: PostActions.ComposeRequest
     let actions: PostActions
@@ -13,11 +13,18 @@ struct ComposeView: View {
     /// A photo or video.
     struct Photo: Identifiable {
         let id = UUID()
-        let file: UploadMedia
+        /// nil for one the edited post has already.
+        var file: UploadMedia?
         var preview: CGImage?
         var alt = ""
+        /// Its ID on the server, for one the edited post has already, and what it is there.
+        var attached: String?
+        var attachedType = ""
         var video: UploadVideo? { if case .video(let video) = file { video } else { nil } }
-        var noun: String { video == nil ? "photo" : "video" }
+        var isFilm: Bool { video != nil || ["video", "gifv"].contains(attachedType) }
+        /// Goes alone in a post: a video or a sound.
+        var isAlone: Bool { isFilm || attachedType == "audio" }
+        var noun: String { isFilm ? "video" : attachedType == "audio" ? "recording" : "photo" }
     }
 
     @State private var account: SavedAccount
@@ -37,6 +44,19 @@ struct ComposeView: View {
     @State private var draft: Draft?
     @State private var drafts: [Draft] = []
     private var isReply: Bool { request.post != nil }
+    private var editing: PostActions.Editing? { request.editing }
+    /// The edited post's photos are covered until tapped.
+    @State private var sensitive = false
+    @State private var started = false
+    /// The last post sent of a thread that stopped partway: the text goes on from there.
+    @State private var continues: ListedPost?
+    @State private var asksThread = false
+    @State private var showsThread = false
+    /// What's sent: one post, or a thread when the text is too long for one. Empty when that can't work.
+    private var posts: [String] {
+        left >= 0 || editing != nil ? [text]
+            : PostThread.split(text, warning: usedWarning, limits: limits, firstLink: continues == nil, namesInEach: visibility == .mentioned)
+    }
     @State private var photos: [Photo] = []
     @State private var picked: [PhotosPickerItem] = []
     @State private var limits = PostLimits()
@@ -55,16 +75,32 @@ struct ComposeView: View {
         self.actions = actions
         _account = State(initialValue: request.account)
         // A reply starts as visible as the post it answers.
-        _visibility = State(initialValue: request.post?.status.visibility.flatMap(PostVisibility.init) ?? .everyone)
-        _knowsVisibility = State(initialValue: request.post != nil)
+        _visibility = State(initialValue: (request.post?.status ?? request.editing?.status)?.visibility.flatMap(PostVisibility.init) ?? .everyone)
+        _knowsVisibility = State(initialValue: request.post != nil || request.editing != nil)
+        if let editing = request.editing {
+            _hasWarning = State(initialValue: !editing.source.warning.isEmpty)
+            _warning = State(initialValue: editing.source.warning)
+            _language = State(initialValue: editing.status.language ?? PostLanguages.device)
+            _sensitive = State(initialValue: editing.status.sensitive)
+            _photos = State(initialValue: Self.attached(editing.status))
+        }
     }
 
     private var usedWarning: String { hasWarning ? warning.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
     private var left: Int { limits.characters - ReplyText.length(text, warning: usedWarning, limits: limits) }
-    private var hasVideo: Bool { photos.contains { $0.video != nil } }
-    private var changed: Bool { text != names || !photos.isEmpty || preparing != nil || !usedWarning.isEmpty }
+    private var hasVideo: Bool { photos.contains(where: \.isAlone) }
+    private var changed: Bool {
+        guard let editing else { return written }
+        let before = Self.attached(editing.status)
+        return text != names || preparing != nil || usedWarning != editing.source.warning || language != (editing.status.language ?? PostLanguages.device)
+            || sensitive != editing.status.sensitive || photos.map(\.attached) != before.map(\.attached) || photos.map(\.alt) != before.map(\.alt)
+    }
+    private static func attached(_ status: Status) -> [Photo] {
+        status.media.compactMap { one in one.id.map { Photo(alt: one.description ?? "", attached: $0, attachedType: one.type) } }
+    }
+    private var written: Bool { text != names || !photos.isEmpty || preparing != nil || !usedWarning.isEmpty }
     private var empty: Bool {
-        photos.isEmpty && (text == names || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        photos.isEmpty && ((text == names && editing == nil) || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
     private var undescribed: Int { photos.count { $0.alt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
 
@@ -78,12 +114,12 @@ struct ComposeView: View {
                             Text(post.status.previewText).font(.subheadline).lineLimit(3).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
-                    } else if !drafts.isEmpty, !changed {
+                    } else if editing == nil, !drafts.isEmpty, !changed {
                         NavigationLink {
                             DraftsView(drafts: $drafts) { restore($0) }
                         } label: { LabeledContent("Drafts", value: drafts.count.formatted()) }
                     }
-                    if AccountStore.shared.accounts.count > 1 {
+                    if AccountStore.shared.accounts.count > 1, editing == nil, continues == nil {
                         Picker("From", selection: $account) {
                             ForEach(AccountStore.shared.accounts) { Text($0.handle).tag($0) }
                         }
@@ -96,16 +132,26 @@ struct ComposeView: View {
                         .frame(minHeight: 130)
                         .focused($writing, equals: .text)
                         .accessibilityLabel(isReply ? "Your reply" : "Your post")
+                } header: {
+                    if continues != nil { Text("The rest of your thread") }
                 } footer: {
-                    Text(left >= 0 ? "\(left.formatted()) characters left" : "\((-left).formatted()) characters too many")
-                        .foregroundStyle(left < 0 ? Color.red : .secondary)
+                    let count = left < 0 && editing == nil ? posts.count : 0
+                    Text(left >= 0 ? "\(left.formatted()) characters left"
+                         : count > 0 ? "\((-left).formatted()) characters more than fit in one post. It can be posted as a thread of \(count)."
+                         : "\((-left).formatted()) characters too many")
+                        .foregroundStyle(left < 0 && count == 0 ? Color.red : .secondary)
                 }
                 Section {
                     Toggle("Content warning", isOn: $hasWarning)
                     if hasWarning { TextField(isReply ? "What the reply is about" : "What the post is about", text: $warning) }
+                    if editing?.status.sensitive == true, usedWarning.isEmpty, !photos.isEmpty {
+                        Toggle(hasVideo ? "Cover the video until it's tapped" : "Cover the photos until they're tapped", isOn: $sensitive)
+                    }
                 }
                 Section {
-                    if knowsVisibility {
+                    if editing != nil {
+                        LabeledContent("Who can see it", value: visibility.name)
+                    } else if knowsVisibility {
                         Picker("Who can see it", selection: Binding(get: { visibility }, set: { visibility = $0; pickedVisibility = true })) {
                             ForEach(PostVisibility.allCases, id: \.self) { Text($0.name).tag($0) }
                         }
@@ -113,10 +159,14 @@ struct ComposeView: View {
                         LabeledContent("Who can see it") { ProgressView().controlSize(.small) }
                     }
                 } footer: {
-                    if knowsVisibility { Text(visibility.note) }
+                    if editing != nil {
+                        Text("This can't be changed after posting. Others can see that a post was edited, and what it said before.")
+                    } else if knowsVisibility { Text(visibility.note) }
                 }
                 Section {
                     Picker("Language", selection: $language) {
+                        // An edited post can have one that's in neither list ("zh-TW").
+                        if !PostLanguages.near.contains(language), !PostLanguages.others.contains(language) { Text(Languages.name(language)).tag(language) }
                         ForEach(PostLanguages.near, id: \.self) { Text(Languages.name($0)).tag($0) }
                         Divider()
                         ForEach(PostLanguages.others, id: \.self) { Text(Languages.name($0)).tag($0) }
@@ -133,12 +183,12 @@ struct ComposeView: View {
                 if let sending {
                     VStack(spacing: 14) {
                         ProgressView(sending).monospacedDigit()
-                        if hasVideo, sending != PostActions.sendingText(reply: isReply) { Button("Stop") { sendTask?.cancel() }.buttonStyle(.bordered) }
+                        if photos.contains(where: { $0.video != nil }), sending != PostActions.sendingText(reply: isReply), sending != PostActions.savingText { Button("Stop") { sendTask?.cancel() }.buttonStyle(.bordered) }
                     }
                     .padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
                 }
             }
-            .navigationTitle(isReply ? "Reply" : "New Post")
+            .navigationTitle(editing != nil ? "Edit Post" : isReply ? "Reply" : "New Post")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -146,25 +196,37 @@ struct ComposeView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { if changed { asksToDiscard = true } else { dismiss() } }
                         .disabled(sending != nil)
-                        .confirmationDialog(isReply ? "Keep this reply as a draft?" : "Keep this post as a draft?", isPresented: $asksToDiscard, titleVisibility: .visible) {
-                            Button("Save Draft") { if saveDraft() { dismiss() } }
-                            Button(draft == nil ? "Discard" : "Delete Draft", role: .destructive) {
+                        .confirmationDialog(editing != nil ? "Discard your changes?" : isReply ? "Keep this reply as a draft?" : "Keep this post as a draft?", isPresented: $asksToDiscard, titleVisibility: .visible) {
+                            if editing == nil { Button("Save Draft") { if saveDraft() { dismiss() } } }
+                            Button(editing != nil ? "Discard Changes" : draft == nil ? "Discard" : "Delete Draft", role: .destructive) {
                                 if let draft { Drafts.folder.delete(draft.id) }
                                 dismiss()
                             }
-                            Button("Keep Writing", role: .cancel) {}
+                            Button(editing != nil ? "Keep Editing" : "Keep Writing", role: .cancel) {}
                         }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isReply ? "Send" : "Post") { if undescribed > 0 { asksAboutAlt = true } else { send() } }
-                        .disabled(empty || left < 0 || sending != nil || preparing != nil || !knowsVisibility)
-                        .confirmationDialog(undescribed == 1 ? "1 \(hasVideo ? "video" : "photo") has no alt text" : "\(undescribed) photos have no alt text",
+                    Button(editing != nil ? "Save" : isReply ? "Send" : "Post") { if undescribed > 0 { asksAboutAlt = true } else { sendOrAsk() } }
+                        .disabled(empty || (editing != nil && !changed) || (left < 0 && (editing != nil || posts.isEmpty)) || sending != nil || preparing != nil || !knowsVisibility)
+                        .confirmationDialog(undescribed == 1 ? "1 \(photos.first?.noun ?? "photo") has no alt text" : "\(undescribed) photos have no alt text",
                                             isPresented: $asksAboutAlt, titleVisibility: .visible) {
-                            Button(isReply ? "Send Without Alt Text" : "Post Without Alt Text") { send() }
+                            Button(editing != nil ? "Save Without Alt Text" : isReply ? "Send Without Alt Text" : "Post Without Alt Text") { sendOrAsk(after: .milliseconds(500)) }
                             Button("Add Alt Text") { describeNext() }
                         } message: {
                             Text(hasVideo ? "People who can't see the video won't know what it shows." : "People who can't see the photos won't know what they show.")
                         }
+                }
+            }
+            .confirmationDialog("This is too long for one post. Post it as a thread?", isPresented: $asksThread, titleVisibility: .visible) {
+                Button("Post Thread of \(posts.count)") { send() }
+                Button("Show the Posts First") { showsThread = true }
+                Button("Keep Writing", role: .cancel) {}
+            } message: { Text(threadNote) }
+            .navigationDestination(isPresented: $showsThread) {
+                ThreadPreview(posts: posts, warning: usedWarning, limits: limits, note: threadNote,
+                              visibility: { $0 == 0 && continues == nil ? visibility : visibility.continued }, media: photos.isEmpty ? nil : hasVideo ? "With the video" : photos.count == 1 ? "With the photo" : "With the \(photos.count) photos") {
+                    showsThread = false
+                    send()
                 }
             }
             .alert("That didn't work", isPresented: Binding(get: { actions.problem != nil }, set: { if !$0 { actions.problem = nil } })) {
@@ -173,8 +235,14 @@ struct ComposeView: View {
         }
         .interactiveDismissDisabled(changed || sending != nil)
         .onAppear {
-            guard names.isEmpty, text.isEmpty else { return }   // back from a page of its own
+            guard !started else { return }   // back from a page of its own
+            started = true
             fillNames()
+            if let editing {
+                loadPreviews(editing.status)
+                writing = .text
+                return
+            }
             drafts = Drafts.folder.all()
             if let post = request.post {
                 // A reply to this post that was put aside.
@@ -188,7 +256,7 @@ struct ComposeView: View {
         }
         .task(id: account) {
             fillNames()
-            if !isReply, !pickedVisibility {
+            if !isReply, editing == nil, !pickedVisibility {
                 knowsVisibility = false
                 let found = await actions.defaults(of: account)
                 guard !Task.isCancelled else { return }
@@ -234,7 +302,7 @@ struct ComposeView: View {
                         if let preview = photo.preview { Image(decorative: preview, scale: 1).resizable().scaledToFill() } else { Rectangle().fill(.quaternary) }
                     }
                     .frame(width: 72, height: 72)
-                    .overlay { if photo.video != nil { PlaySymbol(size: 28) } }
+                    .overlay { if photo.isFilm { PlaySymbol(size: 28) } }
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("Alt text: describe the \(photo.noun)", text: $photo.alt, axis: .vertical)
@@ -294,15 +362,29 @@ struct ComposeView: View {
         guard new != names || text.isEmpty, text.hasPrefix(names) else { return }
         text = new + text.dropFirst(names.count)
         names = new
-        cursor = TextSelection(insertionPoint: isReply ? text.endIndex : text.startIndex)   // before a new post's hashtag
+        cursor = TextSelection(insertionPoint: isReply || editing != nil ? text.endIndex : text.startIndex)   // before a new post's hashtag
+    }
+
+    /// Asks first when it takes several posts. `after`: once another question has closed.
+    private func sendOrAsk(after pause: Duration = .zero) {
+        guard posts.count > 1 else { return send() }
+        Task {
+            try? await Task.sleep(for: pause)
+            asksThread = true
+        }
+    }
+
+    private var threadNote: String {
+        "\(account.host) takes up to \(limits.characters.formatted()) characters in a post. Each post ends with a whole sentence. "
+            + (continues != nil || visibility != .everyone ? "They're all \(visibility.continued.name.lowercased())." : "The first is public, the others are quiet public.")
     }
 
     /// Keeps everything written so far on this device.
     private func saveDraft() -> Bool {
-        let new = Draft(id: draft?.id ?? UUID(), answers: request.post?.id, account: account.id, text: text, warning: usedWarning,
+        let new = Draft(id: draft?.id ?? UUID(), answers: continues?.id ?? request.post?.id, account: account.id, text: text, warning: usedWarning,
                         visibility: visibility, language: language)
         do {
-            try Drafts.folder.save(new, media: photos.map { ($0.file, $0.alt) })
+            try Drafts.folder.save(new, media: photos.compactMap { one in one.file.map { ($0, one.alt) } })
             return true
         } catch {
             actions.problem = "This device couldn't save the draft. It may be full."
@@ -329,8 +411,20 @@ struct ComposeView: View {
                 let preview: CGImage? = switch photo.file {
                 case .image(let image): await Self.small(image.data)
                 case .video(let video): await Self.still(of: video.file)
+                case nil: nil
                 }
                 if let i = photos.firstIndex(where: { $0.id == photo.id }) { photos[i].preview = preview }
+            }
+        }
+    }
+
+    /// Small pictures of what the edited post has already.
+    private func loadPreviews(_ status: Status) {
+        for one in status.media {
+            guard let id = one.id, let link = one.image?.url else { continue }
+            Task {
+                let preview = await ImageLoader.load(link, maxPixels: 300)
+                if let i = photos.firstIndex(where: { $0.attached == id }) { photos[i].preview = preview }
             }
         }
     }
@@ -403,13 +497,34 @@ struct ComposeView: View {
     }
 
     private func send() {
+        let posts = posts
         sending = "Sending…"
         #if os(iOS)
         UIApplication.shared.isIdleTimerDisabled = hasVideo   // a locked phone stops the upload
         #endif
         sendTask = Task {
-            let sent = await actions.send(request, from: account, text: text, warning: usedWarning, visibility: visibility, language: language,
-                                           media: photos.map { ($0.id, $0.file, $0.alt.trimmingCharacters(in: .whitespacesAndNewlines)) }) { if sending != nil { sending = $0 } }
+            let media = photos.map { PostActions.Media(id: $0.id, file: $0.file, attached: $0.attached, alt: $0.alt.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            let sent: Bool
+            if let editing {
+                // A warning covers the photos by itself, so without either there's nothing left to cover.
+                let covered = !usedWarning.isEmpty || (photos.isEmpty ? editing.status.sensitive && editing.source.warning.isEmpty : sensitive)
+                sent = await actions.save(editing, as: account, text: text, warning: usedWarning, sensitive: covered,
+                                          language: language == (editing.status.language ?? PostLanguages.device) ? nil : language,
+                                          media: media) { if sending != nil { sending = $0 } }
+            } else {
+                let outcome = await actions.send(request, from: account, texts: posts, after: continues, warning: usedWarning, visibility: visibility,
+                                                 language: language, media: media) { if sending != nil { sending = $0 } }
+                if case .sent = outcome { sent = true } else { sent = false }
+                if case .partly(let last, let rest) = outcome {
+                    continues = last
+                    names = ""
+                    text = rest.joined(separator: "\n\n")
+                    visibility = visibility.continued
+                    pickedVisibility = true
+                    photos.forEach(deleteFile)   // sent with the first post
+                    photos = []
+                }
+            }
             #if os(iOS)
             UIApplication.shared.isIdleTimerDisabled = false
             #endif
@@ -419,6 +534,38 @@ struct ComposeView: View {
                 dismiss()
             }
         }
+    }
+}
+
+/// The posts a long text becomes, before they're sent.
+private struct ThreadPreview: View {
+    let posts: [String]
+    let warning: String
+    let limits: PostLimits
+    let note: String
+    let visibility: (Int) -> PostVisibility
+    /// "With the photo", under the first.
+    let media: String?
+    let send: () -> Void
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Array(posts.enumerated()), id: \.offset) { n, text in
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !warning.isEmpty { Text(warning).font(.headline) }
+                        Text(text)
+                        Text(["\(n + 1) of \(posts.count)", visibility(n).name, "\(ReplyText.length(text, warning: warning, limits: limits).formatted()) characters", n == 0 ? media : nil]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                }
+            } footer: { Text(note) }
+        }
+        .navigationTitle("Thread of \(posts.count)")
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Post Thread", action: send) } }
     }
 }
 

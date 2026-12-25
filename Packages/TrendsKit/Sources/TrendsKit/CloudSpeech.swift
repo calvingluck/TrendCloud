@@ -50,7 +50,7 @@ public struct CloudSpeech: Sendable {
     public static let readAllHint = "Swipe down with two fingers to hear all."
 
     /// Spoken when a word's post list opens:
-    /// "Hashtag Silent Sunday, rising fast. 1,366 accounts on 4 servers. 2 headlines, 50 posts."
+    /// "Hashtag Silent Sunday, rising fast. 1,366 accounts. 2 headlines, 50 posts."
     public func details(_ item: TrendSnapshot.Item, posts: Int? = nil) -> String {
         var first = label(item)
         switch item.direction {
@@ -66,7 +66,7 @@ public struct CloudSpeech: Sendable {
         return parts.joined(separator: " ")
     }
 
-    /// The line under a word on its page and in the list (AK): "1,366 accounts on 4 servers · rising fast".
+    /// The line under a word on its page and in the list (AK): "1,366 accounts · rising fast".
     public func summary(_ item: TrendSnapshot.Item) -> String {
         var s = reach(item)
         switch item.direction {
@@ -77,7 +77,7 @@ public struct CloudSpeech: Sendable {
         return s
     }
 
-    /// A list row's VoiceOver value, after its short label: "rising fast, 1,366 accounts on 4 servers".
+    /// A list row's VoiceOver value, after its short label: "rising fast, 1,366 accounts".
     /// The list shows this line, so VoiceOver hears it too (the cloud keeps short labels only).
     public func listValue(_ item: TrendSnapshot.Item) -> String {
         let accounts = reach(item, spoken: true)
@@ -93,30 +93,19 @@ public struct CloudSpeech: Sendable {
         "Last " + window(windowHours).dropFirst("the last ".count) + ", most mentioned first"
     }
 
-    /// Who and where: "1,366 accounts on 4 servers"; with Lemmy (AV) "… · 3 Lemmy posts" (spoken
+    /// How many: "1,366 accounts" (not on how many servers: that was the number of trend lists it's in, and read
+    /// as where the people are; CE); with Lemmy (AV) "… · 3 Lemmy posts" (spoken
     /// "… and 3 Lemmy posts"); only on Lemmy: "3 Lemmy posts".
     /// With sampled posts (AZ): "… · 14 accounts in recent posts"; only there: "14 accounts in recent posts".
     func reach(_ item: TrendSnapshot.Item, spoken: Bool = false) -> String {
         // A hashtag opened from a post, not from the cloud.
         if item.accounts == 0, item.servers == 0, item.lemmyPosts == nil, item.postAccounts == nil { return "Not currently trending" }
         var parts: [String] = []
-        if item.servers > 0 { parts.append(count(item.accounts, "account") + " on " + places(item, spoken: spoken)) }
+        if item.servers > 0 { parts.append(count(item.accounts, "account")) }
         if let n = item.lemmyPosts, n > 0 { parts.append(count(n, "Lemmy post")) }
         if let n = item.postAccounts, n > 0 { parts.append(count(n, "account") + " in recent posts") }
         guard !parts.isEmpty else { return count(item.accounts, "account") }
         return parts.joined(separator: spoken ? " and " : " · ")
-    }
-
-    /// Where it trends: "4 servers"; with Misskey-family servers, whose counts cover only the last
-    /// ~3 hours (AU): "2 servers · 1 Misskey server (last 3 hours)", spoken "2 servers and 1 Misskey
-    /// server in the last 3 hours".
-    func places(_ item: TrendSnapshot.Item, spoken: Bool = false) -> String {
-        let recent = item.recentServers ?? 0
-        let other = item.servers - recent
-        guard recent > 0 else { return count(item.servers, "server") }
-        let misskey = count(recent, "Misskey server") + (spoken ? " in the last 3 hours" : " (last 3 hours)")
-        guard other > 0 else { return misskey }
-        return count(other, "server") + (spoken ? " and " : " · ") + misskey
     }
 
     // MARK: Actions (AF)

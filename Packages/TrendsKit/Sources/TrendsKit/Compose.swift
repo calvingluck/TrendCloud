@@ -167,6 +167,40 @@ public struct NewPost: Sendable, Encodable, Equatable {
     }
 }
 
+/// A post's text as it was typed, for editing.
+public struct PostSource: Sendable, Decodable, Equatable {
+    public var text: String
+    public var warning: String
+    enum CodingKeys: String, CodingKey { case text, warning = "spoiler_text" }
+}
+
+/// An edited post. The server takes this as the whole post: photos that aren't listed are removed, the
+/// sensitive mark goes when it isn't repeated, and so does a poll, so posts with a poll aren't edited here.
+/// Who can see it can't be changed.
+public struct PostEdit: Sendable, Encodable, Equatable {
+    public struct AltText: Sendable, Encodable, Equatable {
+        public var id: String
+        public var description: String
+        public init(id: String, description: String) { self.id = id; self.description = description }
+    }
+    public var text: String
+    public var warning: String
+    public var sensitive: Bool
+    /// nil keeps the post's language.
+    public var language: String?
+    public var mediaIDs: [String]
+    /// For the photos the post had before; new ones got theirs with the upload.
+    public var altTexts: [AltText]
+
+    public init(text: String, warning: String = "", sensitive: Bool, language: String? = nil, mediaIDs: [String] = [], altTexts: [AltText] = []) {
+        self.text = text; self.warning = warning; self.sensitive = sensitive; self.language = language
+        self.mediaIDs = mediaIDs; self.altTexts = altTexts
+    }
+    enum CodingKeys: String, CodingKey {
+        case text = "status", warning = "spoiler_text", sensitive, language, mediaIDs = "media_ids", altTexts = "media_attributes"
+    }
+}
+
 public enum ReplyText {
     /// "@dana@far.example @ben ": the author and everyone they mentioned, without the person replying.
     /// `server`: where the post was read; `account`: who replies, as "anna@demo.example".
@@ -227,6 +261,12 @@ extension MastodonClient {
     /// Sends the post. The same `key` again (after a lost connection) doesn't post it twice.
     public func publish(_ new: NewPost, key: String) async throws -> Status {
         try await send("/api/v1/statuses", body: try JSONEncoder().encode(new), type: "application/json", headers: ["Idempotency-Key": key])
+    }
+
+    public func source(of id: String) async throws -> PostSource { try await get("/api/v1/statuses/\(id)/source", [:]) }
+
+    public func edit(_ id: String, to edit: PostEdit) async throws -> Status {
+        try await send("/api/v1/statuses/\(id)", method: "PUT", body: try JSONEncoder().encode(edit), type: "application/json")
     }
 
     public func postDefaults() async throws -> PostDefaults { try await get("/api/v1/accounts/verify_credentials", [:]) }
