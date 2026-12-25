@@ -25,6 +25,8 @@ public struct CloudItem: Sendable {
     public var recentServers: Set<String> = []
     /// Lemmy posts whose titles contain it (Lemmy is one source, decision AV; not in `servers` or `accounts`).
     public var lemmyPosts = 0
+    /// Headlines from Friendica servers that contain it (one source like Lemmy, CJ).
+    public var friendicaPosts = 0
     /// Accounts using it in the sampled posts (AZ; the Mac's federated sample, BA). Not in `accounts`:
     /// they may be the same people who shared a headline.
     public var postAccounts = 0
@@ -32,7 +34,7 @@ public struct CloudItem: Sendable {
     public var isName = false
 
     /// Order and size, as `TrendSnapshot.Item.weight`.
-    public var weight: Int { max(accounts, postAccounts) + lemmyPosts }
+    public var weight: Int { max(accounts, postAccounts) + lemmyPosts + friendicaPosts }
 }
 
 public enum Blend {
@@ -119,7 +121,7 @@ public struct TrendMerger {
     /// sharing that link, summed over links, then normalized per server like tags. Only names
     /// ("Schumer", "SpaceX") and nouns found in 2 or more trending headlines are kept; verbs,
     /// adjectives and labels like "Opinion" or "ANALYSIS" are left out.
-    public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmy: [LemmyPost] = [], counter: WordCounter,
+    public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmy: [LemmyPost] = [], friendica: [TrendLink] = [], counter: WordCounter,
                                lexicon: (any Lexicon)? = nil, names: Set<String> = [], windowHours: Int = 24,
                                now: Date = .now) -> [CloudItem] {
         // Lemmy (decision AV): its top posts' titles are headlines from one more source, weighted by
@@ -127,18 +129,19 @@ public struct TrendMerger {
         let lemmyLinks = lemmy.map {
             TrendLink(url: $0.post.apId, title: $0.post.name, history: [TrendDay(day: now, uses: 0, accounts: max($0.counts.score, 1))])
         }
-        return mergeLinkWords(servers, lemmyLinks: lemmyLinks, counter: counter, lexicon: lexicon, names: names,
+        return mergeLinkWords(servers, lemmyLinks: lemmyLinks, friendica: friendica, counter: counter, lexicon: lexicon, names: names,
                               windowHours: windowHours, now: now)
     }
 
     /// The same, with Lemmy posts given as links (accounts = votes).
     /// With a `lexicon`, Title Case headlines are read in sentence case (see `sentenceCase`);
     /// `names` are words known to be names from other days and from posts (`NameEvidence`, BD).
-    public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmyLinks: [TrendLink], counter: WordCounter,
+    public func mergeLinkWords(_ servers: [String: [TrendLink]], lemmyLinks: [TrendLink], friendica: [TrendLink] = [], counter: WordCounter,
                                lexicon: (any Lexicon)? = nil, names: Set<String> = [], windowHours: Int = 24,
                                now: Date = .now) -> [CloudItem] {
         var perServer = servers
         if !lemmyLinks.isEmpty { perServer[Self.lemmySource] = lemmyLinks }
+        if !friendica.isEmpty { perServer[Self.friendicaSource] = friendica }
         let allTitles = perServer.values.flatMap { $0.map(Self.headline) }
         let capitalized = Self.capitalizedMidSentence(allTitles).union(names)
         var counter = counter
@@ -244,6 +247,8 @@ public struct TrendMerger {
                 item.score += 1 + (top > 0 ? entry.count / top : 0)
                 if server == Self.lemmySource {
                     item.lemmyPosts += entry.titles.count
+                } else if server == Self.friendicaSource {
+                    item.friendicaPosts += entry.titles.count
                 } else {
                     item.accounts += Int(entry.count.rounded())
                     item.servers.insert(server)
@@ -413,6 +418,7 @@ public struct TrendMerger {
             existing.servers.formUnion(item.servers)
             existing.recentServers.formUnion(item.recentServers)
             existing.lemmyPosts += item.lemmyPosts
+            existing.friendicaPosts += item.friendicaPosts
             existing.postAccounts += item.postAccounts
             existing.isName = existing.isName || item.isName
             for t in item.linkTitles where !existing.linkTitles.contains(t) { existing.linkTitles.append(t) }
@@ -442,6 +448,7 @@ public struct TrendMerger {
     }
 
     static let lemmySource = "lemmy:"
+    static let friendicaSource = "friendica:"
 
     /// The key used to match hashtags, words and phrases (also for hidden words): no spaces
     /// or hyphens ("Coca-Cola" = "#CocaCola").

@@ -43,7 +43,7 @@ public enum WordPosts {
     public static func load(hashtag: String, servers: [String], platforms: [String: ServerPlatform] = [:],
                             counter: WordCounter) async -> [ListedPost] {
         let pages: [[ListedPost]] = await withTaskGroup(of: [ListedPost].self) { group in
-            for host in servers {
+            for host in servers where platforms[host] != .friendica {   // its hashtag feeds need a login
                 group.addTask {
                     if platforms[host] == .misskey {
                         let notes = (try? await MisskeyClient(host: host).notes(tag: hashtag)) ?? []

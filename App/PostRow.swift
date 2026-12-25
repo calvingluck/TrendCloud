@@ -156,6 +156,7 @@ struct PostRow: View {
                     header
                     if warned { Text(warning).font(.headline); warningButton }
                     if !warned || revealed {
+                        if let title = status.title { Text(title).font(.title2.bold()).textSelection(.enabled) }
                         Text(status.richText).font(.title3).textSelection(.enabled)
                             .opensLinks(of: post)
                     }
@@ -166,7 +167,10 @@ struct PostRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     header
                     if warned { Text(warning).font(.headline) }
-                    if !warned || revealed { Text(status.richText).lineLimit(12).opensLinks(of: post) }
+                    if !warned || revealed {
+                        if let title = status.title { Text(title).font(.headline) }
+                        Text(status.richText).lineLimit(12).opensLinks(of: post)
+                    }
                 }
                 .opensOnTap(inside: opensPerson) { openPost(post) }
                 .accessibilityAction(named: "Profile") { openPerson.open(post.person) }

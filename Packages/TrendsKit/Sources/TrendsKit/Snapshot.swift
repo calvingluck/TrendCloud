@@ -63,14 +63,16 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         public var recentServers: Int?
         /// Lemmy posts whose titles contain it (AV); nil = none.
         public var lemmyPosts: Int?
+        /// Headlines from Friendica servers that contain it (CJ); nil = none.
+        public var friendicaPosts: Int?
         /// Accounts using it in recently sampled posts (AZ, BA); nil = none or not sampled.
         public var postAccounts: Int?
 
         public var id: String { kind.rawValue + ":" + key }
-        /// Order and size (AR): accounts, with each Lemmy post counted as one account,
+        /// Order and size (AR): accounts, with each Lemmy post and Friendica headline counted as one account,
         /// so words that trend only on Lemmy don't always sort last.
         /// Recent-post accounts may be the same people as `accounts`, so the larger of the two counts.
-        public var weight: Int { max(accounts, postAccounts ?? 0) + (lemmyPosts ?? 0) }
+        public var weight: Int { max(accounts, postAccounts ?? 0) + (lemmyPosts ?? 0) + (friendicaPosts ?? 0) }
         /// As drawn: "#SilentSunday" or "Chuck Schumer".
         public var shown: String { kind == .hashtag ? "#" + name : name }
 
@@ -121,6 +123,8 @@ public struct TrendSnapshot: Codable, Sendable, Equatable {
         /// The servers the link trends on, most accounts first (BF): only they list who shared it.
         public var servers: [String]?
         public var isLemmy: Bool { community != nil }
+        /// Only on Friendica servers' lists, which don't say how many people shared it (CJ).
+        public var onFriendica: Bool?
 
         public init(title: String, url: String, source: String, published: Date? = nil, accounts: Int = 0,
                     community: String? = nil, votes: Int? = nil, comments: Int? = nil, servers: [String]? = nil) {

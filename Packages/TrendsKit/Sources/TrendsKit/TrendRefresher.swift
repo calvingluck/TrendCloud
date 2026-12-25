@@ -59,6 +59,8 @@ public struct TrendRefresher: Sendable {
         var tags: [TrendTag]?
         var misskeyTags: [MisskeyTrendTag]?
         var links: [TrendLink] = []
+        /// Kept apart from `links`: other numbers (CJ).
+        var friendicaLinks: [TrendLink] = []
         var posts: [Status] = []
         var federated: [Status] = []
     }
@@ -80,6 +82,14 @@ public struct TrendRefresher: Sendable {
                     if platform == .misskey {
                         var r = ServerResult()
                         r.misskeyTags = try? await MisskeyClient(host: host).trendingTags()
+                        return (host, r)
+                    }
+                    if platform == .friendica {
+                        // Slower than Mastodon. Its posts aren't read: 45 KB each, only for hashtag capitals.
+                        let client = MastodonClient(host: host, timeout: 15)
+                        var r = ServerResult()
+                        r.tags = (try? await client.trendTags())?.filter { !blockedTags.contains($0.name.lowercased()) }
+                        r.friendicaLinks = (try? await client.trendLinks()) ?? []
                         return (host, r)
                     }
                     let client = MastodonClient(host: host)
@@ -112,19 +122,22 @@ public struct TrendRefresher: Sendable {
         let postResult = postCounter.count(posts.map(\.status))
         // Names (BD): this refresh's headlines, Lemmy titles and posts, added to the last 8 days.
         var nameEvidence = nameEvidence
-        let titles = servers.flatMap { (results[$0]?.links ?? []).map(TrendMerger.headline) } + lemmy.map(\.post.name)
+        let friendica = Friendica.headlines(results.mapValues(\.friendicaLinks), known: Set(results.values.flatMap { $0.links.map(\.title) }))
+        let titles = servers.flatMap { (results[$0]?.links ?? []).map(TrendMerger.headline) } + friendica.map(TrendMerger.headline) + lemmy.map(\.post.name)
         nameEvidence.record(NameEvidence.merged(NameEvidence.uses(titles: titles), NameEvidence.uses(posts: postResult)), now: now)
         let names = nameEvidence.names(), uses = nameEvidence.totals()
         // 6 hours (AX): today's counts minus those of a refresh 6–9 hours ago; nil without one.
         let tagLists = results.compactMapValues(\.tags), linkLists = results.mapValues(\.links)
-        let six = countHistory.sixHours(tags: tagLists, links: linkLists, now: now)
+        // Friendica's counts are the last 24 hours at any moment, not a day's so far: no 6 hours from those (CJ).
+        let dayTags = tagLists.filter { platforms[$0.key] != .friendica }
+        let six = countHistory.sixHours(tags: dayTags, links: linkLists, now: now)
         // All windows from the same answers: 24 hours, 7 days from the daily histories, 6 hours from the counts.
         func merged(_ hours: Int) -> [CloudItem] {
             let tags = merger.mergeTags(hours == 6 ? six?.tags ?? [:] : tagLists, misskey: results.compactMapValues(\.misskeyTags),
                                         blocked: blockedTags, windowHours: hours, now: now)
             // Lemmy's top posts of the day; for 6 hours only those posted since.
             let lemmyPosts = hours == 6 ? lemmy.filter { $0.post.published >= now.addingTimeInterval(-CountHistory.window) } : lemmy
-            var words = merger.mergeLinkWords(hours == 6 ? six?.links ?? [:] : linkLists, lemmy: lemmyPosts, counter: counter,
+            var words = merger.mergeLinkWords(hours == 6 ? six?.links ?? [:] : linkLists, lemmy: lemmyPosts, friendica: hours == 6 ? [] : friendica, counter: counter,
                                               lexicon: lexicon, names: names, windowHours: hours, now: now)
             if samplePosts && hours <= 24 {   // a 3-hour sample says nothing about 7 days
                 let backed = Set((tags + words).map { TrendMerger.matchKey($0.key) })
@@ -175,16 +188,19 @@ public struct TrendRefresher: Sendable {
         }
         var lemmyByTitle: [String: LemmyPost] = [:]
         for post in lemmy where lemmyByTitle[post.post.name] == nil { lemmyByTitle[post.post.name] = post }
+        let friendicaByTitle = Dictionary(friendica.map { ($0.title, $0) }, uniquingKeysWith: { a, _ in a })
         /// A title can be both a trending link and a Lemmy post (same story, same title): list both,
         /// the Lemmy one only when the word counts Lemmy posts.
         func headlines(_ title: String, lemmyCounted: Bool) -> [TrendSnapshot.Headline] {
             var out: [TrendSnapshot.Headline] = []
-            if let link = links[title] {
+            if let link = links[title] ?? friendicaByTitle[title] {
+                let shared = links[title] != nil
                 let site = URL(string: link.url)?.host()?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
                 let source = (link.providerName?.isEmpty == false ? link.providerName : site) ?? ""
                 out.append(TrendSnapshot.Headline(title: title, url: link.url, source: source, published: link.publishedAt,
-                                                  accounts: Int(Blend.accounts(link.history, now: now, hours: hours).rounded()),
+                                                  accounts: shared ? Int(Blend.accounts(link.history, now: now, hours: hours).rounded()) : 0,
                                                   servers: linkServers(title)))
+                if !shared { out[out.count - 1].onFriendica = true }
             }
             if let p = lemmyByTitle[title], lemmyCounted || out.isEmpty {
                 out.append(TrendSnapshot.Headline(title: title, url: p.post.apId, source: "Lemmy", published: p.post.published,
@@ -198,7 +214,8 @@ public struct TrendRefresher: Sendable {
                 let hashtag = item.kind == .hashtag
                 let headlines = item.linkTitles.flatMap { headlines($0, lemmyCounted: item.lemmyPosts > 0) }
                 let lemmyPosts = headlines.count(where: \.isLemmy)   // as many as its page lists (CD)
-                return TrendSnapshot.Item(
+                let friendicaPosts = headlines.count { $0.onFriendica == true }
+                var shown = TrendSnapshot.Item(
                     key: item.key, kind: item.kind,
                     name: !hashtag ? item.display
                         : !showGuesses && casing.isGuessed(item.key) ? item.display
@@ -209,6 +226,8 @@ public struct TrendRefresher: Sendable {
                     recentServers: item.recentServers.isEmpty ? nil : item.recentServers.count,
                     lemmyPosts: lemmyPosts == 0 ? nil : lemmyPosts,
                     postAccounts: item.postAccounts == 0 ? nil : item.postAccounts)
+                shown.friendicaPosts = friendicaPosts == 0 ? nil : friendicaPosts
+                return shown
             }
         }
         let day = snapshotItems(items)
@@ -218,7 +237,7 @@ public struct TrendRefresher: Sendable {
         links = linksByTitle(6)
         let recent = recentItems.map(snapshotItems)
         var counts = countHistory
-        counts.record(tags: tagLists, links: linkLists, now: now)
+        counts.record(tags: dayTags, links: linkLists, now: now)
         let shown = Set((day + (recent ?? [])).map { TrendMerger.matchKey($0.key) })
         var snapshot = TrendSnapshot(date: now, servers: answered, failed: failed, items: day, week: week)
         snapshot.recent = recent

@@ -47,6 +47,19 @@ nonisolated final class DemoServer: URLProtocol {
     /// joinmastodon.org's list with three servers: demo.example, one without trends, one in German.
     private static func elsewhere(_ url: URL) -> String? {
         if url.host() == "quiet.example" { return "[]" }
+        // friend.example runs Friendica: a titled post, and trends that only cover the last 24 hours.
+        if url.host() == "friend.example" {
+            let history = #""history":[{"day":"\#(Int(Date.now.timeIntervalSince1970))","uses":"9","accounts":"8"}]"#
+            switch url.path() {
+            case "/.well-known/nodeinfo": return #"{"links":[{"rel":"http://nodeinfo.diaspora.software/ns/schema/2.0","href":"https://friend.example/nodeinfo/2.0"}]}"#
+            case "/nodeinfo/2.0": return #"{"version":"2.0","software":{"name":"friendica","version":"2026.05"},"usage":{"users":{"activeMonth":20}},"openRegistrations":true}"#
+            case "/api/v1/trends/tags": return #"[{"name":"gardening","url":"https://friend.example/search?tag=gardening",\#(history)}]"#
+            case "/api/v1/trends/links": return #"[{"url":"https://news.example/garden","title":"Garden show opens in Oslo",\#(history)}]"#
+            case "/api/v1/timelines/public": return url.query()?.contains("_id=") == true ? "[]"
+                : #"[{"id":"9","created_at":"2026-12-24T10:00:00.000Z","content":"Tomatoes on the balcony.","sensitive":false,"spoiler_text":"My small garden","url":"https://friend.example/display/9","friendica":{"title":"My small garden"},"account":{"id":"f","acct":"frida","display_name":"Frida"}}]"#
+            default: return nil
+            }
+        }
         guard url.host() == "api.joinmastodon.org" else { return nil }
         func one(_ host: String, _ about: String, _ language: String, _ topic: String, _ week: Int, _ approval: Bool) -> String {
             #"{"domain":"\#(host)","description":"\#(about)","languages":["\#(language)"],"region":"europe","categories":["\#(topic)"],"total_users":\#(week * 3),"last_week_users":\#(week),"approval_required":\#(approval)}"#

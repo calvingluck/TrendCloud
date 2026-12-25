@@ -39,7 +39,7 @@ struct WordDetailView: View {
                 .accessibilityLabel(speech.details(item, posts: posts?.count))
                 .accessibilityAddTraits(.isHeader)
 
-                if item.kind == .hashtag, let host = servers.first {
+                if item.kind == .hashtag, let host = servers.first(where: { (TrendStore.serverPlatforms[$0] ?? .mastodon) == .mastodon }) ?? servers.first {
                     let title = tagApp.map { CloudSpeech.openIn($0.name) } ?? "Open in…"
                     Button(title) { open(OpenRequest(source: .mastodon, target: .tag(item.key, host: host))) }
                         .accessibilityInputLabels(CloudSpeech.openInput + [title])
@@ -275,8 +275,9 @@ struct WordDetailView: View {
     }
 
     private func byline(_ headline: TrendSnapshot.Headline) -> String {
-        guard let published = headline.published else { return headline.source }
-        return headline.source + " · " + published.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
+        let source = headline.source + (headline.onFriendica == true ? " · on Friendica" : "")
+        guard let published = headline.published else { return source }
+        return source + " · " + published.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
     }
 
     /// Mastodon posts open on their own page (BQ). One found through a Misskey server is read from the

@@ -53,8 +53,11 @@ struct FeedRef: Hashable {
         client = AccountStore.shared.client(host: feed.host, account: feed.account)
     }
 
+    /// Friendica's posts are large (up to 130 KB each).
+    private var pageSize: Int { TrendStore.serverPlatforms[host] == .friendica ? 20 : 40 }
+
     private func page(minID: String? = nil, maxID: String? = nil) async throws -> [Status] {
-        feed.account == nil ? try await client.publicTimeline(local: true, minID: minID, maxID: maxID)
+        feed.account == nil ? try await client.publicTimeline(local: true, limit: pageSize, minID: minID, maxID: maxID)
             : try await client.homeTimeline(minID: minID, maxID: maxID)
     }
 
@@ -71,7 +74,7 @@ struct FeedRef: Hashable {
             let saved = FeedPositions.shared.read(self.feed)?.id
             let from = saved.map(FeedThreads.id(before:)) ?? FeedThreads.id(at: .now - 24 * 3600)
             let page = try await self.page(minID: from)
-            if page.count < 20 {
+            if page.count < self.pageSize / 2 {   // the latest page has them all
                 self.posts = try await self.page()
                 self.atEnd = true
                 self.rebuild()

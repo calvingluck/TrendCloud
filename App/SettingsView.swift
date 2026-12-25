@@ -172,6 +172,11 @@ struct SettingsView: View {
         .onDisappear { Task { await model.refreshIfSettingsChanged() } }
     }
 
+    /// The added platforms whose trends nobody reviews.
+    private var unreviewed: String {
+        [(ServerPlatform.friendica, "Friendica"), (.misskey, "Misskey")].filter { platforms.values.contains($0.0) }.map(\.1).joined(separator: " and ")
+    }
+
     private var sources: some View {
         Section {
             Toggle(isOn: $lemmyOn) {
@@ -188,14 +193,15 @@ struct SettingsView: View {
                     .keyboardType(.URL)
                     #endif
             }
-            if platforms.values.contains(.misskey) {
-                Toggle("Leave out adult and opt-out tags from Misskey trends", isOn: $blockUnreviewedTags)
+            if !unreviewed.isEmpty {
+                Toggle("Leave out adult and opt-out tags from \(unreviewed) trends", isOn: $blockUnreviewedTags)
             }
         } header: {
             Text("Other sources")
         } footer: {
             Text("Servers are in the Sources view, next to Cloud and List."
-                 + (platforms.values.contains(.misskey) ? " Misskey servers count the last 3 hours, and nobody reviews their trends." : ""))
+                 + (platforms.values.contains(.misskey) ? " Misskey servers count the last 3 hours." : "")
+                 + (unreviewed.isEmpty ? "" : " Nobody reviews \(unreviewed) trends."))
         }
     }
 }
@@ -303,6 +309,8 @@ struct AddServerView: View {
     @State private var checking = false
     @State private var report: FeasibilityReport?
     @State private var misskey: MisskeyReport?
+    /// A Friendica server's trends.
+    @State private var friendica: (host: String, answer: ServerTrends.Answer)?
 
     private var cleaned: String {
         host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -348,6 +356,17 @@ struct AddServerView: View {
                     }
                 }
             }
+            if let friendica {
+                Section("Result") {
+                    Text(summary(friendica))
+                    if friendica.answer == .shared {
+                        Button("Add \(friendica.host)") {
+                            onAdd(friendica.host, .friendica)
+                            dismiss()
+                        }
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .navigationTitle(CloudSpeech.addServer)
@@ -359,10 +378,18 @@ struct AddServerView: View {
         checking = true
         report = nil
         misskey = nil
+        friendica = nil
         Task {
             // The platform first (decision AT): Misskey and its relatives have their own test.
-            if let node = try? await MastodonClient(host: target).nodeInfo(),
-               MisskeyClient.family.contains(node.software.name.lowercased()) {
+            let node = try? await MastodonClient(host: target).nodeInfo()
+            if node?.software.name.lowercased() == Friendica.software {
+                let result = (target, await ServerTrends.read(target).answer)
+                friendica = result
+                checking = false
+                AccessibilityNotification.Announcement(summary(result)).post()
+                return
+            }
+            if let node, MisskeyClient.family.contains(node.software.name.lowercased()) {
                 let result = await MisskeyTester().check(target, software: node.software.name, version: node.software.version,
                                                           registrations: "unknown", timelines: false)
                 misskey = result
@@ -385,6 +412,15 @@ struct AddServerView: View {
                      "firefish": "Firefish", "wordpress": "WordPress", "writefreely": "WriteFreely", "bookwyrm": "BookWyrm",
                      "funkwhale": "Funkwhale", "hometown": "Hometown", "snac": "snac"]
         return names[software.lowercased()] ?? software
+    }
+
+    private func summary(_ r: (host: String, answer: ServerTrends.Answer)) -> String {
+        switch r.answer {
+        case .shared: "\(r.host) runs Friendica and shares its trending hashtags and headlines. They cover the last 24 hours, so they aren't in the 6-hour view, and nobody reviews them; Settings can leave out adult and opt-out tags."
+        case .none: "\(r.host) runs Friendica, but shares no trending hashtags now, so it can't be added."
+        case .login: "\(r.host) runs Friendica, but doesn't share its trends without a login, so it can't be added."
+        case .unreachable: "\(r.host) runs Friendica, but its trends couldn't be loaded. Try again later."
+        }
     }
 
     private func summary(_ r: MisskeyReport) -> String {

@@ -6,6 +6,7 @@ import Foundation
 public enum ServerPlatform: String, Codable, Sendable {
     case mastodon   // Mastodon and servers with its trends API
     case misskey    // Misskey, Sharkey, Iceshrimp, Firefish …
+    case friendica  // Mastodon's API with other numbers behind its trends (CJ)
 }
 
 public enum SourceKind: String, Codable, Sendable, CaseIterable {
@@ -303,6 +304,8 @@ public struct Status: Decodable, Sendable {
     public let url: String?
     public let sensitive: Bool
     public let spoilerText: String
+    /// A Friendica post's title.
+    public let title: String?
     public let account: Account
     public let tags: [StatusTag]
     public let media: [MediaAttachment]
@@ -348,7 +351,7 @@ public struct Status: Decodable, Sendable {
         self.id = id; self.createdAt = createdAt; self.language = language; self.content = content; self.url = url
         self.sensitive = sensitive; self.spoilerText = spoilerText; self.account = account; self.tags = tags
         self.media = media; self.inReplyToAccountID = inReplyToAccountID; self.mentions = mentions; self.quote = quote
-        self.inReplyToID = inReplyToID; self.replies = replies
+        self.inReplyToID = inReplyToID; self.replies = replies; title = nil
         boosts = 0; favorites = 0; editedAt = nil; visibility = nil; application = nil; card = nil; poll = nil
         filtered = []; boosted = []; boostedByMe = nil; favoritedByMe = nil
     }
@@ -359,6 +362,8 @@ public struct Status: Decodable, Sendable {
         case id, createdAt = "created_at", language, content, url, sensitive, spoilerText = "spoiler_text", account, tags
         case media = "media_attachments", inReplyToAccountID = "in_reply_to_account_id", mentions, quote
     }
+
+    private enum FriendicaKeys: String, CodingKey { case friendica, title }
 
     public var isReply: Bool { inReplyToAccountID != nil }
     public var isQuote: Bool { quote != nil }
@@ -379,7 +384,12 @@ public struct Status: Decodable, Sendable {
         content = try c.decode(String.self, forKey: .content)
         url = try c.decodeIfPresent(String.self, forKey: .url)
         sensitive = try c.decodeIfPresent(Bool.self, forKey: .sensitive) ?? false
-        spoilerText = try c.decodeIfPresent(String.self, forKey: .spoilerText) ?? ""
+        // Friendica sends a post's title where Mastodon has the content warning, and says so in a part of its own.
+        let warning = try c.decodeIfPresent(String.self, forKey: .spoilerText) ?? ""
+        let friendica = try? decoder.container(keyedBy: FriendicaKeys.self).nestedContainer(keyedBy: FriendicaKeys.self, forKey: .friendica)
+        let titled = !sensitive && !warning.isEmpty && (try? friendica?.decode(String.self, forKey: .title)) == warning
+        title = titled ? warning : nil
+        spoilerText = titled ? "" : warning
         account = try c.decode(Account.self, forKey: .account)
         tags = try c.decodeIfPresent([StatusTag].self, forKey: .tags) ?? []
         media = (try? c.decodeIfPresent([MediaAttachment].self, forKey: .media)) ?? []

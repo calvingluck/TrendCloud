@@ -17,11 +17,13 @@ struct SourcesView: View {
         List {
             ForEach(servers, id: \.self) { host in
                 Section {
-                    if (platforms[host] ?? .mastodon) == .mastodon {
+                    if platforms[host] != .misskey {
                         NavigationLink(value: FeedRef(host: host)) {
                             Label("Local timeline", systemImage: "person.3")
                         }
                         .accessibilityLabel("Local timeline, \(host)")
+                    }
+                    if (platforms[host] ?? .mastodon) == .mastodon {
                         ForEach(accounts.accounts(on: host)) { account in accountRow(account) }
                         Button { Task { await logIn(host) } } label: {
                             Label(accounts.loggingIn == host ? "Logging in…" : "Add account", systemImage: "person.badge.plus")
