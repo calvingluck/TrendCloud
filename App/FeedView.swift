@@ -31,13 +31,24 @@ struct FeedRef: Hashable {
     /// Where the list should scroll to after loading.
     var scrollTarget: String?
 
+    /// What Settings leaves out.
+    var filter: FeedFilter { didSet { if filter != oldValue { rebuild() } } }
+    /// Home feeds: the followed hashtags that brought a post by someone the reader doesn't follow, by post ID.
+    private(set) var followedTags: [String: [String]] = [:]
+    /// Something is loaded, even if Settings leaves all of it out.
+    var hasPosts: Bool { !posts.isEmpty }
+
+    @ObservationIgnored private var tags: FollowedTags?
+    /// Whether the reader follows an author, by ID.
+    @ObservationIgnored private var following: [String: Bool] = [:]
     @ObservationIgnored private var posts: [Status] = []
     @ObservationIgnored private var replies: [String: [Status]] = [:]
     @ObservationIgnored private let client: MastodonClient
 
-    init(feed: FeedRef, order: FeedOrder) {
+    init(feed: FeedRef, order: FeedOrder, filter: FeedFilter) {
         self.feed = feed
         self.order = order
+        self.filter = filter
         // A local timeline is read with an account there too, if any: some servers need it.
         client = AccountStore.shared.client(host: feed.host, account: feed.account)
     }
@@ -52,6 +63,7 @@ struct FeedRef: Hashable {
     func start() async {
         await run {
             guard self.order == .oldestFirst else {
+                self.tags = nil   // they may have changed since
                 self.posts = try await self.page()
                 self.atEnd = self.posts.isEmpty
                 return
@@ -121,8 +133,17 @@ struct FeedRef: Hashable {
         rebuild()
     }
 
-    /// A reply just written here: under its post at once.
-    func add(sent reply: Status) {
+    /// A new post just written here: in its account's home feed and its server's local timeline at once.
+    /// Oldest first only at the end, or the posts in between would be skipped.
+    func add(sent post: ListedPost) {
+        let reply = post.status
+        if reply.inReplyToID == nil {
+            guard feed.account == nil ? reply.visibility == PostVisibility.everyone.rawValue : feed.account == post.account,
+                  order == .newestFirst || atEnd, !posts.contains(where: { $0.id == reply.id }) else { return }
+            posts.append(reply)
+            return rebuild()
+        }
+        // A reply: under its post.
         guard let parent = reply.inReplyToID,
               let entry = entries.first(where: { $0.shown.id == parent || $0.replies.contains { $0.id == parent } }) else { return }
         // Replies not loaded yet come with the new one.
@@ -138,7 +159,35 @@ struct FeedRef: Hashable {
         return a.createdAt < b.createdAt
     }
 
-    private func rebuild() { entries = FeedThreads.entries(posts.filter { !$0.isHidden(in: feed.context) }, loaded: replies, order: order) }
+    private func rebuild() {
+        entries = FeedThreads.entries(posts.filter { !$0.isHidden(in: feed.context) }, loaded: replies, order: order)
+            .filter { filter.keeps($0.status) }
+    }
+
+    /// Works out which posts are only here because of a followed hashtag: one request for the hashtags, one
+    /// per page for how the reader stands to those authors. Without an answer, nothing is claimed.
+    private func explain() async {
+        guard let me = feed.account.flatMap({ AccountStore.shared.reader(host: host, account: $0) }) else { return }
+        if tags == nil { tags = try? await client.followedTags() }
+        guard let tags, !tags.isEmpty else { return }
+        let ask = tags.authorsToCheck(posts, reader: me.userID, known: Set(following.keys))
+        for start in stride(from: 0, to: ask.count, by: 40) {
+            for r in (try? await client.relationships(with: Array(ask[start..<min(start + 40, ask.count)]))) ?? [] { following[r.id] = r.following }
+        }
+        var found: [String: [String]] = [:]
+        for post in posts where post.account.id != me.userID && following[post.account.id] == false {
+            let names = tags.names(in: post)
+            if !names.isEmpty { found[post.id] = names }
+        }
+        if found != followedTags { followedTags = found }
+        #if DEBUG
+        // Debug builds: `-printFollowedTags YES` with `-openHome`.
+        if UserDefaults.standard.string(forKey: "printFollowedTags") == "YES" {
+            print("FOLLOWED tags matching:", posts.count, "posts,", ask.count, "authors asked")
+            for post in posts { if let names = found[post.id] { print("FOLLOWED", post.url ?? post.id, names) } }
+        }
+        #endif
+    }
 
     private func run(_ load: () async throws -> Void) async {
         guard !loading else { return }
@@ -148,6 +197,7 @@ struct FeedRef: Hashable {
             try await load()
             problem = nil
             rebuild()
+            Task { await explain() }
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch ClientError.http(let code) where [401, 403, 422].contains(code) {
@@ -165,6 +215,11 @@ struct FeedRef: Hashable {
 struct FeedView: View {
     let feed: FeedRef
     @AppStorage("feedOrder", store: UserDefaults(suiteName: TrendStore.appGroup)) private var order: FeedOrder = .newestFirst
+    @AppStorage private var replies: Bool
+    @AppStorage private var quotes: Bool
+    @AppStorage private var boosts: Bool
+    private var filter: FeedFilter { FeedFilter(replies: replies, quotes: quotes, boosts: boosts) }
+    @Environment(PostActions.self) private var actions
     @State private var model: FeedModel?
     /// Posts whose replies are all shown, not only the first three.
     @State private var unfolded: Set<String> = []
@@ -181,6 +236,14 @@ struct FeedView: View {
     @State private var elsewhere: ReadPosition?
     @Environment(\.scenePhase) private var scenePhase
 
+    init(feed: FeedRef) {
+        self.feed = feed
+        let store = UserDefaults(suiteName: TrendStore.appGroup), home = feed.account != nil
+        _replies = AppStorage(wrappedValue: true, TrendStore.feedKey("replies", home: home), store: store)
+        _quotes = AppStorage(wrappedValue: true, TrendStore.feedKey("quotes", home: home), store: store)
+        _boosts = AppStorage(wrappedValue: true, TrendStore.feedKey("boosts", home: home), store: store)
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             List {
@@ -191,7 +254,7 @@ struct FeedView: View {
             // A finger or trackpad; the list's own scrolling doesn't count.
             .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { scrolled = true } }
             .onChange(of: states.sent.count) {
-                if let reply = states.sent.last, reply.server == feed.host { model?.add(sent: reply.status) }
+                if let reply = states.sent.last, reply.server == feed.host { model?.add(sent: reply) }
             }
             .onChange(of: model?.scrollTarget) { _, target in
                 guard let target else { return }
@@ -240,6 +303,10 @@ struct FeedView: View {
                     .disabled(model?.loading ?? true)
             }
         }
+        .toolbar { ToolbarItem(placement: .primaryAction) { NewPostButton() } }
+        .onAppear { actions.home = feed.account.flatMap { AccountStore.shared.reader(host: feed.host, account: $0) } }
+        .onDisappear { actions.home = nil }
+        .onChange(of: filter) { model?.filter = filter }
         .task(id: order) {
             guard model?.order != order || model?.entries.isEmpty == true else { return }
             await open()
@@ -285,7 +352,7 @@ struct FeedView: View {
         openedAt = nil
         opened = .now
         scrolled = false
-        let fresh = FeedModel(feed: feed, order: order)
+        let fresh = FeedModel(feed: feed, order: order, filter: filter)
         model = fresh
         await fresh.start()
     }
@@ -334,7 +401,7 @@ struct FeedView: View {
         }
         ForEach(model.entries.filter { !hides($0) }) { entry in
             PostRow(post: listed(entry.shown), context: feed.context,
-                    boostedBy: entry.status.isBoost ? entry.status.account : nil)
+                    boostedBy: entry.status.isBoost ? entry.status.account : nil, followedTags: model.followedTags[entry.id] ?? [])
                 .id(entry.id)
                 .listRowSeparator(entry.replies.isEmpty ? .automatic : .hidden, edges: .bottom)
                 .task(id: entry.shown.replies) { await model.loadReplies(of: entry.status) }
@@ -363,7 +430,7 @@ struct FeedView: View {
                 // A new row after each load asks for the next page if it's still on screen. The load isn't
                 // tied to the row: a row that changed while loading used to cancel its own request.
                 .id("more \(model.loads)")
-                .onAppear { if !model.entries.isEmpty { Task { await model.more() } } }
+                .onAppear { if model.hasPosts { Task { await model.more() } } }
         } else if model.entries.isEmpty {
             Text("No posts yet.").foregroundStyle(.secondary)
         } else if order == .oldestFirst {

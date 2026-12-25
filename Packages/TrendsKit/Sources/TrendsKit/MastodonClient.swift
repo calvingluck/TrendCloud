@@ -158,20 +158,35 @@ public actor MastodonClient {
         return try await fetch(url, body: (body, type), headers: headers)
     }
 
+    /// Sends a file made by `UploadForm`.
+    func send<T: Decodable>(_ path: String, file: URL, type: String, progress: @escaping @Sendable (Double) -> Void) async throws -> T {
+        guard let url = URL(string: "https://\(host)\(path)") else { throw ClientError.badURL }
+        return try await fetch(url, file: (file, progress), headers: ["Content-Type": type])
+    }
+
+    func delete<T: Decodable>(_ path: String) async throws -> T {
+        guard let url = URL(string: "https://\(host)\(path)") else { throw ClientError.badURL }
+        return try await fetch(url, method: "DELETE")
+    }
+
     func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
+        try await get(path, items: query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) })
+    }
+
+    func get<T: Decodable>(_ path: String, items: [URLQueryItem]) async throws -> T {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = host
         parts.path = path
-        if !query.isEmpty {
-            parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        }
+        if !items.isEmpty { parts.queryItems = items }
         guard let url = parts.url else { throw ClientError.badURL }
         return try await fetch(url)
     }
 
     /// `body` and its content type: sends it with POST instead of reading.
-    private func fetch<T: Decodable>(_ url: URL, body: (Data, String)? = nil, headers: [String: String] = [:]) async throws -> T {
+    /// `file`: sends that instead, telling how much has gone out.
+    private func fetch<T: Decodable>(_ url: URL, method: String = "GET", body: (Data, String)? = nil, file: (URL, @Sendable (Double) -> Void)? = nil,
+                                     headers: [String: String] = [:]) async throws -> T {
 
         // Requests asked for together go out one by one: each checks again after waiting, and a
         // cancelled one (scrolled away) doesn't hold up the others.
@@ -181,6 +196,7 @@ public actor MastodonClient {
         lastRequest = .now
 
         var request = URLRequest(url: url)
+        request.httpMethod = method
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
             request.httpMethod = "POST"
@@ -188,7 +204,14 @@ public actor MastodonClient {
             request.setValue(body.1, forHTTPHeaderField: "Content-Type")
         }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        let (data, response) = try await session.data(for: request, delegate: token == nil ? nil : SameHostOnly())
+        let data: Data, response: URLResponse
+        if let file {
+            request.httpMethod = "POST"
+            request.timeoutInterval = 300   // without any progress: the server checks the file before answering
+            (data, response) = try await session.upload(for: request, fromFile: file.0, delegate: SameHostOnly(progress: file.1))
+        } else {
+            (data, response) = try await session.data(for: request, delegate: token == nil ? nil : SameHostOnly())
+        }
         bytesReceived += data.count
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
@@ -206,6 +229,14 @@ public actor MastodonClient {
 
 /// Refuses redirects to another server, so a login token never leaves its own.
 final class SameHostOnly: NSObject, URLSessionTaskDelegate {
+    private let progress: (@Sendable (Double) -> Void)?
+    init(progress: (@Sendable (Double) -> Void)? = nil) { self.progress = progress }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+                    totalBytesExpectedToSend: Int64) {
+        if totalBytesExpectedToSend > 0 { progress?(Double(totalBytesSent) / Double(totalBytesExpectedToSend)) }
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? {
         guard request.url?.scheme == "https", request.url?.host() == task.originalRequest?.url?.host() else { return nil }

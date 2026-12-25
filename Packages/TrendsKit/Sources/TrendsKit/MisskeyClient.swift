@@ -163,7 +163,7 @@ extension MisskeyNote {
                               bot: user.isBot, indexable: user.noindex.map { !$0 }, note: user.description)
         let media = (files ?? []).map { file -> MediaAttachment in
             let mime = file.type ?? ""
-            let kind = mime.hasPrefix("image/") ? (mime == "image/gif" ? "gifv" : "image")
+            let kind = mime.hasPrefix("image/") ? "image"   // GIFs too: Misskey doesn't turn them into videos
                 : mime.hasPrefix("video/") ? "video" : mime.hasPrefix("audio/") ? "audio" : "unknown"
             let aspect = file.properties.flatMap { p in p.width.flatMap { w in p.height.map { h in h > 0 ? w / h : 0 } } }
             return MediaAttachment(type: kind, description: file.comment, url: file.url, previewURL: file.thumbnailUrl,

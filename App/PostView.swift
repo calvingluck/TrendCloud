@@ -16,7 +16,9 @@ struct PostView: View {
         ScrollViewReader { proxy in
             List {
                 ForEach((thread?.ancestors ?? []).filter { !states.hides(listed($0)) }, id: \.id) { PostRow(post: listed($0)) }
-                if let post {
+                if let post, states.deleted.contains(post.id) {
+                    Text("This post was deleted.").foregroundStyle(.secondary).id(ref.id)
+                } else if let post {
                     VStack(alignment: .leading, spacing: 10) {
                         PostRow(post: post, full: true)
                         details(post.status)

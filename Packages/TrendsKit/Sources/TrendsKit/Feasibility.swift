@@ -45,7 +45,11 @@ public struct InstanceInfo: Decodable, Sendable {
         }
         public struct Media: Decodable, Sendable {
             public let descriptionLimit: Int?
-            enum CodingKeys: String, CodingKey { case descriptionLimit = "description_limit" }
+            public let videoSizeLimit: Int?
+            public let supportedTypes: [String]?
+            enum CodingKeys: String, CodingKey {
+                case descriptionLimit = "description_limit", videoSizeLimit = "video_size_limit", supportedTypes = "supported_mime_types"
+            }
         }
         public let timelinesAccess: TimelinesAccess?
         public let statuses: Statuses?

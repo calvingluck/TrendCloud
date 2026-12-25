@@ -1,7 +1,7 @@
 import SwiftUI
 import TrendsKit
 
-/// A post's images, opened at the one that was tapped.
+/// A post's images and videos, opened at the one that was tapped.
 nonisolated struct ImagesRef: Hashable, Sendable {
     var images: [PostImage]
     var start: Int
@@ -15,11 +15,18 @@ extension EnvironmentValues {
     @Entry var openImages = OpenImagesAction()
 }
 
-/// All images of a post in its order, each as wide as the screen or window, with its alt text
-/// folded below (user, 2026-12-24).
+/// All images and videos of a post in its order, each as wide as the screen or window, with its alt
+/// text folded below (user, 2026-12-24). A video that was tapped starts playing.
 struct ImagesPage: View {
     let ref: ImagesRef
     @State private var unfolded: Set<Int> = []
+    @State private var height: CGFloat = 600
+
+    private var title: String {
+        let nouns = Set(ref.images.map(\.noun))
+        if ref.images.count == 1 { return ref.images[0].noun }
+        return "\(ref.images.count) " + (nouns.count > 1 ? "Photos and Videos" : (nouns.first ?? "Photo") + "s")
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -27,16 +34,22 @@ struct ImagesPage: View {
                 VStack(alignment: .leading, spacing: 20) {
                     ForEach(Array(ref.images.enumerated()), id: \.offset) { index, image in
                         VStack(alignment: .leading, spacing: 0) {
-                            WideImage(image: image, place: ref.images.count > 1 ? "\(index + 1) of \(ref.images.count). " : "")
+                            let place = ref.images.count > 1 ? "\(index + 1) of \(ref.images.count). " : ""
+                            if image.video != nil {
+                                WideVideo(video: image, place: place, starts: index == ref.start, maxHeight: height * 0.85)
+                            } else {
+                                WideImage(image: image, place: place)
+                            }
                             if let alt = image.altText { altText(alt, index) }
                         }
                         .id(index)
                     }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if $0 > 0 { height = $0 } }
             .onAppear { if ref.start > 0 { proxy.scrollTo(ref.start, anchor: .top) } }
         }
-        .navigationTitle(ref.images.count == 1 ? "Photo" : "\(ref.images.count) Photos")
+        .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

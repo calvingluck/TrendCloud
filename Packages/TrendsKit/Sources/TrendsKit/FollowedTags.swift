@@ -1,0 +1,71 @@
+import Foundation
+
+/// Why a post by someone the reader doesn't follow is in their home feed. Servers don't say, so it's worked
+/// out: one of its hashtags is among those the reader follows.
+public struct FollowedTags: Sendable, Equatable {
+    private let keys: Set<String>
+    public init(_ names: [String]) { keys = Set(names.map(Self.key)) }
+    public var isEmpty: Bool { keys.isEmpty }
+
+    /// Mastodon treats "#Café", "#cafe" and "#CAFE" as one hashtag.
+    static func key(_ name: String) -> String { name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+
+    /// The followed hashtags of a post, written as in its text and in that order, without "#". Empty for boosts:
+    /// those come from someone the reader follows.
+    public func names(in post: Status) -> [String] {
+        guard !post.isBoost, !keys.isEmpty else { return [] }
+        let written = HashtagCasing.spellings(in: post.content).map { String($0.trimmingPrefix("#")) }
+        var seen: Set<String> = []
+        // Tags some servers send only as data come last.
+        return (written + post.tags.map(\.name)).filter { keys.contains(Self.key($0)) && seen.insert(Self.key($0)).inserted }
+    }
+
+    /// The accounts among `posts` to ask the server about: only those can need the note.
+    public func authorsToCheck(_ posts: [Status], reader: String, known: Set<String>) -> [String] {
+        var seen = known.union([reader])
+        return posts.filter { !names(in: $0).isEmpty }.map(\.account.id).filter { seen.insert($0).inserted }
+    }
+
+    /// "Followed Hashtags: #ISS #Satellites", each hashtag a link to its page.
+    public static func line(_ names: [String]) -> AttributedString {
+        var out = AttributedString(names.count == 1 ? "Followed Hashtag:" : "Followed Hashtags:")
+        for name in names {
+            var tag = AttributedString("#" + name)
+            tag.link = PostText.hashtag("#" + name)
+            out += AttributedString(" ") + tag
+        }
+        return out
+    }
+}
+
+/// Which posts a feed lists (Settings › Include in home feeds, Include in local timelines). Replies below
+/// the post they answer stay either way.
+public struct FeedFilter: Sendable, Equatable {
+    public var replies = true
+    public var quotes = true
+    public var boosts = true
+    public init(replies: Bool = true, quotes: Bool = true, boosts: Bool = true) {
+        self.replies = replies; self.quotes = quotes; self.boosts = boosts
+    }
+
+    public func keeps(_ post: Status) -> Bool {
+        if post.isBoost, !boosts { return false }
+        // A boosted reply was picked by the one who boosted it.
+        if !post.isBoost, post.isReply, !replies { return false }
+        return quotes || !post.shown.isQuote
+    }
+}
+
+extension MastodonClient {
+    /// The hashtags the account follows (up to 200).
+    public func followedTags() async throws -> FollowedTags {
+        let tags: [StatusTag] = try await get("/api/v1/followed_tags", ["limit": "200"])
+        return FollowedTags(tags.map(\.name))
+    }
+
+    /// How the reader stands to several accounts, in one request (at most 40).
+    public func relationships(with ids: [String]) async throws -> [Relationship] {
+        guard !ids.isEmpty else { return [] }
+        return try await get("/api/v1/accounts/relationships", items: ids.prefix(40).map { URLQueryItem(name: "id[]", value: $0) })
+    }
+}

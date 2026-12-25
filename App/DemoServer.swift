@@ -35,7 +35,8 @@ nonisolated final class DemoServer: URLProtocol {
             client?.urlProtocolDidFinishLoading(self)
             return
         }
-        let answer = Self.lock.withLock { url.host() == Self.host ? Self.answer(path, me: me, query: url.query() ?? "", body: body) : nil }
+        if request.httpMethod == "DELETE" { print("DEMO", me, "DELETE", path); Self.lock.withLock { Self.made.removeAll { $0.id == url.lastPathComponent } } }
+        let answer = Self.lock.withLock { url.host() == Self.host ? request.httpMethod == "DELETE" ? "{}" : Self.answer(path, me: me, query: url.query() ?? "", body: body) : nil }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((answer ?? "{}").utf8))
@@ -45,11 +46,14 @@ nonisolated final class DemoServer: URLProtocol {
     private static func answer(_ path: String, me: String, query: String, body: String) -> String? {
         if path == "/api/v2/instance" { return #"{"configuration":{"statuses":{"max_characters":500,"max_media_attachments":4},"media_attachments":{"description_limit":1500}}}"# }
         if path == "/api/v2/media" {
+            films.append(body.contains("Content-Type: video/mp4"))
             alts.append(body.components(separatedBy: "name=\"description\"\r\n\r\n").dropFirst().first?.components(separatedBy: "\r\n").first ?? "")
             return #"{"id":"m\#(alts.count - 1)","url":null}"#   // still processing, like a real server
         }
         if path.hasPrefix("/api/v1/media/") { return #"{"id":"\#(path.dropFirst(14))","url":"https://\#(host)/img/1200x900.png"}"# }
         if path == "/api/v1/statuses" { return reply(body, me) }
+        if path == "/api/v1/followed_tags" { return #"[{"name":"photography"},{"name":"rivers"}]"# }
+        if path == "/api/v1/accounts/verify_credentials" { return #"{"id":"\#(me)","acct":"\#(me)","source":{"privacy":"\#(me == "ben" ? "private" : "public")"}}"# }
         let parts = path.split(separator: "/").map(String.init)
         switch parts.dropFirst(2).first {
         case "timelines" where query.contains("local=true"):
@@ -60,14 +64,14 @@ nonisolated final class DemoServer: URLProtocol {
             return "[" + ids.suffix(40).reversed().compactMap { status("\($0)", me) }.joined(separator: ",") + "]"
         case "timelines":
             return query.contains("max_id") || query.contains("min_id") ? "[]"
-                : "[" + ["104", "103", "102", "101"].compactMap { status($0, me) }.joined(separator: ",") + "]"
-        case "statuses" where parts.count == 4: return status(parts[3], me)
+                : "[" + (made.filter { $0.parent.isEmpty }.reversed().map(\.json) + ["104", "103", "102", "101"].compactMap { status($0, me) }).joined(separator: ",") + "]"
+        case "statuses" where parts.count == 4: return made.first { $0.id == parts[3] }?.json ?? status(parts[3], me)
         case "statuses" where parts.last == "context": return #"{"ancestors":[],"descendants":[\#(made.filter { $0.parent == parts[3] }.map(\.json).joined(separator: ","))]}"#
         case "statuses":
             let undo = parts[4].hasPrefix("un"), key = "\(me) \(undo ? String(parts[4].dropFirst(2)) : parts[4]) \(parts[3])"
             if undo { on.remove(key) } else { on.insert(key) }
             return status(parts[3], me)
-        case "accounts" where parts.last == "relationships": return "[\(relationship(query.components(separatedBy: "=").last!, me))]"
+        case "accounts" where parts.last == "relationships": return "[" + query.split(separator: "&").compactMap { $0.split(separator: "=").last }.map { relationship(String($0), me) }.joined(separator: ",") + "]"
         case "accounts" where parts.last == "lookup": return profile(query.components(separatedBy: "acct=").last!)
         case "accounts" where parts.count == 4: return profile(parts[3])
         case "accounts" where parts.last == "statuses":
@@ -107,20 +111,23 @@ nonisolated final class DemoServer: URLProtocol {
     }
 
     nonisolated(unsafe) private static var alts: [String] = []
+    nonisolated(unsafe) private static var films: [Bool] = []
     nonisolated(unsafe) private static var made: [(id: String, parent: String, json: String)] = []
 
     private static func reply(_ body: String, _ me: String) -> String? {
         guard let new = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any], let text = new["status"] as? String else { return nil }
         let id = "\(200 + made.count)", parent = new["in_reply_to_id"] as? String ?? ""
         let media: [[String: Any]] = (new["media_ids"] as? [String] ?? []).map {
-            ["type": "image", "url": "https://\(host)/img/1200x900.png", "preview_url": "https://\(host)/img/400x300.png",
+            ["type": films[Int($0.dropFirst())!] ? "video" : "image",
+             "url": "https://\(host)/" + (films[Int($0.dropFirst())!] ? "video.mp4" : "img/1200x900.png"), "preview_url": "https://\(host)/img/400x300.png",
              "description": alts[Int($0.dropFirst())!], "meta": ["small": ["aspect": 1.33]]]
         }
-        let status: [String: Any] = [
+        var status: [String: Any] = [
             "id": id, "created_at": ISO8601DateFormatter().string(from: .now).replacing("Z", with: ".000Z"), "content": "<p>\(text)</p>",
             "url": "https://\(host)/@\(me)/\(id)", "visibility": new["visibility"] ?? "public", "spoiler_text": new["spoiler_text"] ?? "",
             "in_reply_to_id": parent, "in_reply_to_account_id": "x", "media_attachments": media,
             "account": ["id": me, "acct": me, "display_name": me.capitalized]]
+        if parent.isEmpty { status["in_reply_to_id"] = nil; status["in_reply_to_account_id"] = nil }
         let json = String(decoding: try! JSONSerialization.data(withJSONObject: status), as: UTF8.self)
         made.append((id, parent, json))
         return json
@@ -149,9 +156,11 @@ nonisolated final class DemoServer: URLProtocol {
         func image(_ w: Int, _ h: Int, _ alt: String) -> String {
             #"{"type":"image","url":"https://\#(host)/img/\#(w)x\#(h).png","preview_url":"https://\#(host)/img/\#(w / 4)x\#(h / 4).png","description":\#(alt),"meta":{"small":{"aspect":\#(Double(w) / Double(h))}}}"#
         }
-        let media = id == "102" ? [image(1600, 900, #""A desk by the window with a cup of tea.""#), image(900, 1600, "null"), image(1200, 1200, #""A cat asleep on the keyboard.""#)] : []
+        // Plays the file given with `-demoVideo <path>`.
+        let film = #"{"type":"video","url":"https://\#(host)/video.mp4","preview_url":"https://\#(host)/img/640x360.png","description":"Waves on a beach.","meta":{"original":{"duration":12.4},"small":{"aspect":1.7778}}}"#
+        let media = id == "102" ? [image(1600, 900, #""A desk by the window with a cup of tea.""#), image(900, 1600, "null"), image(1200, 1200, #""A cat asleep on the keyboard.""#)] : id == "103" ? [film] : []
         let link = acct.contains("@") ? "https://far.example/@dana/\(id)" : "https://\(host)/@\(acct)/\(id)"
-        return #"{"id":"\#(id)","created_at":"2026-12-24T10:00:00.000Z","content":"<p>\#(text)</p>","mentions":[\#(id == "104" ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
+        return #"{"id":"\#(id)","created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(id == "104" ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
     }
 }
 #endif

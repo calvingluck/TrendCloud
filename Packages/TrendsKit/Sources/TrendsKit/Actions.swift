@@ -37,6 +37,14 @@ public struct Relationship: Decodable, Sendable, Equatable {
     }
 }
 
+extension MastodonClient {
+    /// Deletes one of the account's own posts.
+    public func deletePost(_ id: String) async throws {
+        struct Deleted: Decodable {}
+        let _: Deleted = try await delete("/api/v1/statuses/\(id)")
+    }
+}
+
 extension Status {
     /// Followers-only posts and private mentions can't be boosted.
     public var canBeBoosted: Bool { visibility == nil || visibility == "public" || visibility == "unlisted" }

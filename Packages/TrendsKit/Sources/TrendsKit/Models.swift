@@ -116,9 +116,11 @@ public struct MediaAttachment: Decodable, Sendable {
     public let previewURL: String?
     /// Width ÷ height, when the server gives it.
     public let aspect: Double?
+    /// Length of a video in seconds, when the server gives it.
+    public let seconds: Double?
 
-    public init(type: String, description: String? = nil, url: String? = nil, previewURL: String? = nil, aspect: Double? = nil) {
-        self.type = type; self.description = description; self.url = url; self.previewURL = previewURL; self.aspect = aspect
+    public init(type: String, description: String? = nil, url: String? = nil, previewURL: String? = nil, aspect: Double? = nil, seconds: Double? = nil) {
+        self.type = type; self.description = description; self.url = url; self.previewURL = previewURL; self.aspect = aspect; self.seconds = seconds
     }
 
     enum CodingKeys: String, CodingKey { case type, description, url, previewURL = "preview_url", meta }
@@ -126,6 +128,10 @@ public struct MediaAttachment: Decodable, Sendable {
         struct Size: Decodable { let aspect: Double? }
         let small: Size?
         let original: Size?
+    }
+    private struct Times: Decodable {
+        struct Length: Decodable { let duration: Double? }
+        let original: Length?
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,24 +143,63 @@ public struct MediaAttachment: Decodable, Sendable {
         // Optional extra: odd metadata must not lose the attachment.
         let meta = try? c.decodeIfPresent(Meta.self, forKey: .meta)
         aspect = (meta?.small?.aspect ?? meta?.original?.aspect).flatMap { $0 > 0 ? $0 : nil }
+        seconds = (try? c.decodeIfPresent(Times.self, forKey: .meta))?.original?.duration.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// The image to show in a list (the server's small preview when there is one);
-    /// nil for other media and for addresses that aren't https.
+    /// The image or video to show in a list (the server's small preview when there is one);
+    /// nil for sounds, other files and addresses that aren't https.
     public var image: PostImage? {
-        guard type == "image", let s = previewURL ?? url, let link = URL(string: s), link.scheme == "https" else { return nil }
-        let original = url.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
-        return PostImage(url: link, full: original ?? link, alt: description, aspect: aspect)
+        let original = Self.link(url)
+        switch type {
+        case "image":
+            guard let s = previewURL ?? url, let link = Self.link(s) else { return nil }
+            return PostImage(url: link, full: original ?? link, alt: description, aspect: aspect)
+        case "video", "gifv":
+            guard let original else { return nil }
+            return PostImage(url: Self.link(previewURL) ?? original, full: original, alt: description, aspect: aspect,
+                             video: PostVideo(loops: type == "gifv", seconds: seconds))
+        default: return nil
+        }
     }
+
+    private static func link(_ s: String?) -> URL? { s.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil } }
 }
 
-/// An image shown with a post.
+/// What makes a `PostImage` a video; `full` is the video itself.
+public struct PostVideo: Sendable, Hashable {
+    /// A GIF, which servers turn into a short video without sound.
+    public let loops: Bool
+    public let seconds: Double?
+}
+
+/// An image or video shown with a post.
 public struct PostImage: Sendable, Hashable {
     public let url: URL
     /// The image at its full size; `url` when the server gives only that.
     public let full: URL
     public let alt: String?
     public let aspect: Double?
+    public var video: PostVideo?
+
+    /// A video the server gives no still picture for.
+    public var lacksPreview: Bool { video != nil && url == full }
+
+    /// "1:05"; nil for photos, GIFs and unknown lengths.
+    public var length: String? {
+        guard let video, !video.loops, let seconds = video.seconds else { return nil }
+        return Duration.seconds(seconds.rounded()).formatted(.time(pattern: seconds.rounded() >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
+
+    /// "3 photos", "1 video", "1 photo, 1 GIF"; empty without any.
+    public static func count(_ images: [PostImage]) -> String {
+        ["photo", "video", "GIF"].compactMap { noun in
+            let n = images.count { $0.noun.lowercased() == noun.lowercased() }
+            return n == 0 ? nil : "\(n) \(noun)\(n == 1 ? "" : "s")"
+        }.joined(separator: ", ")
+    }
+
+    /// "Photo", "Video" or "GIF".
+    public var noun: String { video.map { $0.loops ? "GIF" : "Video" } ?? "Photo" }
 
     /// The author's alt text; nil when missing or blank.
     public var altText: String? {
@@ -163,7 +208,7 @@ public struct PostImage: Sendable, Hashable {
     }
 
     /// For VoiceOver: the author's alt text, or a plain note that there is none.
-    public var spoken: String { altText.map { "Photo: " + $0 } ?? "Photo, no description" }
+    public var spoken: String { altText.map { noun + ": " + $0 } ?? noun + ", no description" }
 }
 
 public struct Mention: Decodable, Sendable {
@@ -356,9 +401,9 @@ public struct Status: Decodable, Sendable {
     /// "2 photos", "1 video", "1 photo, 1 video"; nil without attachments.
     public var mediaNote: String? { Self.note(media) }
 
-    /// The images to show with the post.
+    /// The images and videos to show with the post.
     public var images: [PostImage] { media.compactMap(\.image) }
-    /// `mediaNote` for what `images` leaves out (videos, sounds).
+    /// `mediaNote` for what `images` leaves out (sounds, other files).
     public var otherMediaNote: String? { Self.note(media.filter { $0.image == nil }) }
 
     private static func note(_ media: [MediaAttachment]) -> String? {
@@ -446,7 +491,7 @@ enum PostText {
     }
 
     /// Hashtags open inside the app: "#SilentSunday" → trendcloud://tag/SilentSunday.
-    private static func hashtag(_ text: String) -> URL? {
+    static func hashtag(_ text: String) -> URL? {
         guard let name = text.wholeMatch(of: /[#＃](\w+)/)?.1 else { return nil }
         return URL(string: "trendcloud://tag")?.appending(path: String(name))
     }

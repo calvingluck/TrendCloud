@@ -2,7 +2,7 @@ import ImageIO
 import SwiftUI
 import TrendsKit
 
-/// A post's images under its text: one at its own shape, several as a grid of up to four.
+/// A post's images and videos under its text: one at its own shape, several as a grid of up to four.
 struct PostImages: View {
     let images: [PostImage]
     /// Red outline on images without alt text: a setting per source (decision AP).
@@ -46,7 +46,7 @@ struct PostImages: View {
             .padding(.vertical, 4)
             .background(.regularMaterial, in: Capsule())
             .padding(6)
-            .accessibilityLabel("and \(count) more photos")
+            .accessibilityLabel("and \(count) more")
     }
 }
 
@@ -64,8 +64,19 @@ private struct RemoteImage: View {
             .overlay {
                 if let loaded {
                     Image(decorative: loaded, scale: 1).resizable().scaledToFill()
-                } else if failed {
+                } else if failed, image.video == nil {
                     Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary)
+                }
+            }
+            .overlay { if image.video != nil { PlaySymbol() } }
+            .overlay(alignment: .bottomLeading) {
+                if let note = image.length ?? (image.video?.loops == true ? "GIF" : nil) {
+                    Text(note)
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(6)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -79,10 +90,11 @@ private struct RemoteImage: View {
             .onTapGesture(perform: open)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(image.spoken)
+            .accessibilityValue(image.length ?? "")
             .accessibilityAddTraits([.isImage, .isButton])
             .accessibilityAction(.default, open)
             .task(id: image.url) {
-                guard loaded == nil else { return }
+                guard loaded == nil, !image.lacksPreview else { return }
                 failed = false
                 let result = await ImageLoader.load(image.url, maxPixels: 1200)
                 // Scrolled away: try again when the row comes back.

@@ -23,6 +23,12 @@ import TrendsKit
     /// Replies written this launch, shown under their post at once.
     private(set) var sent: [ListedPost] = []
     func add(sent post: ListedPost) { sent.append(post) }
+    /// Posts deleted this launch, by web address.
+    private(set) var deleted: Set<String> = []
+    func add(deleted post: ListedPost) {
+        deleted.insert(post.id)
+        sent.removeAll { $0.id == post.id }
+    }
     func sent(on host: String) -> [Status] { sent.filter { $0.server == host }.map(\.status) }
     private(set) var hidden: [Hidden]
     @ObservationIgnored private var hiddenNow: Set<Hidden> = []
@@ -75,7 +81,7 @@ import TrendsKit
     /// Whether a list leaves this post out. Read with an account, its server decides from the next
     /// load on, so only this session's changes count; read without one, any account's do.
     func hides(_ post: ListedPost) -> Bool {
-        hidden.contains { entry in
+        deleted.contains(post.id) || hidden.contains { entry in
             entry.author == post.author && (post.account == nil || (post.account == entry.account && hiddenNow.contains(entry)))
         }
     }
@@ -114,12 +120,17 @@ import TrendsKit
     }
     /// `post`: the one reported, or nil for the person alone.
     struct ReportRequest: Identifiable { let id = UUID(); var person: Person; var post: ListedPost?; var account: SavedAccount }
-    struct ReplyRequest: Identifiable { let id = UUID(); var post: ListedPost; var account: SavedAccount }
+    /// Something to write. `post`: the one it answers, or nil for a new post, which starts with `start`.
+    struct ComposeRequest: Identifiable { let id = UUID(); var post: ListedPost?; var account: SavedAccount; var start = "" }
+    struct DeleteRequest: Identifiable { let id = UUID(); var post: ListedPost; var account: SavedAccount }
     struct Notice { let id = UUID(); var text: String; var undo: (() -> Void)? }
 
     var question: Question?
     var report: ReportRequest?
-    var reply: ReplyRequest?
+    var compose: ComposeRequest?
+    var deleting: DeleteRequest?
+    /// The account whose home feed is showing: new posts start from it (BW).
+    var home: SavedAccount?
     var needsAccount = false
     var problem: String?
     private(set) var notice: Notice?
@@ -227,10 +238,36 @@ import TrendsKit
         }
     }
 
-    // MARK: Reply
+    // MARK: Write and delete
+
+    /// `tag`: the post ends with this hashtag, and writing starts before it.
+    func newPost(tag: String? = nil) {
+        guard let account = home ?? accounts.defaultAccount else { needsAccount = true; return }
+        compose = .init(account: account, start: tag.map { "\n\n#" + $0 } ?? "")
+    }
+
+    @ObservationIgnored private var defaults: [String: PostDefaults] = [:]
+    /// What the account's new posts start with (BX); nil when its server doesn't answer.
+    func defaults(of account: SavedAccount) async -> PostDefaults? {
+        if let known = defaults[account.id] { return known }
+        let found = try? await accounts.client(host: account.host, account: account.id).postDefaults()
+        defaults[account.id] = found
+        return found
+    }
+
+    func delete(_ r: DeleteRequest) {
+        Task {
+            do {
+                let client = accounts.client(host: r.account.host, account: r.account.id)
+                try await client.deletePost(try await locate(r.post, r.account, client).id)
+                states.add(deleted: r.post)
+                show("Post deleted.")
+            } catch { fail(error, r.account) }
+        }
+    }
 
     @ObservationIgnored private var limits: [String: PostLimits] = [:]
-    /// Photos uploaded for a reply that then failed, by photo, account and alt text.
+    /// Photos and videos uploaded for a post that then failed, by photo, account and alt text.
     @ObservationIgnored private var uploads: [String: String] = [:]
 
     func limits(of host: String) async -> PostLimits {
@@ -244,37 +281,55 @@ import TrendsKit
         ReplyText.mentions(answering: post.status, on: post.server, from: account.id)
     }
 
-    func reply(_ r: ReplyRequest, from account: SavedAccount, text: String, warning: String, visibility: PostVisibility,
-               photos: [(id: UUID, image: UploadImage, alt: String)], progress: (String) -> Void) async -> Bool {
+    /// Sends a reply or a new post.
+    func send(_ r: ComposeRequest, from account: SavedAccount, text: String, warning: String, visibility: PostVisibility, language: String,
+               media files: [(id: UUID, file: UploadMedia, alt: String)], progress: @escaping @MainActor (String) -> Void) async -> Bool {
         do {
             let client = accounts.client(host: account.host, account: account.id, timeout: 60)
-            let place = try await locate(r.post, account, client)
+            var parent: String?
+            if let post = r.post { parent = try await locate(post, account, client).id }
             var media: [String] = []
-            for (n, photo) in photos.enumerated() {
-                let key = "\(photo.id)|\(account.id)|\(photo.alt)"
+            for (n, one) in files.enumerated() {
+                let key = "\(one.id)|\(account.id)|\(one.alt)"
                 if uploads[key] == nil {
-                    progress(photos.count == 1 ? "Sending the photo…" : "Sending photo \(n + 1) of \(photos.count)…")
-                    uploads[key] = try await client.upload(photo.image, alt: photo.alt)
+                    switch one.file {
+                    case .image(let image):
+                        progress(files.count == 1 ? "Sending the photo…" : "Sending photo \(n + 1) of \(files.count)…")
+                        uploads[key] = try await client.upload(image, alt: one.alt)
+                    case .video(let video):
+                        progress("Sending the video…")
+                        uploads[key] = try await client.upload(video, alt: one.alt) { part in
+                            Task { @MainActor in
+                                progress(part < 1 ? "Sending the video… \(Int(part * 100))%" : "\(account.host) is preparing the video…")
+                            }
+                        }
+                    }
                 }
                 media.append(uploads[key]!)
             }
-            progress("Sending the reply…")
+            try Task.checkCancellation()
+            progress(Self.sendingText(reply: r.post != nil))
             let new = NewPost(text: text.trimmingCharacters(in: .whitespacesAndNewlines), warning: warning.isEmpty ? nil : warning,
-                              visibility: visibility, replyTo: place.id, mediaIDs: media)
-            // The same reply sent again after a lost connection isn't posted twice; a changed one is new.
+                              visibility: visibility, replyTo: parent, mediaIDs: media, language: language)
+            // The same text sent again after a lost connection isn't posted twice; a changed one is new.
             var hash = Hasher()
-            hash.combine(new.text); hash.combine(new.warning); hash.combine(new.visibility); hash.combine(new.mediaIDs)
+            hash.combine(new.text); hash.combine(new.warning); hash.combine(new.visibility); hash.combine(new.mediaIDs); hash.combine(new.language)
             let status = try await client.publish(new, key: "\(r.id)-\(account.id)-\(hash.finalize())")
             uploads = [:]
             states.add(sent: ListedPost(status: status, server: account.host, account: account.id))
-            show(account.host == r.post.server ? "Reply sent as \(account.handle)."
-                 : "Reply sent as \(account.handle). It can take a while to show up on \(r.post.server).")
+            if let post = r.post {
+                show(account.host == post.server ? "Reply sent as \(account.handle)."
+                     : "Reply sent as \(account.handle). It can take a while to show up on \(post.server).")
+            } else { show("Posted as \(account.handle).") }
             return true
         } catch {
-            fail(error, account)
+            if !Task.isCancelled { fail(error, account) }   // stopped by the person writing
             return false
         }
     }
+
+    /// The last step, which can't be stopped: the server may already have it.
+    static func sendingText(reply: Bool) -> String { reply ? "Sending the reply…" : "Sending the post…" }
 
     // MARK: Helpers
 
@@ -313,6 +368,8 @@ import TrendsKit
     private func fail(_ error: Error, _ account: SavedAccount) {
         switch error {
         case let missing as NotFound: problem = "\(account.host) couldn't find this \(missing.what)."
+        case VideoProblem.refused: problem = "\(account.host) couldn't use this video."
+        case ClientError.http(504): problem = "\(account.host) took too long to answer. Try again in a few minutes."
         case ClientError.http(401): problem = "\(account.host) didn't accept the login for \(account.handle) any more. Add the account again in Sources."
         case ClientError.http(403), ClientError.http(404), ClientError.http(422): problem = "\(account.host) didn't allow this."
         case ClientError.rateLimited: problem = "\(account.host) asked Trend Cloud to slow down. Try again in a few minutes."
@@ -431,16 +488,16 @@ struct PostActionBar: View {
         if let account {
             Menu {
                 Section("Reply as") {
-                    ForEach(accounts.accounts) { other in Button(other.handle) { actions.reply = .init(post: post, account: other) } }
+                    ForEach(accounts.accounts) { other in Button(other.handle) { actions.compose = .init(post: post, account: other) } }
                     Button("Add account…", systemImage: "person.badge.plus") { actions.needsAccount = true }
                 }
-            } label: { label } primaryAction: { actions.reply = .init(post: post, account: account) }
+            } label: { label } primaryAction: { actions.compose = .init(post: post, account: account) }
             .menuStyle(.button)
             .accessibilityLabel("Reply as \(account.handle)")
             .accessibilityValue(count)
             .accessibilityActions {
                 ForEach(accounts.accounts.filter { $0 != account }) { other in
-                    Button("Reply as \(other.handle)") { actions.reply = .init(post: post, account: other) }
+                    Button("Reply as \(other.handle)") { actions.compose = .init(post: post, account: other) }
                 }
             }
         } else {
@@ -518,7 +575,7 @@ struct ReactItems: View {
 
     @ViewBuilder private func items(_ account: SavedAccount) -> some View {
         let state = states.state(post, account)
-        Button("Reply…", systemImage: "arrowshape.turn.up.left") { actions.reply = .init(post: post, account: account) }
+        Button("Reply…", systemImage: "arrowshape.turn.up.left") { actions.compose = .init(post: post, account: account) }
         Button(state.boosted == true ? "Undo Boost" : "Boost", systemImage: "arrow.2.squarepath") { actions.toggle(.boost, post, as: account) }
             .disabled(!post.status.canBeBoosted)
         Button(state.favorited == true ? "Undo Favorite" : "Favorite", systemImage: state.favorited == true ? "star.slash" : "star") {
@@ -710,10 +767,18 @@ private struct PostActionsHost: ViewModifier {
                     Button("Log in to \(host)") { Task { actions.problem = await accounts.logIn(host) } }
                 }
             } message: { Text("Other servers can be added in Sources.") }
-            .sheet(item: $actions.reply) { ReplyView(request: $0, actions: actions) }
+            .confirmationDialog("Delete this post?", isPresented: Binding(
+                get: { actions.deleting != nil }, set: { if !$0 { actions.deleting = nil } }),
+                titleVisibility: .visible, presenting: actions.deleting) { r in
+                Button("Delete", role: .destructive) { actions.delete(r) }
+            } message: { r in
+                Text("“\(r.post.status.previewText.prefix(80))” is deleted from \(r.account.host), which asks other servers to delete it too. This can't be undone.")
+            }
+            .focusedSceneValue(actions)   // for File › New Post
+            .sheet(item: $actions.compose) { ComposeView(request: $0, actions: actions) }
             .sheet(item: $actions.report) { ReportView(request: $0, actions: actions) }
             .alert("That didn't work", isPresented: Binding(
-                get: { actions.problem != nil && actions.report == nil && actions.reply == nil }, set: { if !$0 { actions.problem = nil } })) {
+                get: { actions.problem != nil && actions.report == nil && actions.compose == nil }, set: { if !$0 { actions.problem = nil } })) {
                 Button("OK") {}
             } message: { Text(actions.problem ?? "") }
     }
@@ -722,3 +787,23 @@ private struct PostActionsHost: ViewModifier {
 extension View {
     func postActions(_ actions: PostActions) -> some View { modifier(PostActionsHost(actions: actions)) }
 }
+
+/// Starts a new post (BV): in Sources and every feed; also ⌘N on the Mac.
+struct NewPostButton: View {
+    @Environment(PostActions.self) private var actions
+    var body: some View { Button("New Post", systemImage: "square.and.pencil") { actions.newPost() } }
+}
+
+#if os(macOS)
+/// File › New Post, from the window in front. New Window moves to ⇧⌘N.
+struct PostCommands: Commands {
+    @FocusedValue(PostActions.self) private var actions
+    @Environment(\.openWindow) private var openWindow
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Post") { actions?.newPost() }.keyboardShortcut("n").disabled(actions == nil)
+            Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: [.command, .shift])
+        }
+    }
+}
+#endif

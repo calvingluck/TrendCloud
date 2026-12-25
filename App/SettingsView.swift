@@ -21,6 +21,11 @@ struct SettingsView: View {
     @AppStorage("cloudStyle", store: group) private var cloudStyle: CloudLayoutEngine.Style = .ranked
     @AppStorage("includeReplies", store: group) private var includeReplies = false
     @AppStorage("includeQuotes", store: group) private var includeQuotes = false
+    @AppStorage(TrendStore.feedKey("replies", home: true), store: group) private var homeReplies = true
+    @AppStorage(TrendStore.feedKey("quotes", home: true), store: group) private var homeQuotes = true
+    @AppStorage(TrendStore.feedKey("boosts", home: true), store: group) private var homeBoosts = true
+    @AppStorage(TrendStore.feedKey("replies", home: false), store: group) private var localReplies = true
+    @AppStorage(TrendStore.feedKey("quotes", home: false), store: group) private var localQuotes = true
     @AppStorage("feedOrder", store: group) private var feedOrder: FeedOrder = .newestFirst
     @AppStorage("listNonIndexable", store: group) private var listNonIndexable = false
     @AppStorage(TrendStore.missingAltKey(.mastodon), store: group) private var outlineFediverse = false
@@ -84,13 +89,30 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Include replies", isOn: $includeReplies)
-                    Toggle("Include quote posts", isOn: $includeQuotes)
-                    Toggle("List posts from accounts that opted out of search", isOn: $listNonIndexable)
+                    Toggle("Replies", isOn: $includeReplies)
+                    Toggle("Quote posts", isOn: $includeQuotes)
+                    Toggle("Posts from accounts that opted out of search", isOn: $listNonIndexable)
                 } header: {
-                    Text("Posts")
+                    Text("Include in Cloud")
                 } footer: {
-                    Text("Words from accounts that opted out of search are always counted; their posts are listed only when this is on.")
+                    Text("For the words in Cloud and List and the posts on their pages. Words from accounts that opted out of search are always counted; their posts are listed only when this is on.")
+                }
+
+                Section {
+                    Toggle("Boosts", isOn: $homeBoosts)
+                    Toggle("Replies", isOn: $homeReplies)
+                    Toggle("Quote posts", isOn: $homeQuotes)
+                } header: {
+                    Text("Include in Home Feeds")
+                }
+
+                Section {
+                    Toggle("Replies", isOn: $localReplies)
+                    Toggle("Quote posts", isOn: $localQuotes)
+                } header: {
+                    Text("Include in Local Timelines")
+                } footer: {
+                    Text("Replies below the post they answer are always shown.")
                 }
 
                 Section {

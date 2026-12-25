@@ -19,6 +19,7 @@ struct WordDetailView: View {
     @State private var tagApp = OpenApp.current(for: .mastodon)
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPost) private var openPost
+    @Environment(PostActions.self) private var actions: PostActions?
     private let speech = CloudSpeech()
 
     var body: some View {
@@ -42,6 +43,9 @@ struct WordDetailView: View {
                     let title = tagApp.map { CloudSpeech.openIn($0.name) } ?? "Open in…"
                     Button(title) { open(OpenRequest(source: .mastodon, target: .tag(item.key, host: host))) }
                         .accessibilityInputLabels(CloudSpeech.openInput + [title])
+                }
+                if item.kind == .hashtag, let actions {
+                    Button("Post with #\(item.name)") { actions.newPost(tag: item.name) }
                 }
             }
 
@@ -116,7 +120,7 @@ struct WordDetailView: View {
                                     PostImages(images: post.status.images, outlineMissingAlt: TrendStore.outlinesMissingAlt(post.source)).padding(.top, 4)
                                 }
                                 if let note = post.status.otherMediaNote {
-                                    Label(note, systemImage: "photo.on.rectangle")
+                                    Label(note, systemImage: "paperclip")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

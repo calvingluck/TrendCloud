@@ -68,6 +68,7 @@ struct SourcesView: View {
                 Text("Trends are merged from the servers that are counted. The others are still asked for posts and for who shared a headline when the counted ones can't say.")
             }
         }
+        .toolbar { ToolbarItem(placement: .primaryAction) { NewPostButton() } }
         .alert("Couldn't log in", isPresented: Binding(get: { loginProblem != nil }, set: { if !$0 { loginProblem = nil } })) {
             Button("OK") {}
         } message: {

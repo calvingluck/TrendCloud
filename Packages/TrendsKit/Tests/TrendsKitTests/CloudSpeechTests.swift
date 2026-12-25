@@ -141,11 +141,25 @@ private let photo = TrendSnapshot.Item(key: "photography", kind: .hashtag, name:
     """#
     let post = try #require(try MastodonJSON.decoder().decode([Status].self, from: Data(json.utf8)).first)
     #expect(post.media.count == 4)
-    #expect(post.images.map(\.url.absoluteString) == ["https://x/small.jpg", "https://x/b.jpg"])
-    #expect(post.images.map(\.aspect) == [1.5, nil])
-    #expect(post.images.map(\.altText) == ["A cat", nil])
-    #expect(post.images.map(\.spoken) == ["Photo: A cat", "Photo, no description"])
-    #expect(post.otherMediaNote == "1 photo, 1 video")
+    #expect(post.images.map(\.url.absoluteString) == ["https://x/small.jpg", "https://x/b.jpg", "https://x/d.jpg"])
+    #expect(post.images.map(\.aspect) == [1.5, nil, nil])
+    #expect(post.images.map(\.altText) == ["A cat", nil, nil])
+    #expect(post.images.map(\.spoken) == ["Photo: A cat", "Photo, no description", "Video, no description"])
+    #expect(post.otherMediaNote == "1 photo")   // the one that isn't https
+    #expect(post.images[2].full.absoluteString == "https://x/d.mp4" && post.images[2].length == "0:03" && !post.images[2].lacksPreview)
+    #expect(PostImage.count(post.images) == "2 photos, 1 video")
+}
+
+@Test func videosAndGIFs() {
+    func image(_ type: String, preview: String?, seconds: Double? = nil) -> PostImage? {
+        MediaAttachment(type: type, description: "Waves", url: "https://x/a.mp4", previewURL: preview, seconds: seconds).image
+    }
+    #expect(image("video", preview: nil, seconds: 3725.4)?.length == "1:02:05")
+    #expect(image("video", preview: nil)?.lacksPreview == true)
+    let gif = image("gifv", preview: "https://x/a.png", seconds: 2)
+    #expect(gif?.length == nil && gif?.spoken == "GIF: Waves" && gif?.video?.loops == true)
+    #expect(image("audio", preview: nil) == nil)
+    #expect(PostImage.count([gif!, gif!]) == "2 GIFs")
 }
 
 @Test func repliesAndQuotes() throws {

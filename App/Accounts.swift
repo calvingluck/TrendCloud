@@ -69,6 +69,11 @@ struct SavedAccount: Codable, Identifiable, Hashable {
     var defaultID: String? { didSet { UserDefaults.standard.set(defaultID, forKey: Self.defaultKey) } }
     var defaultAccount: SavedAccount? { accounts.first { $0.id == defaultID } ?? accounts.first }
 
+    /// The logged-in account that wrote a post, if one did.
+    func author(of post: ListedPost) -> SavedAccount? {
+        accounts.first { $0.handle.caseInsensitiveCompare(post.author) == .orderedSame }
+    }
+
     /// Who boosts, follows and so on for this post: the account it was read with, one on its server,
     /// else the default account.
     func acting(for post: ListedPost) -> SavedAccount? { reader(host: post.server, account: post.account) ?? defaultAccount }

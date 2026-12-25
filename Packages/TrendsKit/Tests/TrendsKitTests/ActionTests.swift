@@ -31,7 +31,10 @@ private final class Recorder: URLProtocol {
     Recorder.answers = [
         "/api/v1/statuses/7/reblog": #"{"id":"99","created_at":"2026-12-24T11:00:00.000Z","content":"","account":{"id":"me","acct":"me"},"reblog":\#(post)}"#,
         "/api/v1/accounts/a/follow": #"{"id":"a","following":false,"requested":true,"muting":false,"blocking":false}"#,
-        "/api/v1/reports": #"{"id":"1"}"#, "/api/v2/search": #"{"accounts":[],"hashtags":[],"statuses":[\#(post)]}"#]
+        "/api/v1/reports": #"{"id":"1"}"#, "/api/v1/statuses/9": post,
+        "/api/v1/followed_tags": #"[{"name":"iss","url":"https://demo.example/tags/iss","history":[]}]"#,
+        "/api/v1/accounts/relationships": #"[{"id":"a","following":true},{"id":"b","following":false}]"#,
+        "/api/v1/accounts/verify_credentials": #"{"id":"me","acct":"me","source":{"privacy":"unlisted","language":null}}"#, "/api/v2/search": #"{"accounts":[],"hashtags":[],"statuses":[\#(post)]}"#]
     func client() -> MastodonClient { MastodonClient(host: "demo.example", token: "secret") }
 
     let boosted = try await client().act(PostAction.boost, on: "7")
@@ -40,11 +43,17 @@ private final class Recorder: URLProtocol {
     #expect(try await client().find(postAt: "https://b.example/@anna/7")?.id == "7")
     try await client().report(account: "a", post: "7", category: .spam, comment: "a&b", forward: true)
     await #expect(throws: ClientError.self) { try await client().act(PostAction.favorite, on: "8") }
+    try await client().deletePost("9")
+    #expect(try await client().followedTags() == FollowedTags(["ISS"]))
+    #expect(try await client().relationships(with: ["a", "b"]).map(\.following) == [true, false])
+    #expect(try await client().postDefaults().visibility == .quiet)
 
     #expect(Recorder.seen.map(\.0) == [
         "POST /api/v1/statuses/7/reblog", "POST /api/v1/accounts/a/follow",
         "GET /api/v2/search?limit=1&q=https://b.example/@anna/7&resolve=true&type=statuses",
-        "POST /api/v1/reports", "POST /api/v1/statuses/8/favourite"])
+        "POST /api/v1/reports", "POST /api/v1/statuses/8/favourite",
+        "DELETE /api/v1/statuses/9", "GET /api/v1/followed_tags?limit=200",
+        "GET /api/v1/accounts/relationships?id%5B%5D=a&id%5B%5D=b", "GET /api/v1/accounts/verify_credentials"])
     #expect(Recorder.seen.allSatisfy { $0.1 == "Bearer secret" })
     #expect(Recorder.seen[3].2 == "account_id=a&category=spam&comment=a%26b&forward=true&status_ids%5B%5D=7")
 }

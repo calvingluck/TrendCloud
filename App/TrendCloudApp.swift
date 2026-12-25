@@ -24,11 +24,14 @@ struct TrendCloudApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             ContentView()
                 .environment(model)
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])   // a widget link reuses this window
         }
+        #if os(macOS)
+        .commands { PostCommands() }
+        #endif
         #if os(macOS)
         // Each post in its own window (BK).
         WindowGroup("Post", for: PostRef.self) { $ref in

@@ -115,6 +115,8 @@ struct PostRow: View {
     var context = "thread"
     /// Who boosted it, in a home feed.
     var boostedBy: Account?
+    /// The followed hashtags it's in a home feed for, when its author isn't followed (user, 2026-12-24).
+    var followedTags: [String] = []
     @State private var revealed = false
     @Environment(\.openPost) private var openPost
     @Environment(\.openPerson) private var openPerson
@@ -177,6 +179,10 @@ struct PostRow: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
+            if !followedTags.isEmpty {
+                Label { Text(FollowedTags.line(followedTags)).opensLinks(of: post) } icon: { Image(systemName: "number") }
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let boostedBy {
                 Label("Boosted by \(boostedBy.name)", systemImage: "arrow.2.squarepath")
                     .font(.caption).foregroundStyle(.secondary)
@@ -215,9 +221,9 @@ struct PostRow: View {
     @ViewBuilder private var attachments: some View {
         if !status.images.isEmpty {
             if status.sensitive && !revealed {
-                let n = status.images.count
                 Button { revealed = true } label: {
-                    Label(n == 1 ? "Show sensitive photo" : "Show \(n) sensitive photos", systemImage: "eye.slash")
+                    Label(status.images.count == 1 ? "Show sensitive \(PostImage.count(status.images).dropFirst(2))" : "Show sensitive content: \(PostImage.count(status.images))",
+                          systemImage: "eye.slash")
                         .frame(maxWidth: 560, minHeight: 120)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                 }
@@ -227,7 +233,7 @@ struct PostRow: View {
             }
         }
         if let note = status.otherMediaNote {
-            Label(note, systemImage: "photo.on.rectangle").font(.caption).foregroundStyle(.secondary)
+            Label(note, systemImage: "paperclip").font(.caption).foregroundStyle(.secondary)
         }
         if status.isQuote {
             VStack(alignment: .leading, spacing: 3) {
@@ -302,7 +308,12 @@ struct PostMenuItems: View {
         if let link {
             OpenInMenu(source: post.source, target: .post(link))
         }
-        if let actions { SafetyItems(person: post.person, post: post, actions: actions) }
+        if let actions {
+            SafetyItems(person: post.person, post: post, actions: actions)
+            if let mine = AccountStore.shared.author(of: post) {
+                Button("Delete Post…", systemImage: "trash", role: .destructive) { actions.deleting = .init(post: post, account: mine) }
+            }
+        }
     }
 }
 
