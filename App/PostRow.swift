@@ -86,10 +86,12 @@ extension View {
 
     /// A post's text area: a tap opens the post, a tap on a link in it opens the link. (In a button,
     /// links can't be tapped.) VoiceOver: one button.
-    func opensOnTap(_ open: @escaping () -> Void) -> some View {
+    /// `inside`: takes taps on the author's name; a tap area of its own there would reach into the text below.
+    func opensOnTap(inside: @escaping (CGPoint) -> Bool = { _ in false }, _ open: @escaping () -> Void) -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .onTapGesture(perform: open)
+            .onTapGesture(coordinateSpace: .named("post")) { if !inside($0) { open() } }
+            .coordinateSpace(.named("post"))
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, open)
@@ -117,6 +119,17 @@ struct PostRow: View {
     @Environment(\.openPost) private var openPost
     @Environment(\.openPerson) private var openPerson
 
+    /// Where the author's picture and name, and who boosted it, are drawn.
+    @State private var nameArea = CGRect.null
+    @State private var boosterArea = CGRect.null
+
+    private func opensPerson(at point: CGPoint) -> Bool {
+        if let boostedBy, boosterArea.contains(point) { openPerson.open(post.person(boostedBy)); return true }
+        guard nameArea.contains(point) else { return false }
+        openPerson.open(post.person)
+        return true
+    }
+
     private var status: Status { post.status }
     /// The content warning, or the names of the reader's own filters it matches.
     private var warning: String {
@@ -137,19 +150,23 @@ struct PostRow: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
             if full {
-                header
-                if warned { Text(warning).font(.headline); warningButton }
-                if !warned || revealed {
-                    Text(status.richText).font(.title3).textSelection(.enabled)
-                        .opensLinks(of: post)
+                VStack(alignment: .leading, spacing: 6) {
+                    header
+                    if warned { Text(warning).font(.headline); warningButton }
+                    if !warned || revealed {
+                        Text(status.richText).font(.title3).textSelection(.enabled)
+                            .opensLinks(of: post)
+                    }
                 }
+                .onTapGesture(coordinateSpace: .named("post")) { _ = opensPerson(at: $0) }
+                .coordinateSpace(.named("post"))
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     header
                     if warned { Text(warning).font(.headline) }
                     if !warned || revealed { Text(status.richText).lineLimit(12).opensLinks(of: post) }
                 }
-                .opensOnTap { openPost(post) }
+                .opensOnTap(inside: opensPerson) { openPost(post) }
                 .accessibilityAction(named: "Profile") { openPerson.open(post.person) }
                 if warned { warningButton }
             }
@@ -163,7 +180,7 @@ struct PostRow: View {
             if let boostedBy {
                 Label("Boosted by \(boostedBy.name)", systemImage: "arrow.2.squarepath")
                     .font(.caption).foregroundStyle(.secondary)
-                    .onTapGesture { openPerson.open(post.person(boostedBy)) }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("post")) } action: { boosterArea = $0 }
             }
             HStack(alignment: .top, spacing: 8) {
                 AsyncImage(url: status.account.avatar.flatMap(URL.init)) { $0.resizable().scaledToFill() } placeholder: {
@@ -177,10 +194,9 @@ struct PostRow: View {
                     Text(full ? post.author : "\(post.author) · \(status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                .modifier(NameButton(on: full))
+                .modifier(NameButton(on: full) { openPerson.open(post.person) })
             }
-            .contentShape(Rectangle())
-            .onTapGesture { openPerson.open(post.person) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("post")) } action: { nameArea = $0 }
             if status.isReply {
                 Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
                     .font(.caption).foregroundStyle(.secondary)
@@ -250,9 +266,11 @@ struct PostRow: View {
 /// the post, and a button inside would take over its tap; "Profile" is one of its actions there.
 private struct NameButton: ViewModifier {
     let on: Bool
+    let open: () -> Void
     func body(content: Content) -> some View {
         if on {
             content.accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint("Opens the profile.")
+                .accessibilityAction(.default, open)
         } else { content }
     }
 }

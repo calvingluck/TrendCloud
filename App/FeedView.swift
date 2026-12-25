@@ -56,16 +56,17 @@ struct FeedRef: Hashable {
                 self.atEnd = self.posts.isEmpty
                 return
             }
-            let saved = FeedPosition.read(self.feed)
+            let saved = FeedPositions.shared.read(self.feed)?.id
             let from = saved.map(FeedThreads.id(before:)) ?? FeedThreads.id(at: .now - 24 * 3600)
             let page = try await self.page(minID: from)
             if page.count < 20 {
                 self.posts = try await self.page()
                 self.atEnd = true
                 self.rebuild()
-                self.scrollTarget = self.entries.first { entry in
-                    entry.id == saved || entry.replies.contains { $0.id == saved }
-                }?.id
+                self.scrollTarget = saved.flatMap { saved in
+                    self.entries.first { $0.replies.contains { $0.id == saved } }?.id
+                        ?? ReadPosition.place(of: saved, in: self.entries.map(\.id)) ?? self.entries.last?.id
+                }
             } else {
                 self.posts = page
                 self.atEnd = false
@@ -160,17 +161,6 @@ struct FeedRef: Hashable {
     }
 }
 
-/// The post at the top of each oldest-first feed, to continue there (BP). On this device for now;
-/// iCloud comes later.
-enum FeedPosition {
-    private static func key(_ feed: FeedRef) -> String {
-        feed.account.map { "feedPosition.home." + $0 } ?? "feedPosition.local." + feed.host
-    }
-    static func read(_ feed: FeedRef) -> String? { UserDefaults.standard.string(forKey: key(feed)) }
-    static func save(_ id: String, feed: FeedRef) { UserDefaults.standard.set(id, forKey: key(feed)) }
-    static func forget(_ feed: FeedRef) { UserDefaults.standard.removeObject(forKey: key(feed)) }
-}
-
 /// A local timeline or home feed, with replies directly below the posts they answer.
 struct FeedView: View {
     let feed: FeedRef
@@ -181,6 +171,15 @@ struct FeedView: View {
     @State private var onScreen: Set<String> = []
     private static let shownReplies = 3
     private let states = PostStates.shared
+    private let positions = FeedPositions.shared
+    /// The post the feed opened at, once it stood still; saved only after moving on from it, so opening a
+    /// feed never replaces a newer position from another device.
+    @State private var openedAt: String?
+    @State private var opened = Date.now
+    @State private var scrolled = false
+    /// Another device's position, offered while this one is being read.
+    @State private var elsewhere: ReadPosition?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -189,6 +188,8 @@ struct FeedView: View {
             }
             .listStyle(.plain)
             .refreshable { await model?.refresh() }
+            // A finger or trackpad; the list's own scrolling doesn't count.
+            .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { scrolled = true } }
             .onChange(of: states.sent.count) {
                 if let reply = states.sent.last, reply.server == feed.host { model?.add(sent: reply.status) }
             }
@@ -241,20 +242,91 @@ struct FeedView: View {
         }
         .task(id: order) {
             guard model?.order != order || model?.entries.isEmpty == true else { return }
-            onScreen = []
-            let fresh = FeedModel(feed: feed, order: order)
-            model = fresh
-            await fresh.start()
+            await open()
         }
-        // The top post, once it stayed there for a second; leaving the page cancels this.
-        .task(id: topPost) {
-            guard order == .oldestFirst, let topPost,
+        // The last read post, once it stayed there for a second; leaving the page cancels this.
+        .task(id: lastRead) {
+            guard order == .oldestFirst, let lastRead,
                   (try? await Task.sleep(for: .seconds(1))) != nil else { return }
-            FeedPosition.save(topPost, feed: feed)
+            if openedAt == nil {
+                openedAt = lastRead
+                // Opened at the end of the feed: that's read now.
+                guard scrolled || lastRead == newest || positions.read(feed) == nil else { return }
+            } else if lastRead != openedAt { scrolled = true } else if !scrolled { return }
+            // Not before the question is answered: the other device's position would be lost.
+            if elsewhere == nil { positions.save(lastRead, feed: feed) }
         }
+        .onChange(of: positions.arrived[FeedPositions.key(feed)]) { _, new in
+            guard let new, order == .oldestFirst else { return }
+            switch ReadPosition.arrival(new, known: positions.here(feed), reading: lastRead, scrolled: scrolled,
+                                        openFor: Date.now.timeIntervalSince(opened)) {
+            case .ignore: break
+            case .jump: Task { await go(to: new) }
+            case .ask: withAnimation { elsewhere = new }
+            }
+        }
+        .safeAreaInset(edge: .bottom) { if let elsewhere, order == .oldestFirst { question(elsewhere) } }
+        .onDisappear { positions.send() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { opened = .now } else { positions.send() }
+        }
+        #if DEBUG
+        // Debug builds: `-elsewhere 350@5` pretends another device stopped at post 350, 5 s after opening.
+        .task {
+            guard let p = UserDefaults.standard.string(forKey: "elsewhere")?.split(separator: "@"), p.count == 2,
+                  (try? await Task.sleep(for: .seconds(Double(p[1]) ?? 0))) != nil else { return }
+            positions.pretend(String(p[0]), feed: feed)
+        }
+        #endif
     }
 
-    private var topPost: String? { model?.entries.first { onScreen.contains($0.id) }?.id }
+    private func open() async {
+        onScreen = []
+        openedAt = nil
+        opened = .now
+        scrolled = false
+        let fresh = FeedModel(feed: feed, order: order)
+        model = fresh
+        await fresh.start()
+    }
+
+    private func go(to position: ReadPosition) async {
+        elsewhere = nil
+        positions.adopt(position, feed: feed)
+        await open()
+        AccessibilityNotification.Announcement("Continuing where you stopped on another device").post()
+    }
+
+    private func question(_ position: ReadPosition) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("You stopped at another post on another device.").font(.subheadline)
+            HStack {
+                Button("Continue There") { Task { await go(to: position) } }.buttonStyle(.borderedProminent)
+                Button("Stay Here") {
+                    withAnimation { elsewhere = nil }
+                    scrolled = true
+                    if let lastRead { positions.save(lastRead, feed: feed) }
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The newest post, when it's on screen and nothing newer is known.
+    private var newest: String? {
+        guard let model, model.atEnd, let last = model.entries.last(where: { !hides($0) }), onScreen.contains(last.id) else { return nil }
+        return last.id
+    }
+    /// The post at the top of the screen; at the end of the feed the last one, which never gets to the top.
+    private var lastRead: String? {
+        guard let model, !model.loading else { return nil }
+        return newest ?? model.entries.first { onScreen.contains($0.id) }?.id
+    }
 
     @ViewBuilder private func rows(_ model: FeedModel) -> some View {
         if model.hasEarlier, order == .oldestFirst {

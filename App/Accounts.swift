@@ -145,7 +145,7 @@ struct SavedAccount: Codable, Identifiable, Hashable {
         SecItemDelete(Self.query(account.id) as CFDictionary)
         PostStates.shared.forget(account: account.id)
         if defaultID == account.id { defaultID = nil }
-        FeedPosition.forget(FeedRef(host: account.host, account: account.id))
+        FeedPositions.shared.forget(FeedRef(host: account.host, account: account.id))
         if let old { Task { try? await MastodonLogin.revoke(host: account.host, keys: old.keys, token: old.token) } }
     }
 

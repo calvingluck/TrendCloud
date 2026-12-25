@@ -52,6 +52,12 @@ nonisolated final class DemoServer: URLProtocol {
         if path == "/api/v1/statuses" { return reply(body, me) }
         let parts = path.split(separator: "/").map(String.init)
         switch parts.dropFirst(2).first {
+        case "timelines" where query.contains("local=true"):
+            let items = Dictionary(uniqueKeysWithValues: query.split(separator: "&").map { $0.split(separator: "=") }.filter { $0.count == 2 }.map { ($0[0], $0[1]) })
+            var ids = Array(300...379)
+            if let after = items["min_id"].flatMap({ UInt64($0) }) { ids = Array(ids.filter { $0 > after }.prefix(40)) }
+            if let before = items["max_id"].flatMap({ UInt64($0) }) { ids = ids.filter { $0 < before } }
+            return "[" + ids.suffix(40).reversed().compactMap { status("\($0)", me) }.joined(separator: ",") + "]"
         case "timelines":
             return query.contains("max_id") || query.contains("min_id") ? "[]"
                 : "[" + ["104", "103", "102", "101"].compactMap { status($0, me) }.joined(separator: ",") + "]"

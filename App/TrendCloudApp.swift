@@ -17,6 +17,7 @@ struct TrendCloudApp: App {
             }
         }
         #endif
+        FeedPositions.shared.start()
         #if os(iOS)
         WatchLink.shared.activate()
         #endif

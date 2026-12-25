@@ -80,7 +80,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Feeds")
                 } footer: {
-                    Text("Oldest first continues where you left off. Replies are always below the post they answer, oldest first.")
+                    Text("Oldest first continues where you left off, also on your other devices with iCloud. Replies are always below the post they answer, oldest first.")
                 }
 
                 Section {
