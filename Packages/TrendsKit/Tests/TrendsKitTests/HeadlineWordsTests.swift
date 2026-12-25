@@ -177,3 +177,31 @@ private func words(_ titles: [String], lexicon: (any Lexicon)? = lexicon, names:
     #expect(found["trump"]?.isName == true)   // usually written with a capital
     #expect(found["dhs"]?.isName == true)     // capitals inside
 }
+
+@Test func hyphenatedNamesAreOneWord() {
+    func keys(_ text: String, _ language: String = "en", known: Set<String> = []) -> [String] {
+        var counter = WordCounter(languages: [language])
+        counter.knownNames = known
+        return counter.words(in: text, language: language).map(\.key)
+    }
+    #expect(keys("I like Coca-Cola's new can").contains("coca-cola"))
+    #expect(keys("Jean-Luc Picard left").contains("jean-luc"))
+    #expect(keys("The Boycott of Chick\u{2011}Fil\u{2011}A continues").contains("chick-fil-a"))
+    // Two names, a compound with a name in it, a prefix, and German compounds stay separate words.
+    #expect(keys("The Trump-Putin meeting", known: ["trump", "putin"]).contains("putin"))
+    #expect(keys("a Trump-Era rule", known: ["trump"]).contains("trump"))
+    #expect(keys("a Brooklyn-based shop").contains("brooklyn"))
+    #expect(!keys("the Anti-Smoker league").contains("anti-smoker"))
+    #expect(keys("Der Iran-Krieg geht weiter", "de").contains("iran"))
+    #expect(keys("Die Wahl in Sachsen-Anhalt", "de").contains("sachsen-anhalt"))
+    // Positions stay adjacent, so a phrase can still start with it.
+    let found = WordCounter(languages: ["en"]).words(in: "The Coca-Cola bottle was red and heavy", language: "en").prefix(2)
+    #expect(found.map(\.key) == ["coca-cola", "bottle"] && found[1].index == found[0].index + 1)
+}
+
+@Test func hyphenatedNameTakesTheHeadline() {
+    let found = words(["The Boycott of Chick-Fil-A continues across the whole country now", "A Sky-High Price for Medical Care"])
+    #expect(found["chick-fil-a"]?.isName == true && found["chick-fil-a"]?.display == "Chick-Fil-A")
+    #expect(found["fil"] == nil && found["chick"] == nil && found["sky-high"] == nil)
+    #expect(TrendMerger.matchKey("chick-fil-a") == "chickfila")   // = #ChickFilA
+}

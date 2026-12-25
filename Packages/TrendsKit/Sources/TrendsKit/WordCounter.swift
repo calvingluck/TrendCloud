@@ -69,6 +69,8 @@ public struct WordCounter: Sendable {
     /// Count and list replies and quote posts (decision AL: both off by default).
     public var includeReplies = false
     public var includeQuotes = false
+    /// Words known as names on their own (`NameEvidence`), so "Trump-Putin" stays two names.
+    public var knownNames: Set<String> = []
 
     public init(languages: Set<String> = WordCounter.deviceLanguages(), listNonIndexable: Bool = false,
                 includeReplies: Bool = false, includeQuotes: Bool = false) {
@@ -189,8 +191,20 @@ public struct WordCounter: Sendable {
         var out: [CountedWord] = []
         var index = -1
         var sentenceStart = true
+        var compounds = hyphenatedNames(in: text, language: lang, tagger: tagger)[...]
         tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lemma,
                              options: [.omitWhitespace]) { tag, range in  // punctuation takes a position, so it breaks phrases
+            // A name with hyphens is one word at its first piece; its other pieces are skipped.
+            while let first = compounds.first, first.range.upperBound <= range.lowerBound { compounds.removeFirst() }
+            if let compound = compounds.first, compound.range.contains(range.lowerBound) {
+                guard range.lowerBound == compound.range.lowerBound else { return true }
+                index += 1
+                let name = text[compound.range].replacingOccurrences(of: "\u{2011}", with: "-")
+                out.append(CountedWord(key: name.lowercased(), display: name, isName: compound.isName, isNoun: true,
+                                       index: index, surface: name, startsSentence: sentenceStart))
+                sentenceStart = false
+                return true
+            }
             let word = String(text[range])
             index += 1
             let startsSentence = sentenceStart && word.contains(where: \.isLetter)
@@ -223,6 +237,37 @@ public struct WordCounter: Sendable {
         }
         return out
     }
+
+    /// Names written with hyphens that are one word: "Coca-Cola", "Jean-Luc", "Chick-Fil-A". The tagger marks
+    /// the hyphens of those it knows as part of the name (not in "Trump-Putin" or "Iran-Krieg"). Others need a capital in
+    /// every piece, no piece that's a name by itself, and no "Anti-", "Non-" …; not in languages that
+    /// join ordinary words this way. Anything else ("Brooklyn-based") stays separate words.
+    private func hyphenatedNames(in text: String, language: String, tagger: NLTagger) -> [(range: Range<String.Index>, isName: Bool)] {
+        guard text.contains(where: { $0 == "-" || $0 == "\u{2011}" }) else { return [] }
+        let names: Set<NLTag> = [.personalName, .placeName, .organizationName]
+        return text.ranges(of: Self.hyphenated).compactMap { range in
+            // Not inside a handle, hashtag, address or longer mix of letters and numbers.
+            if range.lowerBound > text.startIndex {
+                let before = text[text.index(before: range.lowerBound)]
+                if before.isLetter || before.isNumber || "@#_./-\u{2011}".contains(before) { return nil }
+            }
+            let pieces = text[range].split(whereSeparator: { $0 == "-" || $0 == "\u{2011}" }).map(String.init)
+            guard pieces.first?.first?.isUppercase == true, pieces.last?.first?.isUppercase == true,
+                  pieces.allSatisfy({ $0.first!.isUppercase || $0.count <= 3 }),   // "Mantes-la-Jolie"
+                  !Self.prefixes.contains(pieces[0].lowercased()) else { return nil }
+            let known = pieces.count { knownNames.contains($0.lowercased()) }
+            let marked = text[range].indices.allSatisfy { i in
+                text[i].isLetter || tagger.tag(at: i, unit: .word, scheme: .nameType).0.map(names.contains) == true
+            }
+            if marked { return known == pieces.count ? nil : (range, true) }
+            guard known == 0, !Self.compounding.contains(language) else { return nil }
+            return (range, false)   // a headline's capital inside a sentence still makes it a name
+        }
+    }
+
+    nonisolated(unsafe) private static let hyphenated = /\p{L}+(?:[\-\u{2011}]\p{L}+)+(?![\p{L}\p{N}_\/\-])/
+    private static let prefixes: Set<String> = ["anti", "pro", "non", "pre", "post", "ex", "co", "self", "semi", "mid", "all"]
+    private static let compounding: Set<String> = ["de", "nl", "sv", "da", "nb", "nn", "no", "fi", "hu"]
 
     /// Characters after which a new sentence (or quote, or headline part) starts with a capital.
     static let sentenceBreaks: Set<Character> = [".", "!", "?", ":", "|", "—", "–", "“", "\"", "(", "["]

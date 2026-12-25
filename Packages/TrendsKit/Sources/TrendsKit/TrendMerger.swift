@@ -141,6 +141,8 @@ public struct TrendMerger {
         if !lemmyLinks.isEmpty { perServer[Self.lemmySource] = lemmyLinks }
         let allTitles = perServer.values.flatMap { $0.map(Self.headline) }
         let capitalized = Self.capitalizedMidSentence(allTitles).union(names)
+        var counter = counter
+        counter.knownNames = capitalized
         var termCache: [String: [CountedWord]] = [:]
         // Which words and phrases qualify, judged over every server's headlines together.
         func terms(_ link: TrendLink) -> [CountedWord] {
@@ -441,8 +443,9 @@ public struct TrendMerger {
 
     static let lemmySource = "lemmy:"
 
-    /// The key used to match hashtags, words and phrases (also for hidden words): no spaces.
-    public static func matchKey(_ key: String) -> String { key.replacingOccurrences(of: " ", with: "") }
+    /// The key used to match hashtags, words and phrases (also for hidden words): no spaces
+    /// or hyphens ("Coca-Cola" = "#CocaCola").
+    public static func matchKey(_ key: String) -> String { key.replacingOccurrences(of: "[ -]", with: "", options: .regularExpression) }
 
     private func finish(_ items: [String: CloudItem], _ casings: [String: [String: Int]]) -> [CloudItem] {
         items.values.map { item in

@@ -107,7 +107,9 @@ public struct TrendRefresher: Sendable {
         let posts = servers.flatMap { host in
             ((results[host]?.posts ?? []) + (results[host]?.federated ?? [])).map { ListedPost(status: $0, server: host) }
         }.filter { seenPosts.insert($0.status.url ?? $0.id).inserted }
-        let postResult = counter.count(posts.map(\.status))
+        var postCounter = counter
+        postCounter.knownNames = self.nameEvidence.names()
+        let postResult = postCounter.count(posts.map(\.status))
         // Names (BD): this refresh's headlines, Lemmy titles and posts, added to the last 8 days.
         var nameEvidence = nameEvidence
         let titles = servers.flatMap { (results[$0]?.links ?? []).map(TrendMerger.headline) } + lemmy.map(\.post.name)
