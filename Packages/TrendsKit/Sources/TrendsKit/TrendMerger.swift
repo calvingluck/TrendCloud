@@ -28,6 +28,11 @@ public struct CloudItem: Sendable {
     /// Accounts using it in the sampled posts (AZ; the Mac's federated sample, BA). Not in `accounts`:
     /// they may be the same people who shared a headline.
     public var postAccounts = 0
+    /// A headline word that's a name rather than an ordinary word ("Winnipeg", not "Night" in "Wholly Night!").
+    public var isName = false
+
+    /// Order and size, as `TrendSnapshot.Item.weight`.
+    public var weight: Int { max(accounts, postAccounts) + lemmyPosts }
 }
 
 public enum Blend {
@@ -157,12 +162,16 @@ public struct TrendMerger {
         }
         var titlesPerKey: [String: Set<String>] = [:]
         var nameKeys: Set<String> = []
+        var languages: [String: String] = [:]
         var nounUses: [String: (noun: Int, all: Int)] = [:]
         for links in perServer.values {
             for link in links {
                 for word in terms(link) {
                     titlesPerKey[word.key, default: []].insert(link.title)
-                    if word.isName { nameKeys.insert(word.key) }
+                    if word.isName {
+                        nameKeys.insert(word.key)
+                        if languages[word.key] == nil { languages[word.key] = WordCounter.detectLanguage(Self.headline(link)) ?? "en" }
+                    }
                     nounUses[word.key, default: (0, 0)].all += 1
                     if word.isNoun { nounUses[word.key, default: (0, 0)].noun += 1 }
                 }
@@ -197,6 +206,15 @@ public struct TrendMerger {
             }
         }
         keep.subtract(absorbedInto.keys)
+
+        // One headline may write any word with a capital. A real name is usually written with one, or isn't
+        // a dictionary word without it ("kyiv"), or has capitals inside ("DHS"). For a phrase, one such word is enough.
+        func isRealName(_ key: String, _ display: String) -> Bool {
+            guard nameKeys.contains(key) else { return false }
+            guard let lexicon else { return true }
+            return display.split(separator: " ").contains { $0.dropFirst().contains(where: \.isUppercase) }
+                || key.split(separator: " ").map(String.init).contains { names.contains($0) || !lexicon.isWord($0, language: languages[key] ?? "en") }
+        }
 
         var items: [String: CloudItem] = [:]
         var casings: [String: [String: Int]] = [:]
@@ -237,7 +255,11 @@ public struct TrendMerger {
             guard let forms = casings[key], forms.keys.contains(where: { $0 != $0.lowercased() }) else { continue }
             casings[key] = forms.filter { $0.key != $0.key.lowercased() }
         }
-        return finish(items, casings)
+        return finish(items, casings).map { item in
+            var item = item
+            item.isName = isRealName(item.key, item.display)
+            return item
+        }
     }
 
     /// The headline without the publisher's name ("… | CBC News", "… - The Guardian").
@@ -390,6 +412,7 @@ public struct TrendMerger {
             existing.recentServers.formUnion(item.recentServers)
             existing.lemmyPosts += item.lemmyPosts
             existing.postAccounts += item.postAccounts
+            existing.isName = existing.isName || item.isName
             for t in item.linkTitles where !existing.linkTitles.contains(t) { existing.linkTitles.append(t) }
             if let g = item.growth { existing.growth = max(existing.growth ?? 0, g) }
             byKey[match] = existing

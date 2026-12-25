@@ -112,7 +112,7 @@ public struct TrendRefresher: Sendable {
         var nameEvidence = nameEvidence
         let titles = servers.flatMap { (results[$0]?.links ?? []).map(TrendMerger.headline) } + lemmy.map(\.post.name)
         nameEvidence.record(NameEvidence.merged(NameEvidence.uses(titles: titles), NameEvidence.uses(posts: postResult)), now: now)
-        let names = nameEvidence.names()
+        let names = nameEvidence.names(), uses = nameEvidence.totals()
         // 6 hours (AX): today's counts minus those of a refresh 6–9 hours ago; nil without one.
         let tagLists = results.compactMapValues(\.tags), linkLists = results.mapValues(\.links)
         let six = countHistory.sixHours(tags: tagLists, links: linkLists, now: now)
@@ -131,7 +131,7 @@ public struct TrendRefresher: Sendable {
                 words += PostWords.items(found)
                 postsByWord.merge(PostWords.postsByWord(result, found, posts: posts, counter: counter)) { a, _ in a }
             }
-            return Self.select(TrendMerger.foldNamesIntoWords(merger.combine(tags, words)), keep: keep)
+            return HeadlineOwner.assign(TrendMerger.foldNamesIntoWords(merger.combine(tags, words)), keep: keep, uses: uses)
         }
         let items = merged(24)
         let weekItems = merged(168)
@@ -194,6 +194,8 @@ public struct TrendRefresher: Sendable {
             let growthDirections = TrendMerger.directions(items.map(\.growth))
             return items.enumerated().map { i, item in
                 let hashtag = item.kind == .hashtag
+                let headlines = item.linkTitles.flatMap { headlines($0, lemmyCounted: item.lemmyPosts > 0) }
+                let lemmyPosts = headlines.count(where: \.isLemmy)   // as many as its page lists (CD)
                 return TrendSnapshot.Item(
                     key: item.key, kind: item.kind,
                     name: !hashtag ? item.display
@@ -201,9 +203,9 @@ public struct TrendRefresher: Sendable {
                         : casing.display(item.key, fallback: item.display),
                     guessed: hashtag && showGuesses && casing.isGuessed(item.key), score: item.score, accounts: item.accounts,
                     servers: item.servers.count, direction: growthDirections[i], growth: item.growth,
-                    headlines: item.linkTitles.flatMap { headlines($0, lemmyCounted: item.lemmyPosts > 0) },
+                    headlines: headlines,
                     recentServers: item.recentServers.isEmpty ? nil : item.recentServers.count,
-                    lemmyPosts: item.lemmyPosts == 0 ? nil : item.lemmyPosts,
+                    lemmyPosts: lemmyPosts == 0 ? nil : lemmyPosts,
                     postAccounts: item.postAccounts == 0 ? nil : item.postAccounts)
             }
         }

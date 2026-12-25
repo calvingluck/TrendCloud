@@ -167,3 +167,13 @@ private func words(_ titles: [String], lexicon: (any Lexicon)? = lexicon, names:
     #expect(byKey["trump"] != nil && byKey["donald trump"] == nil)   // "Donald" isn't shown alone: Trump stays
     #expect(byKey["department"] == nil)            // a name part only
 }
+
+@Test func oneCapitalDoesNotMakeAName() {
+    // "Night" is capitalized mid-sentence here, but it's a dictionary word and not known as a name.
+    let titles = ["We had a silent and wholly Night here in Omaha", "The people at DHS met with Trump again today"]
+    let found = words(titles, names: ["trump"])
+    #expect(found["night"]?.isName == false)
+    #expect(found["omaha"]?.isName == true)   // not a word in lowercase
+    #expect(found["trump"]?.isName == true)   // usually written with a capital
+    #expect(found["dhs"]?.isName == true)     // capitals inside
+}

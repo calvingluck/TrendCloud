@@ -50,6 +50,13 @@ public struct NameEvidence: Codable, Sendable, Equatable {
         return Set(total.filter { $0.value.capital >= Self.minimumCapitals && $0.value.capital > $0.value.lower }.keys)
     }
 
+    /// How often each word was used over the kept days, with a capital or not.
+    public func totals() -> [String: Int] {
+        var out: [String: Int] = [:]
+        for day in days.values { for (word, u) in day { out[word, default: 0] += u.capital + u.lower } }
+        return out
+    }
+
     /// Mid-sentence uses in headlines in sentence case (long enough to tell: not "Keep Praying"). The first word of each sentence says
     /// nothing (after ". ", "? ", ": ", quotes), nor do all-caps or mixed-case words ("NYC", "SpaceX").
     public static func uses(titles: [String]) -> [String: Uses] {
