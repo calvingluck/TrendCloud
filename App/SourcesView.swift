@@ -91,12 +91,16 @@ struct SourcesView: View {
             await logIn(host)
         }
         #endif
-        .onAppear {   // Browse Servers may have added some
-            servers = TrendStore.servers
-            disabled = TrendStore.disabledServers
-            platforms = TrendStore.serverPlatforms
-        }
+        // Browse Servers may add some. On the Mac this page doesn't appear anew when going back to it.
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in reload() }
         .onDisappear { Task { await model.refreshIfSettingsChanged() } }
+    }
+
+    private func reload() {
+        if servers != TrendStore.servers { servers = TrendStore.servers }
+        if disabled != TrendStore.disabledServers { disabled = TrendStore.disabledServers }
+        if platforms != TrendStore.serverPlatforms { platforms = TrendStore.serverPlatforms }
     }
 
     private func accountRow(_ account: SavedAccount) -> some View {

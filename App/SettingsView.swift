@@ -179,6 +179,9 @@ struct SettingsView: View {
             #endif
         }
         .onAppear { platforms = TrendStore.serverPlatforms }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in
+            if platforms != TrendStore.serverPlatforms { platforms = TrendStore.serverPlatforms }
+        }
         .onDisappear { Task { await model.refreshIfSettingsChanged() } }
     }
 
