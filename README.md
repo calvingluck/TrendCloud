@@ -15,14 +15,10 @@ Trend Cloud combines the trends of several servers. The more accounts mention so
 Tap an entry to see the headlines and posts behind it.
 
 <table>
-<tr>
-<td width="50%" valign="top"><img src="Images/list.jpg" alt="The list view, titled Last 24 hours, most mentioned first. 1: #HarryPotter, 1,534 accounts. 2: #40C3, 1,201 accounts. 3: OpenAI, 1,143 accounts. 4: #FensterFreitag, 651 accounts, rising fast. 5: #Christmas, 545 accounts and 3 Lemmy posts. The list goes on below."></td>
-<td width="50%" valign="top"><img src="Images/word-page.jpg" alt="The page for #Linux: 110 accounts, 1 Friendica headline. Buttons: Open in, and Post with #Linux. Two headlines: Google finds year-old Anacron backdoor affecting Debian, Ubuntu, Kali Linux, from BleepingComputer, shared by 4 accounts; and 1Password to ditch corporate Linux devices after bogus job interview led to breach, from theregister on Friendica."></td>
-</tr>
-<tr>
-<td>The list shows how many accounts mentioned each entry.</td>
-<td>An entry's page, with its headlines. Posts follow below.</td>
-</tr>
+<tr><td>The list shows how many accounts mentioned each entry.</td></tr>
+<tr><td><img width="400" src="Images/list.jpg" alt="The list view, titled Last 24 hours, most mentioned first. 1: #HarryPotter, 1,534 accounts. 2: #40C3, 1,201 accounts. 3: OpenAI, 1,143 accounts. 4: #FensterFreitag, 651 accounts, rising fast. 5: #Christmas, 545 accounts and 3 Lemmy posts. The list goes on below."></td></tr>
+<tr><td>An entry's page, with its headlines. Posts follow below.</td></tr>
+<tr><td><img width="400" src="Images/word-page.jpg" alt="The page for #Linux: 110 accounts, 1 Friendica headline. Buttons: Open in, and Post with #Linux. Two headlines: Google finds year-old Anacron backdoor affecting Debian, Ubuntu, Kali Linux, from BleepingComputer, shared by 4 accounts; and 1Password to ditch corporate Linux devices after bogus job interview led to breach, from theregister on Friendica."></td></tr>
 </table>
 
 Trends can come from:
@@ -37,14 +33,10 @@ Trends can come from:
 Browse Servers helps you find servers with more of what interests you. Search by name, topic or description, or filter by language, topic and size. A server's page shows what's trending there, how many people are active, and whether one of your sources blocks or limits it. You can read many servers' local timelines without an account, so you can look around before choosing one to join.
 
 <table>
-<tr>
-<td width="50%" valign="top"><img src="Images/browse-servers.jpg" alt="Browse Servers, with filters for language, topic and size. Suggested for trend ranking: mastodon.social, infosec.exchange, mastodon.world and social.vivaldi.net, each with a short description and how many people are active a month. Below: 374 servers, largest first, and a search field."></td>
-<td width="50%" valign="top"><img src="Images/server-details.jpg" alt="The page for mastodon.social: The original server of Mastodon, operated by Mastodon GmbH for the common good. A note says mastodon.art keeps this server's posts out of its public timelines. Active in a month: 306,584. Accounts: 921,100. Language: English. Topic: General. New accounts: join right away. Below are links to its local timeline and to the rules and sign-up on its website."></td>
-</tr>
-<tr>
-<td>Browse Servers</td>
-<td>A server's page</td>
-</tr>
+<tr><td>Browse Servers</td></tr>
+<tr><td><img width="400" src="Images/browse-servers.jpg" alt="Browse Servers, with filters for language, topic and size. Suggested for trend ranking: mastodon.social, infosec.exchange, mastodon.world and social.vivaldi.net, each with a short description and how many people are active a month. Below: 374 servers, largest first, and a search field."></td></tr>
+<tr><td>A server's page</td></tr>
+<tr><td><img width="400" src="Images/server-details.jpg" alt="The page for mastodon.social: The original server of Mastodon, operated by Mastodon GmbH for the common good. A note says mastodon.art keeps this server's posts out of its public timelines. Active in a month: 306,584. Accounts: 921,100. Language: English. Topic: General. New accounts: join right away. Below are links to its local timeline and to the rules and sign-up on its website."></td></tr>
 </table>
 
 ## Read and post
@@ -57,16 +49,12 @@ The Sources view has the local timeline of each server you've added. Logging in 
 - use several accounts, and choose which one to act with
 
 <table>
-<tr>
-<td width="33%" valign="top"><img src="Images/sources.jpg" alt="The Sources view in dark mode. gluck.cc has a local timeline, the home feeds of five accounts, Add account, and a switch named Count its trends. journa.host and fediscience.org follow."></td>
-<td width="33%" valign="top"><img src="Images/sources-light.jpg" alt="The Sources view in light mode, with three made-up servers: rivertown.example with a local timeline and the home feeds of anna and ben, then garden.example and harbor.example."></td>
-<td width="33%" valign="top"><img src="Images/timeline-light.jpg" alt="A local timeline in light mode, with made-up posts. Maya posted a picture of mist over a river at sunrise, with 1 reply, 6 boosts and 23 favorites. Theo's reply is indented below it. Then a poll by Theo about a name for the library's reading corner, with three choices, Vote and See Results."></td>
-</tr>
-<tr>
-<td>Sources, dark mode</td>
-<td>Sources, light mode (made-up servers)</td>
-<td>A local timeline (made-up posts)</td>
-</tr>
+<tr><td>Sources, dark mode</td></tr>
+<tr><td><img width="400" src="Images/sources.jpg" alt="The Sources view in dark mode. gluck.cc has a local timeline, the home feeds of five accounts, Add account, and a switch named Count its trends. journa.host and fediscience.org follow."></td></tr>
+<tr><td>Sources, light mode (made-up servers)</td></tr>
+<tr><td><img width="400" src="Images/sources-light.jpg" alt="The Sources view in light mode, with three made-up servers: rivertown.example with a local timeline and the home feeds of anna and ben, then garden.example and harbor.example."></td></tr>
+<tr><td>A local timeline (made-up posts)</td></tr>
+<tr><td><img width="400" src="Images/timeline-light.jpg" alt="A local timeline in light mode, with made-up posts. Maya posted a picture of mist over a river at sunrise, with 1 reply, 6 boosts and 23 favorites. Theo's reply is indented below it. Then a poll by Theo about a name for the library's reading corner, with three choices, Vote and See Results."></td></tr>
 </table>
 
 ## Accessibility
