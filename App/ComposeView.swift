@@ -4,7 +4,7 @@ import SwiftUI
 import TrendsKit
 import UniformTypeIdentifiers
 
-/// Writes a reply (BL) or a new post, or changes a post: text, language, subject / warning, who sees it, and photos or a video with alt text.
+/// Writes a reply (BL) or a new post, or changes a post: text, language, subject / warning, who sees it, and photos or a video with alt text, or a poll.
 struct ComposeView: View {
     let request: PostActions.ComposeRequest
     let actions: PostActions
@@ -60,6 +60,9 @@ struct ComposeView: View {
             : PostThread.split(text, warning: usedWarning, limits: limits, sent: sentPosts, namesInEach: visibility == .mentioned)
     }
     @State private var photos: [Photo] = []
+    @State private var poll: PollForm?
+    private var oldPoll: Poll? { editing?.status.poll }
+    @State private var asksAboutVotes = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var limits = PostLimits()
     @State private var choosingFile = false
@@ -85,6 +88,7 @@ struct ComposeView: View {
             _language = State(initialValue: editing.status.language ?? PostLanguages.device)
             _sensitive = State(initialValue: editing.status.sensitive)
             _photos = State(initialValue: Self.attached(editing.status))
+            _poll = State(initialValue: editing.status.poll.map(PollForm.init))
         }
     }
 
@@ -96,11 +100,17 @@ struct ComposeView: View {
         let before = Self.attached(editing.status)
         return text != names || preparing != nil || usedWarning != editing.source.warning || language != (editing.status.language ?? PostLanguages.device)
             || sensitive != editing.status.sensitive || photos.map(\.attached) != before.map(\.attached) || photos.map(\.alt) != before.map(\.alt)
+            || !(poll?.isSame(as: oldPoll.map(PollForm.init)) ?? (oldPoll == nil))
     }
     private static func attached(_ status: Status) -> [Photo] {
         status.media.compactMap { one in one.id.map { Photo(alt: one.description ?? "", attached: $0, attachedType: one.type) } }
     }
-    private var written: Bool { text != names || !photos.isEmpty || preparing != nil || !usedWarning.isEmpty }
+    private var written: Bool { text != names || !photos.isEmpty || preparing != nil || !usedWarning.isEmpty || poll != nil }
+    /// Votes that saving would erase: the server starts over when the choices change or the poll goes.
+    private var lostVotes: Int {
+        guard let oldPoll, poll.map({ $0.ready(old: oldPoll).erasesVotes(of: oldPoll) }) ?? true else { return 0 }
+        return oldPoll.votes
+    }
     private var empty: Bool {
         photos.isEmpty && ((text == names && editing == nil) || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
@@ -177,7 +187,9 @@ struct ComposeView: View {
                     .pickerStyle(.navigationLink)
                     #endif
                 }
-                photoSection
+                PollSection(poll: $poll, limits: limits, old: oldPoll)
+                // A post takes photos or a poll; one that has both already keeps them.
+                if poll == nil || !photos.isEmpty { photoSection }
             }
             .formStyle(.grouped)
             .disabled(sending != nil)
@@ -209,7 +221,7 @@ struct ComposeView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editing != nil ? "Save" : isReply ? "Send" : "Post") { if undescribed > 0 { asksAboutAlt = true } else { sendOrAsk() } }
-                        .disabled(empty || (editing != nil && !changed) || (left < 0 && (editing != nil || posts.isEmpty)) || sending != nil || preparing != nil || !knowsVisibility)
+                        .disabled(empty || (editing != nil && !changed) || (left < 0 && (editing != nil || posts.isEmpty)) || sending != nil || preparing != nil || !knowsVisibility || poll?.problem(limits) != nil)
                         .confirmationDialog(undescribed == 1 ? "1 \(photos.first?.noun ?? "photo") has no alt text" : "\(undescribed) photos have no alt text",
                                             isPresented: $asksAboutAlt, titleVisibility: .visible) {
                             Button(editing != nil ? "Save Without Alt Text" : isReply ? "Send Without Alt Text" : "Post Without Alt Text") { sendOrAsk(after: .milliseconds(500)) }
@@ -224,9 +236,13 @@ struct ComposeView: View {
                 Button("Show the Posts First") { showsThread = true }
                 Button("Keep Writing", role: .cancel) {}
             } message: { Text(threadNote) }
+            .confirmationDialog(lostVotes == 1 ? "This erases the vote so far." : "This erases the \(lostVotes.formatted()) votes so far.", isPresented: $asksAboutVotes, titleVisibility: .visible) {
+                Button("Save and Erase Votes", role: .destructive) { send() }
+                Button("Keep Editing", role: .cancel) {}
+            } message: { Text(poll == nil ? "You removed the poll." : "The poll starts over because its choices changed.") }
             .navigationDestination(isPresented: $showsThread) {
                 ThreadPreview(posts: posts, warning: usedWarning, limits: limits, note: threadNote,
-                              visibility: { $0 == 0 && continues == nil ? visibility : visibility.continued }, media: photos.isEmpty ? nil : hasVideo ? "With the video" : photos.count == 1 ? "With the photo" : "With the \(photos.count) photos") {
+                              visibility: { $0 == 0 && continues == nil ? visibility : visibility.continued }, media: poll != nil ? "With the poll" : photos.isEmpty ? nil : hasVideo ? "With the video" : photos.count == 1 ? "With the photo" : "With the \(photos.count) photos") {
                     showsThread = false
                     send()
                 }
@@ -333,7 +349,7 @@ struct ComposeView: View {
                     Spacer()
                     Button("Stop") { preparing.cancel() }.buttonStyle(.borderless)
                 }
-            } else if photos.count < limits.images, !hasVideo {
+            } else if photos.count < limits.images, !hasVideo, poll == nil {
                 let label = takesVideo ? "Add Photos or Video" : "Add Photos"
                 PhotosPicker(selection: $picked, maxSelectionCount: limits.images - photos.count,
                              selectionBehavior: .ordered,   // sent in the order they were tapped (user)
@@ -341,12 +357,13 @@ struct ComposeView: View {
                     Label(label, systemImage: "photo.badge.plus")
                 }
                 Button("Choose Files…", systemImage: "folder") { choosingFile = true }
+                if photos.isEmpty, continues == nil { Button("Add Poll", systemImage: "chart.bar.xaxis") { poll = PollForm() } }
             }
         } header: {
-            Text(limits.videoBytes > 0 ? "Photos or video" : "Photos")
+            Text(limits.videoBytes > 0 ? "Photos, video or poll" : "Photos or poll")
         } footer: {
-            Text(limits.videoBytes > 0 ? "Up to \(limits.images) photos, or one video. The place they were taken isn't sent."
-                 : "Up to \(limits.images). The place a photo was taken isn't sent.")
+            Text(limits.videoBytes > 0 ? "Up to \(limits.images) photos, one video, or a poll. The place they were taken isn't sent."
+                 : "Up to \(limits.images) photos, or a poll. The place a photo was taken isn't sent.")
         }
     }
 
@@ -369,10 +386,10 @@ struct ComposeView: View {
 
     /// Asks first when it takes several posts. `after`: once another question has closed.
     private func sendOrAsk(after pause: Duration = .zero) {
-        guard posts.count > 1 else { return send() }
+        guard posts.count > 1 || lostVotes > 0 else { return send() }
         Task {
             try? await Task.sleep(for: pause)
-            asksThread = true
+            if lostVotes > 0 { asksAboutVotes = true } else { asksThread = true }
         }
     }
 
@@ -384,7 +401,7 @@ struct ComposeView: View {
     /// Keeps everything written so far on this device.
     private func saveDraft() -> Bool {
         let new = Draft(id: draft?.id ?? UUID(), answers: continues?.id ?? request.post?.id, account: account.id, text: text, warning: usedWarning,
-                        visibility: visibility, language: language)
+                        visibility: visibility, language: language, poll: poll?.ready())
         do {
             try Drafts.folder.save(new, media: photos.compactMap { one in one.file.map { ($0, one.alt) } })
             return true
@@ -406,6 +423,7 @@ struct ComposeView: View {
         pickedVisibility = true
         knowsVisibility = true
         language = saved.language
+        poll = saved.poll.map(PollForm.init)
         photos.forEach(deleteFile)
         photos = Drafts.folder.media(of: saved).map { Photo(file: $0.file, preview: nil, alt: $0.alt) }
         Task {
@@ -512,10 +530,10 @@ struct ComposeView: View {
                 let covered = !usedWarning.isEmpty || (photos.isEmpty ? editing.status.sensitive && editing.source.warning.isEmpty : sensitive)
                 sent = await actions.save(editing, as: account, text: text, warning: usedWarning, sensitive: covered,
                                           language: language == (editing.status.language ?? PostLanguages.device) ? nil : language,
-                                          media: media) { if sending != nil { sending = $0 } }
+                                          media: media, poll: poll) { if sending != nil { sending = $0 } }
             } else {
                 let outcome = await actions.send(request, from: account, texts: posts, after: continues, warning: usedWarning, visibility: visibility,
-                                                 language: language, media: media) { if sending != nil { sending = $0 } }
+                                                 language: language, media: media, poll: poll?.ready()) { if sending != nil { sending = $0 } }
                 if case .sent = outcome { sent = true } else { sent = false }
                 if case .partly(let last, let rest) = outcome {
                     continues = last
@@ -526,6 +544,7 @@ struct ComposeView: View {
                     pickedVisibility = true
                     photos.forEach(deleteFile)   // sent with the first post
                     photos = []
+                    poll = nil
                 }
             }
             #if os(iOS)

@@ -51,10 +51,20 @@ public struct InstanceInfo: Decodable, Sendable {
                 case descriptionLimit = "description_limit", videoSizeLimit = "video_size_limit", supportedTypes = "supported_mime_types"
             }
         }
+        public struct Polls: Decodable, Sendable {
+            public let maxOptions: Int?
+            public let maxCharacters: Int?
+            public let shortest: Int?
+            public let longest: Int?
+            enum CodingKeys: String, CodingKey {
+                case maxOptions = "max_options", maxCharacters = "max_characters_per_option", shortest = "min_expiration", longest = "max_expiration"
+            }
+        }
+        public let polls: Polls?
         public let timelinesAccess: TimelinesAccess?
         public let statuses: Statuses?
         public let mediaAttachments: Media?
-        enum CodingKeys: String, CodingKey { case timelinesAccess = "timelines_access", statuses, mediaAttachments = "media_attachments" }
+        enum CodingKeys: String, CodingKey { case timelinesAccess = "timelines_access", statuses, polls, mediaAttachments = "media_attachments" }
     }
 
     public let domain: String?

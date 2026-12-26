@@ -33,8 +33,16 @@ public struct PostLimits: Sendable, Equatable {
     public var altText = 1500
     /// The largest video in bytes; 0 when the server takes none.
     public var videoBytes = 99 * 1_048_576
+    public var pollOptions = 4
+    public var pollCharacters = 50
+    /// How long a poll can run: 5 minutes to a month.
+    public var pollSeconds = 300...2_629_746
     public init() {}
     public init(_ info: InstanceInfo) {
+        let polls = info.configuration?.polls
+        pollOptions = polls?.maxOptions ?? pollOptions
+        pollCharacters = polls?.maxCharacters ?? pollCharacters
+        if let shortest = polls?.shortest, let longest = polls?.longest, shortest <= longest { pollSeconds = shortest...longest }
         let s = info.configuration?.statuses
         characters = s?.maxCharacters ?? characters
         perLink = s?.charactersReservedPerURL ?? perLink
@@ -79,11 +87,12 @@ public struct Draft: Codable, Sendable, Identifiable, Equatable {
     public var visibility: String
     public var language: String
     public var media: [Media]
+    public var poll: NewPoll?
 
     public init(id: UUID = UUID(), saved: Date = .now, answers: String? = nil, account: String, text: String, warning: String = "",
-                visibility: PostVisibility, language: String, media: [Media] = []) {
+                visibility: PostVisibility, language: String, media: [Media] = [], poll: NewPoll? = nil) {
         self.id = id; self.saved = saved; self.answers = answers; self.account = account; self.text = text; self.warning = warning
-        self.visibility = visibility.rawValue; self.language = language; self.media = media
+        self.visibility = visibility.rawValue; self.language = language; self.media = media; self.poll = poll
     }
 }
 
@@ -157,13 +166,14 @@ public struct NewPost: Sendable, Encodable, Equatable {
     public var mediaIDs: [String]
     /// "en"; nil leaves it to the server.
     public var language: String?
+    public var poll: NewPoll?
 
-    public init(text: String, warning: String? = nil, visibility: PostVisibility, replyTo: String? = nil, mediaIDs: [String] = [], language: String? = nil) {
-        self.language = language
+    public init(text: String, warning: String? = nil, visibility: PostVisibility, replyTo: String? = nil, mediaIDs: [String] = [], language: String? = nil, poll: NewPoll? = nil) {
+        self.language = language; self.poll = poll
         self.text = text; self.warning = warning; self.visibility = visibility.rawValue; self.replyTo = replyTo; self.mediaIDs = mediaIDs
     }
     enum CodingKeys: String, CodingKey {
-        case text = "status", warning = "spoiler_text", visibility, replyTo = "in_reply_to_id", mediaIDs = "media_ids", language
+        case text = "status", warning = "spoiler_text", visibility, replyTo = "in_reply_to_id", mediaIDs = "media_ids", language, poll
     }
 }
 
@@ -175,7 +185,7 @@ public struct PostSource: Sendable, Decodable, Equatable {
 }
 
 /// An edited post. The server takes this as the whole post: photos that aren't listed are removed, the
-/// sensitive mark goes when it isn't repeated, and so does a poll, so posts with a poll aren't edited here.
+/// sensitive mark goes when it isn't repeated, and so does a poll with its votes.
 /// Who can see it can't be changed.
 public struct PostEdit: Sendable, Encodable, Equatable {
     public struct AltText: Sendable, Encodable, Equatable {
@@ -191,13 +201,14 @@ public struct PostEdit: Sendable, Encodable, Equatable {
     public var mediaIDs: [String]
     /// For the photos the post had before; new ones got theirs with the upload.
     public var altTexts: [AltText]
+    public var poll: NewPoll?
 
-    public init(text: String, warning: String = "", sensitive: Bool, language: String? = nil, mediaIDs: [String] = [], altTexts: [AltText] = []) {
+    public init(text: String, warning: String = "", sensitive: Bool, language: String? = nil, mediaIDs: [String] = [], altTexts: [AltText] = [], poll: NewPoll? = nil) {
         self.text = text; self.warning = warning; self.sensitive = sensitive; self.language = language
-        self.mediaIDs = mediaIDs; self.altTexts = altTexts
+        self.mediaIDs = mediaIDs; self.altTexts = altTexts; self.poll = poll
     }
     enum CodingKeys: String, CodingKey {
-        case text = "status", warning = "spoiler_text", sensitive, language, mediaIDs = "media_ids", altTexts = "media_attributes"
+        case text = "status", warning = "spoiler_text", sensitive, language, mediaIDs = "media_ids", altTexts = "media_attributes", poll
     }
 }
 

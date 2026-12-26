@@ -6,7 +6,7 @@ import TrendsKit
 @Observable final class PostStates {
     static let shared = PostStates()
 
-    struct State { var id: String?; var authorID: String?; var boosted: Bool?; var favorited: Bool? }
+    struct State { var id: String?; var authorID: String?; var boosted: Bool?; var favorited: Bool?; var poll: Poll? }
 
     /// Someone muted or blocked in Trend Cloud. Servers leave them out of feeds read with that account;
     /// Trend Cloud also leaves them out of pages read without one.
@@ -187,6 +187,32 @@ import TrendsKit
         }
     }
 
+    /// Votes in a post's poll. An account on another server votes in that server's copy of it.
+    func vote(_ choices: [Int], in post: ListedPost, as account: SavedAccount) async -> Bool {
+        do {
+            let client = accounts.client(host: account.host, account: account.id)
+            let id = try await locate(post, account, client).id
+            var poll = post.account == account.id ? post.status.poll : try await client.status(id).poll
+            guard let place = poll?.id else { throw NotFound(what: "poll") }
+            let before = poll?.voted == true
+            if !before {
+                do { poll = try await client.vote(choices, in: place) } catch ClientError.http(422) {
+                    // It ended meanwhile, or the vote was cast elsewhere: show it as it is now.
+                    poll = try await client.status(id).poll
+                    problem = poll?.voted == true ? "\(account.handle) has already voted." : "\(account.host) didn't take this vote. The poll may have ended."
+                }
+            }
+            var state = states.state(post, account)
+            state.poll = poll
+            states.set(state, post, account)
+            if before { show("\(account.handle) had already voted.") } else if problem == nil { show("Voted as \(account.handle).") }
+            return true
+        } catch {
+            fail(error, account)
+            return false
+        }
+    }
+
     // MARK: People
 
     func follow(_ person: Person, as account: SavedAccount) {
@@ -277,9 +303,11 @@ import TrendsKit
                 let client = accounts.client(host: account.host, account: account.id)
                 let id = try await locate(post, account, client).id
                 let status = try await client.status(id)
-                guard status.poll == nil else {
+                // Every change sets the poll's end again, and servers take no end that's closer than this.
+                if let poll = status.poll, !Self.canKeep(poll, limits: await limits(of: account.host)) {
                     notice = nil
-                    problem = "Trend Cloud can't edit posts with a poll yet. Use Open in to edit it in another app."
+                    problem = poll.ended() ? "This poll has ended. \(account.host) doesn't take changes to a post after its poll has ended."
+                        : "This poll ends in a few minutes. \(account.host) doesn't take changes to a post that close to the end of its poll."
                     return
                 }
                 let source = try await client.source(of: id)
@@ -292,17 +320,26 @@ import TrendsKit
         }
     }
 
+    static func canKeep(_ poll: Poll, limits: PostLimits) -> Bool {
+        !poll.ended() && (poll.expiresAt.map { $0.timeIntervalSinceNow > Double(limits.pollSeconds.lowerBound) } ?? true)
+    }
+
     /// Saves the changes to a post. `language`: nil keeps it.
     func save(_ editing: Editing, as account: SavedAccount, text: String, warning: String, sensitive: Bool, language: String?,
-              media files: [Media], progress: @escaping @MainActor (String) -> Void) async -> Bool {
+              media files: [Media], poll: PollForm? = nil, progress: @escaping @MainActor (String) -> Void) async -> Bool {
         do {
             let client = accounts.client(host: account.host, account: account.id, timeout: 60)
             let media = try await upload(files, as: account, client, progress)
             try Task.checkCancellation()
             progress(Self.savingText)
+            // Read here, so the time left is right after a long upload.
+            if poll != nil, poll?.seconds == nil, let old = editing.status.poll, !Self.canKeep(old, limits: await limits(of: account.host)) {
+                problem = "The poll ends too soon to keep its end. Pick another end for it."
+                return false
+            }
             let status = try await client.edit(editing.status.id, to: PostEdit(
                 text: text.trimmingCharacters(in: .whitespacesAndNewlines), warning: warning, sensitive: sensitive, language: language, mediaIDs: media,
-                altTexts: files.compactMap { one in one.attached.map { .init(id: $0, description: one.alt) } }))
+                altTexts: files.compactMap { one in one.attached.map { .init(id: $0, description: one.alt) } }, poll: poll?.ready(old: editing.status.poll)))
             uploads = [:]
             states.add(edited: status, on: account.host)
             show("Changes saved.")
@@ -347,9 +384,9 @@ import TrendsKit
     }
 
     /// Sends a reply or a new post, or several `texts` as a thread, each answering the one before. Photos go
-    /// with the first; the others are quiet public (user). `after`: goes on with a thread that stopped there.
+    /// and a poll go with the first; the others are quiet public (user). `after`: goes on with a thread that stopped there.
     func send(_ r: ComposeRequest, from account: SavedAccount, texts: [String], after: ListedPost? = nil, warning: String, visibility: PostVisibility, language: String,
-               media files: [Media], progress: @escaping @MainActor (String) -> Void) async -> Outcome {
+               media files: [Media], poll: NewPoll? = nil, progress: @escaping @MainActor (String) -> Void) async -> Outcome {
         var last = after, done = 0
         do {
             let client = accounts.client(host: account.host, account: account.id, timeout: 60)
@@ -361,11 +398,11 @@ import TrendsKit
                 let first = last == nil
                 progress(texts.count > 1 ? "Sending post \(done + 1) of \(texts.count)…" : Self.sendingText(reply: r.post != nil))
                 let new = NewPost(text: text.trimmingCharacters(in: .whitespacesAndNewlines), warning: warning.isEmpty ? nil : warning,
-                                  visibility: first ? visibility : visibility.continued, replyTo: parent, mediaIDs: first ? media : [], language: language)
+                                  visibility: first ? visibility : visibility.continued, replyTo: parent, mediaIDs: first ? media : [], language: language, poll: first ? poll : nil)
                 // The same text sent again after a lost connection isn't posted twice; a changed one is new.
                 var hash = Hasher()
                 hash.combine(new.text); hash.combine(new.warning); hash.combine(new.visibility); hash.combine(new.mediaIDs); hash.combine(new.language)
-                hash.combine(new.replyTo)
+                hash.combine(new.replyTo); hash.combine(new.poll)
                 let status = try await client.publish(new, key: "\(r.id)-\(account.id)-\(hash.finalize())")
                 uploads = [:]
                 let post = ListedPost(status: status, server: account.host, account: account.id)

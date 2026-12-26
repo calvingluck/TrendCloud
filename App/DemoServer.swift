@@ -37,7 +37,7 @@ nonisolated final class DemoServer: URLProtocol {
             return
         }
         if request.httpMethod == "DELETE" { print("DEMO", me, "DELETE", path); Self.lock.withLock { Self.made.removeAll { $0.id == url.lastPathComponent } } }
-        let answer = Self.lock.withLock { url.host() != Self.host ? Self.elsewhere(url) : request.httpMethod == "DELETE" ? "{}" : request.httpMethod == "PUT" ? Self.change(url.lastPathComponent, body) : Self.answer(path, me: me, query: url.query() ?? "", body: body) }
+        let answer = Self.lock.withLock { url.host() != Self.host ? Self.elsewhere(url) : request.httpMethod == "DELETE" ? "{}" : request.httpMethod == "PUT" ? Self.change(url.lastPathComponent, body, me) : Self.answer(path, me: me, query: url.query() ?? "", body: body) }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((answer ?? "{}").utf8))
@@ -79,6 +79,12 @@ nonisolated final class DemoServer: URLProtocol {
             alts.append(body.components(separatedBy: "name=\"description\"\r\n\r\n").dropFirst().first?.components(separatedBy: "\r\n").first ?? "")
             return #"{"id":"m\#(alts.count - 1)","url":null}"#   // still processing, like a real server
         }
+        if path.hasPrefix("/api/v1/polls/"), let choices = (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: [Int]])?["choices"] {
+            let id = path.split(separator: "/").map(String.init)[3]
+            guard polls[id] != nil, ballots[id]?[me] == nil else { return nil }
+            ballots[id, default: [:]][me] = choices
+            return poll(id, me)
+        }
         if path.hasPrefix("/api/v1/media/") { return #"{"id":"\#(path.dropFirst(14))","url":"https://\#(host)/img/1200x900.png"}"# }
         if path == "/api/v1/statuses" { return reply(body, me) }
         if path == "/api/v1/trends/tags" { return #"[{"name":"RiverWalk","url":"https://\#(host)/tags/riverwalk","history":[{"day":"1798156800","uses":"30","accounts":"21"},{"day":"1798070400","uses":"12","accounts":"9"}]}]"# }
@@ -99,13 +105,13 @@ nonisolated final class DemoServer: URLProtocol {
             return "[" + ids.suffix(page > 0 && items["max_id"] != nil ? page : 40).reversed().compactMap { status("\($0)", me) }.joined(separator: ",") + "]"
         case "timelines":
             return query.contains("max_id") || query.contains("min_id") ? "[]"
-                : "[" + (made.filter { $0.parent.isEmpty }.reversed().map(\.json) + ["104", "103", "102", "101", "99", "98"].compactMap { status($0, me) }).joined(separator: ",") + "]"
-        case "statuses" where parts.count == 4: return made.first { $0.id == parts[3] }?.json ?? status(parts[3], me)
+                : "[" + (made.filter { $0.parent.isEmpty }.reversed().map { voted($0, me) } + ["104", "103", "102", "101", "99", "98", "97", "96"].compactMap { status($0, me) }).joined(separator: ",") + "]"
+        case "statuses" where parts.count == 4: return made.first { $0.id == parts[3] }.map { voted($0, me) } ?? status(parts[3], me)
         case "statuses" where parts.last == "source":
             guard let one = made.first(where: { $0.id == parts[3] }), let s = try? JSONSerialization.jsonObject(with: Data(one.json.utf8)) as? [String: Any] else { return nil }
             let text = (s["content"] as! String).dropFirst(3).dropLast(4)
             return String(decoding: try! JSONSerialization.data(withJSONObject: ["id": parts[3], "text": String(text), "spoiler_text": s["spoiler_text"]!]), as: UTF8.self)
-        case "statuses" where parts.last == "context": return #"{"ancestors":[],"descendants":[\#(made.filter { $0.parent == parts[3] }.map(\.json).joined(separator: ","))]}"#
+        case "statuses" where parts.last == "context": return #"{"ancestors":[],"descendants":[\#(made.filter { $0.parent == parts[3] }.map { voted($0, me) }.joined(separator: ","))]}"#
         case "statuses":
             let undo = parts[4].hasPrefix("un"), key = "\(me) \(undo ? String(parts[4].dropFirst(2)) : parts[4]) \(parts[3])"
             if undo { on.remove(key) } else { on.insert(key) }
@@ -167,14 +173,46 @@ nonisolated final class DemoServer: URLProtocol {
             "in_reply_to_id": parent, "in_reply_to_account_id": "x", "media_attachments": media,
             "account": ["id": me, "acct": me, "display_name": me.capitalized]]
         if parent.isEmpty { status["in_reply_to_id"] = nil; status["in_reply_to_account_id"] = nil }
-        if text.contains("Poll:") { status["poll"] = ["options": [["title": "Yes", "votes_count": 1]], "votes_count": 1, "expired": false] }
+        keep(new["poll"], id)
         let json = String(decoding: try! JSONSerialization.data(withJSONObject: status), as: UTF8.self)
         made.append((id, parent, json))
-        return json
+        return voted(made.last!, me)
+    }
+
+    private typealias DemoPoll = (options: [String], multiple: Bool, hidden: Bool, end: Date)
+    /// By the post's ID, which is the poll's too. 97 takes one choice, 96 several and hides its results.
+    nonisolated(unsafe) private static var polls: [String: DemoPoll] = [
+        "97": (["Tea", "Coffee", "Water"], false, false, began + 2 * 86400), "96": (["Rivers", "Lakes"], true, true, began + 3600)]
+    nonisolated(unsafe) private static var ballots: [String: [String: [Int]]] = ["97": ["x": [0], "y": [1], "z": [1]], "96": ["x": [0, 1]]]
+
+    /// Like Mastodon: other choices start the votes over; no poll sent, no poll left.
+    private static func keep(_ sent: Any?, _ id: String) {
+        guard let sent = sent as? [String: Any], let options = sent["options"] as? [String] else { polls[id] = nil; ballots[id] = nil; return }
+        let new: DemoPoll = (options, sent["multiple"] as? Bool ?? false, sent["hide_totals"] as? Bool ?? false, .now + Double(sent["expires_in"] as? Int ?? 0))
+        if let old = polls[id], old.options != new.options || old.multiple != new.multiple { ballots[id] = nil }
+        // A post with this word gets a vote at once.
+        if polls[id] == nil, options.contains("Voted") { ballots[id] = ["x": [0]] }
+        polls[id] = new
+    }
+
+    private static func poll(_ id: String, _ me: String) -> String? {
+        guard let poll = polls[id] else { return nil }
+        let votes = ballots[id] ?? [:], ended = poll.end < .now, own = made.first { $0.id == id }?.json.replacing("\\/", with: "/").contains("/@\(me)/") == true
+        let options = poll.options.enumerated().map { n, title in
+            ["title": title, "votes_count": poll.hidden && !ended ? NSNull() : votes.values.count { $0.contains(n) } as Any]
+        }
+        var out: [String: Any] = ["id": id, "options": options, "multiple": poll.multiple, "expired": ended, "votes_count": votes.values.reduce(0) { $0 + $1.count },
+                                  "voters_count": votes.count, "expires_at": ISO8601DateFormatter().string(from: poll.end).replacing("Z", with: ".000Z")]
+        if !me.isEmpty { out["voted"] = own || votes[me] != nil; out["own_votes"] = votes[me] ?? [] }
+        return String(decoding: try! JSONSerialization.data(withJSONObject: out), as: UTF8.self)
+    }
+
+    private static func voted(_ one: (id: String, parent: String, json: String), _ me: String) -> String {
+        poll(one.id, me).map { one.json.dropLast() + #","poll":\#($0)}"# } ?? one.json
     }
 
     /// An edit, like Mastodon's: everything that isn't sent again is gone.
-    private static func change(_ id: String, _ body: String) -> String? {
+    private static func change(_ id: String, _ body: String, _ me: String) -> String? {
         guard let i = made.firstIndex(where: { $0.id == id }), let new = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
               var status = try? JSONSerialization.jsonObject(with: Data(made[i].json.utf8)) as? [String: Any] else { return nil }
         for one in new["media_attributes"] as? [[String: String]] ?? [] { alts[Int(one["id"]!.dropFirst())!] = one["description"]! }
@@ -185,7 +223,8 @@ nonisolated final class DemoServer: URLProtocol {
         status["media_attachments"] = attachments(new["media_ids"])
         status["edited_at"] = ISO8601DateFormatter().string(from: .now).replacing("Z", with: ".000Z")
         made[i].json = String(decoding: try! JSONSerialization.data(withJSONObject: status), as: UTF8.self)
-        return made[i].json
+        keep(new["poll"], id)
+        return voted(made[i], me)
     }
 
     private static func attachments(_ ids: Any?) -> [[String: Any]] {
@@ -213,7 +252,8 @@ nonisolated final class DemoServer: URLProtocol {
     private static func status(_ id: String, _ me: String) -> String? {
         let posts = ["101": ("dana@far.example", "A walk by the river #Photography", "public"), "102": ("carl", "Quiet morning at the desk.", "public"),
                      "103": ("dana@far.example", "Second post by Dana.", "public"), "104": ("carl", #"For followers only, and <a href=\"https://far.example/@dana\" class=\"u-url mention\">@<span>dana</span></a>."#, "private"),
-                     "99": ("carl", "Soup with a tall ladle.", "public"), "98": ("carl", "A post about marmalade.", "public")]
+                     "99": ("carl", "Soup with a tall ladle.", "public"), "98": ("carl", "A post about marmalade.", "public"),
+                     "97": ("carl", "What do you drink in the morning?", "public"), "96": ("dana@far.example", "Rivers or lakes?", "public")]
         let made300 = id.hasPrefix("3") && id.count == 3 ? ("dana@far.example", "River note \(id).", "public") : nil
         guard let (acct, text, visibility) = posts[id] ?? made300, !on.contains("\(me) mute \(acct)"), !on.contains("\(me) block \(acct)") else { return nil }
         func has(_ what: String) -> Bool { on.contains("\(me) \(what) \(id)") }
@@ -226,7 +266,8 @@ nonisolated final class DemoServer: URLProtocol {
         // 99 has a subject and a sensitive photo; 98 is left out by a filter of the account.
         let covered = id == "99" ? #""spoiler_text":"Dinner","sensitive":true,"# : id == "98" && !me.isEmpty ? #""filtered":[{"filter":{"title":"Marmalade","filter_action":"hide","context":["home","thread"]}}],"# : ""
         let link = acct.contains("@") ? "https://far.example/@dana/\(id)" : "https://\(host)/@\(acct)/\(id)"
-        return #"{"id":"\#(id)",\#(covered)"created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(id == "104" ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
+        let asked = poll(id, me).map { #""poll":\#($0),"# } ?? ""
+        return #"{"id":"\#(id)",\#(covered)\#(asked)"created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(id == "104" ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
     }
 }
 #endif

@@ -262,20 +262,6 @@ public struct LinkCard: Decodable, Sendable {
     enum CodingKeys: String, CodingKey { case url, title, providerName = "provider_name" }
 }
 
-/// A poll in a post, shown read-only.
-public struct Poll: Decodable, Sendable {
-    public struct Option: Decodable, Sendable {
-        public let title: String
-        /// nil when the server hides results until the poll ends.
-        public let votes: Int?
-        enum CodingKeys: String, CodingKey { case title, votes = "votes_count" }
-    }
-    public let options: [Option]
-    public let votes: Int
-    public let expired: Bool
-    enum CodingKeys: String, CodingKey { case options, votes = "votes_count", expired }
-}
-
 /// One of the reader's own server filters that a post matches (only when logged in).
 public struct FilterMatch: Decodable, Sendable {
     public let title: String

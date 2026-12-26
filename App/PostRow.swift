@@ -261,17 +261,7 @@ struct PostRow: View {
             .frame(maxWidth: 560, alignment: .leading)
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
         }
-        if let poll = status.poll {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(Array(poll.options.enumerated()), id: \.offset) { _, option in
-                    LabeledContent(option.title, value: option.votes.map { $0.formatted() } ?? "")
-                }
-                Text("\(poll.votes.formatted()) \(poll.votes == 1 ? "vote" : "votes")\(poll.expired ? " · Poll ended" : "")")
-                    .font(.app(.caption)).foregroundStyle(.secondary)
-            }
-            .font(.app(.subheadline))
-            .frame(maxWidth: 560)
-        }
+        if let poll = status.poll { PollView(post: post, read: poll) }
         if let card = status.card, !card.title.isEmpty, let url = URL(string: card.url), ["https", "http"].contains(url.scheme) {
             Link(destination: url) {
                 Label(card.title, systemImage: "link").font(.app(.subheadline)).lineLimit(2).multilineTextAlignment(.leading)
