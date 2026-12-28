@@ -511,6 +511,46 @@ import TrendsKit
     }
 }
 
+/// Views side by side at their own size; those that don't fit the width go on the next line (CY). A row
+/// wider than the screen would make the whole post that wide, cut off on both sides.
+struct WrappingRow: Layout {
+    var spacing: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let lines = lines(subviews, within: proposal.width ?? .infinity)
+        return CGSize(width: lines.map(\.width).max() ?? 0,
+                      height: lines.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, lines.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        // Half a point of slack: the width given back can be rounded.
+        for line in lines(subviews, within: bounds.width + 0.5) {
+            var x = bounds.minX
+            for (view, size) in line.views {
+                view.place(at: CGPoint(x: x, y: y + line.height / 2), anchor: .leading, proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += line.height + spacing
+        }
+    }
+
+    private struct Line { var views: [(LayoutSubview, CGSize)] = [], width: CGFloat = 0, height: CGFloat = 0 }
+
+    private func lines(_ subviews: Subviews, within width: CGFloat) -> [Line] {
+        var lines: [Line] = []
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if lines.isEmpty || lines[lines.count - 1].width + spacing + size.width > width { lines.append(Line()) }
+            let last = lines.count - 1
+            lines[last].width += (lines[last].views.isEmpty ? 0 : spacing) + size.width
+            lines[last].height = max(lines[last].height, size.height)
+            lines[last].views.append((view, size))
+        }
+        return lines
+    }
+}
+
 /// Reply, Boost, Favorite and "…" under a post. A tap uses the account named above the buttons; pressing
 /// and holding (the arrow on the Mac) picks another (BJ, BS).
 struct PostActionBar: View {
@@ -556,7 +596,7 @@ struct PostActionBar: View {
     }
 
     private func buttons(_ account: SavedAccount?) -> some View {
-        HStack(spacing: 10) {
+        WrappingRow(spacing: 10) {
             replyButton(account)
             button(.boost, account).disabled(!post.status.canBeBoosted)
             button(.favorite, account)
@@ -568,7 +608,7 @@ struct PostActionBar: View {
             .menuStyle(.button)
         }
         .buttonStyle(.bordered)
-        .fixedSize()
+        .layoutPriority(1)   // "As @…" beside them gets shorter first
     }
 
     @ViewBuilder private func button(_ kind: PostActions.Toggle, _ account: SavedAccount?) -> some View {
