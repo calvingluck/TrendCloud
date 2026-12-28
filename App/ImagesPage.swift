@@ -98,8 +98,11 @@ private struct WideImage: View {
     /// Its height on the page changed: scroll so that it lines up there (nil: only into view).
     let resized: (UnitPoint?) -> Void
     @State private var loaded: CGImage?
-    @State private var failed = false
+    @State private var problem: ImageLoader.Problem?
     @State private var tries = 0
+    @AppStorage(SourceChoice.key) private var always = false
+    private var allowed: Bool { SourceChoice.shared.allows(image, always: always) }
+    private struct Try: Equatable { var number: Int, allowed: Bool }
 
     @State private var zoom = Zoom()
     /// Its width as a part of the page's: less than 1 after pinching a tall photo smaller (user, 2026-12-25).
@@ -117,6 +120,17 @@ private struct WideImage: View {
     private var least: CGFloat { Resting.least(fullHeight: row.height / fit, page: page) / fit }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            picture
+            if loaded == nil, let problem {
+                SourceNote(problem: problem, sources: [image.source]) { SourceChoice.shared.allow([image]) }
+                    .padding(.horizontal)
+                    .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private var picture: some View {
         Group {
             if let loaded {
                 Image(decorative: loaded, scale: 1).resizable().scaledToFit()
@@ -141,7 +155,7 @@ private struct WideImage: View {
                 Rectangle().fill(.quaternary)
                     .aspectRatio(image.aspect ?? 4 / 3, contentMode: .fit)
                     .overlay {
-                        if failed { Button("Couldn't load the photo. Try Again") { tries += 1 } } else { ProgressView() }
+                        if problem != nil { Button("Couldn't load the photo. Try Again") { tries += 1 } } else { ProgressView() }
                     }
             }
         }
@@ -151,15 +165,20 @@ private struct WideImage: View {
         .onChange(of: zoom.isOn || pinching) { _, on in zooms(on) }
         .onChange(of: pinching) { _, on in if !on { pinchStart = nil; settle(zoom) } }
         .onChange(of: dragging) { _, on in if !on, dragStart != nil { dragStart = nil; if !pinching { settle(zoom) } } }
-        .task(id: tries) {
-            failed = false
+        .task(id: Try(number: tries, allowed: allowed)) {
+            guard loaded == nil else { return }
+            let source = allowed ? image.source : nil
+            problem = nil
             // Sharp when zoomed in: Mastodon keeps photos up to about 3,840 pixels wide.
-            var result = await ImageLoader.load(image.full, maxPixels: 4096)
+            var result = await ImageLoader.load(image.full, or: source, maxPixels: 4096)
             // Some servers no longer have the original of an old post, only the preview.
-            if result == nil, image.full != image.url, !Task.isCancelled { result = await ImageLoader.load(image.url, maxPixels: 4096) }
+            if result.image == nil, image.full != image.url, !Task.isCancelled {
+                let preview = await ImageLoader.load(image.url, maxPixels: 4096)
+                if preview.image != nil { result = preview }
+            }
             guard !Task.isCancelled else { return }
-            loaded = result
-            failed = result == nil
+            loaded = result.image
+            problem = result.problem
         }
     }
 

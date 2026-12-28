@@ -443,7 +443,7 @@ struct ComposeView: View {
         for one in status.media {
             guard let id = one.id, let link = one.image?.url else { continue }
             Task {
-                let preview = await ImageLoader.load(link, maxPixels: 300)
+                let preview = await ImageLoader.load(link, maxPixels: 300).image
                 if let i = photos.firstIndex(where: { $0.attached == id }) { photos[i].preview = preview }
             }
         }

@@ -25,10 +25,31 @@ struct WideVideo: View {
     @State private var looper: AVPlayerLooper?
     @State private var still: CGImage?
     @State private var failed = false
+    /// What the reader's server said instead of giving the video.
+    @State private var problem: ImageLoader.Problem?
+    /// Plays the video from the server it was posted on.
+    @State private var usesSource = false
+    @AppStorage(SourceChoice.key) private var always = false
+    private var allowed: Bool { SourceChoice.shared.allows(video, always: always) }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            film
+            if let problem, player == nil {
+                SourceNote(problem: problem, sources: [video.source]) {
+                    SourceChoice.shared.allow([video])
+                    usesSource = true
+                    play()
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private var film: some View {
         let shape = video.aspect ?? 16 / 9
-        ZStack {
+        return ZStack {
             Rectangle().fill(.black)
             if failed {
                 VStack(spacing: 10) {
@@ -57,12 +78,22 @@ struct WideVideo: View {
         .frame(maxWidth: maxHeight * shape)
         .frame(maxWidth: .infinity)
         .task {
-            if starts { play() } else if !video.lacksPreview { still = await ImageLoader.load(video.url, maxPixels: 2000) }
+            if starts { play() } else if !video.lacksPreview { still = await ImageLoader.load(video.url, or: allowed ? video.sourcePreview : nil, maxPixels: 2000).image }
         }
-        .task(id: player == nil) {
+        .task(id: player.map(ObjectIdentifier.init)) {
             // WebM and damaged files: say so instead of showing a black box.
             while let player, !Task.isCancelled {
-                if player.currentItem?.status == .failed { failed = true; self.player = nil; return }
+                if player.currentItem?.status == .failed {
+                    var said = await ImageLoader.problem(at: usesSource ? video.source ?? video.full : video.full)
+                    guard !Task.isCancelled else { return }
+                    if usesSource { said?.offersSource = false }
+                    let again = said != nil && !usesSource && allowed && video.source != nil
+                    problem = said
+                    failed = said == nil
+                    self.player = nil
+                    if again { usesSource = true; play() }
+                    return
+                }
                 if player.currentItem?.status == .readyToPlay { return }
                 try? await Task.sleep(for: .milliseconds(300))
             }
@@ -93,7 +124,7 @@ struct WideVideo: View {
         // The pretend server's videos: the player doesn't ask DemoServer.
         if AccountStore.isDemo, let path = UserDefaults.standard.string(forKey: "demoVideo") { return URL(filePath: path) }
         #endif
-        return video.full
+        return usesSource ? video.source ?? video.full : video.full
     }
 }
 

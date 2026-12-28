@@ -117,6 +117,9 @@ public struct MediaAttachment: Decodable, Sendable {
     public let description: String?  // alt text
     public let url: String?
     public let previewURL: String?
+    /// The file and its still picture on the author's own server, when they come from another one.
+    public private(set) var remoteURL: String? = nil
+    public private(set) var remotePreviewURL: String? = nil
     /// Width ÷ height, when the server gives it.
     public let aspect: Double?
     /// Length of a video in seconds, when the server gives it.
@@ -126,7 +129,7 @@ public struct MediaAttachment: Decodable, Sendable {
         self.type = type; self.description = description; self.url = url; self.previewURL = previewURL; self.aspect = aspect; self.seconds = seconds
     }
 
-    enum CodingKeys: String, CodingKey { case id, type, description, url, previewURL = "preview_url", meta }
+    enum CodingKeys: String, CodingKey { case id, type, description, url, previewURL = "preview_url", remoteURL = "remote_url", remotePreviewURL = "preview_remote_url", meta }
     private struct Meta: Decodable {
         struct Size: Decodable { let aspect: Double? }
         let small: Size?
@@ -144,6 +147,8 @@ public struct MediaAttachment: Decodable, Sendable {
         description = try c.decodeIfPresent(String.self, forKey: .description)
         url = try c.decodeIfPresent(String.self, forKey: .url)
         previewURL = try c.decodeIfPresent(String.self, forKey: .previewURL)
+        remoteURL = try? c.decodeIfPresent(String.self, forKey: .remoteURL)
+        remotePreviewURL = try? c.decodeIfPresent(String.self, forKey: .remotePreviewURL)
         // Optional extra: odd metadata must not lose the attachment.
         let meta = try? c.decodeIfPresent(Meta.self, forKey: .meta)
         aspect = (meta?.small?.aspect ?? meta?.original?.aspect).flatMap { $0 > 0 ? $0 : nil }
@@ -157,11 +162,14 @@ public struct MediaAttachment: Decodable, Sendable {
         switch type {
         case "image":
             guard let s = previewURL ?? url, let link = Self.link(s) else { return nil }
-            return PostImage(url: link, full: original ?? link, alt: description, aspect: aspect)
+            let source = Self.link(remoteURL)
+            return PostImage(url: link, full: original ?? link, alt: description, aspect: aspect,
+                             source: source, sourcePreview: Self.link(remotePreviewURL) ?? source)
         case "video", "gifv":
             guard let original else { return nil }
             return PostImage(url: Self.link(previewURL) ?? original, full: original, alt: description, aspect: aspect,
-                             video: PostVideo(loops: type == "gifv", seconds: seconds))
+                             video: PostVideo(loops: type == "gifv", seconds: seconds),
+                             source: Self.link(remoteURL), sourcePreview: Self.link(remotePreviewURL))
         default: return nil
         }
     }
@@ -184,6 +192,10 @@ public struct PostImage: Sendable, Hashable {
     public let alt: String?
     public let aspect: Double?
     public var video: PostVideo?
+    /// The same file on the author's own server, and the picture there to show in a list (for a photo without
+    /// a preview the photo itself). For when the reader's server doesn't give its copy.
+    public var source: URL?
+    public var sourcePreview: URL?
 
     /// A video the server gives no still picture for.
     public var lacksPreview: Bool { video != nil && url == full }

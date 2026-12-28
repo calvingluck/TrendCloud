@@ -36,6 +36,13 @@ nonisolated final class DemoServer: URLProtocol {
             client?.urlProtocolDidFinishLoading(self)
             return
         }
+        // Like Mastodon after 30 photos it had deleted its copies of.
+        if path.hasPrefix("/media_proxy/") || path == "/video.mp4" {
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: path == "/video.mp4" ? 200 : 429, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"error":"Too many requests"}"#.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         if request.httpMethod == "DELETE" { print("DEMO", me, "DELETE", path); Self.lock.withLock { Self.made.removeAll { $0.id == url.lastPathComponent } } }
         let answer = Self.lock.withLock { url.host() != Self.host ? Self.elsewhere(url) : request.httpMethod == "DELETE" ? "{}" : request.httpMethod == "PUT" ? Self.change(url.lastPathComponent, body, me) : Self.answer(path, me: me, query: url.query() ?? "", body: body) }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: Self.link(url))!,
@@ -313,7 +320,11 @@ nonisolated final class DemoServer: URLProtocol {
         }
         // Plays the file given with `-demoVideo <path>`.
         let film = #"{"type":"video","url":"https://\#(host)/video.mp4","preview_url":"https://\#(host)/img/640x360.png","description":"Waves on a beach.","meta":{"original":{"duration":12.4},"small":{"aspect":1.7778}}}"#
-        let media = id == "102" ? [image(1600, 900, #""A desk by the window with a cup of tea.""#), image(900, 1600, "null"), image(1200, 1200, #""A cat asleep on the keyboard.""#)] : id == "103" ? [film] : id == "99" ? [image(600, 2400, #""A very tall ladle.""#)] : []
+        // 90's photos: the first is only left on the author's own server, the second nowhere.
+        func cleared(_ n: Int, _ remote: String) -> String {
+            #"{"type":"image","url":"https://\#(host)/media_proxy/\#(n)/original","preview_url":"https://\#(host)/media_proxy/\#(n)/small","remote_url":\#(remote),"description":"Old bridge \#(n)","meta":{"small":{"aspect":1.5}}}"#
+        }
+        let media = id == "90" ? [cleared(1, #""https://far.example/img/1200x800.png""#), cleared(2, "null")] : id == "102" ? [image(1600, 900, #""A desk by the window with a cup of tea.""#), image(900, 1600, "null"), image(1200, 1200, #""A cat asleep on the keyboard.""#)] : id == "103" ? [film] : id == "99" ? [image(600, 2400, #""A very tall ladle.""#)] : []
         // 99 has a subject and a sensitive photo; 98 is left out by a filter of the account.
         let covered = id == "99" ? #""spoiler_text":"Dinner","sensitive":true,"# : id == "98" && !me.isEmpty ? #""filtered":[{"filter":{"title":"Marmalade","filter_action":"hide","context":["home","thread"]}}],"# : ""
         let link = acct.contains("@") ? "https://far.example/@dana/\(id)" : "https://\(host)/@\(acct)/\(id)"

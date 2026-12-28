@@ -14,6 +14,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var platforms = TrendStore.serverPlatforms
+    @AppStorage(SourceChoice.key) private var loadsFromSource = false
     @AppStorage("blockUnreviewedTags", store: group) private var blockUnreviewedTags = false
     @AppStorage("lemmyOn", store: group) private var lemmyOn = false
     @AppStorage("lemmyServer", store: group) private var lemmyServer = LemmyClient.defaultServer
@@ -165,6 +166,14 @@ struct SettingsView: View {
                         }
                 }
                 #endif
+
+                Section {
+                    Toggle("Load automatically from the original server", isOn: $loadsFromSource)
+                } header: {
+                    Text("Photos and videos your server doesn't have")
+                } footer: {
+                    Text("Your server deletes its copies of older posts' photos and videos after a while, and can refuse to fetch them again. With this on, Trend Cloud then loads them from the server they were posted on, without asking. Privacy Warning: \(SourceChoice.warning)")
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Settings")

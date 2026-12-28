@@ -58,3 +58,16 @@ private func line(_ e: ActivityEntry) -> String { String(e.line(reader: "me").ch
 @Test func loginAsksForNotificationsAndFavorites() {
     #expect(["read:notifications", "read:favourites"].allSatisfy(MastodonLogin.scopes.contains))
 }
+
+/// Mastodon gives "/media_proxy/" addresses for photos it no longer keeps, and only 30 of them in 10 minutes.
+@Test func photosKnowTheirOriginalAddress() throws {
+    func image(_ json: String) throws -> PostImage? { try JSONDecoder().decode(MediaAttachment.self, from: Data(json.utf8)).image }
+    let photo = try image(#"{"type":"image","url":"https://a.example/media_proxy/1/original","preview_url":"https://a.example/media_proxy/1/small","remote_url":"https://b.example/1.jpg","preview_remote_url":null}"#)
+    #expect(photo?.url.absoluteString == "https://a.example/media_proxy/1/small")
+    #expect(photo?.source?.absoluteString == "https://b.example/1.jpg" && photo?.sourcePreview == photo?.source)
+    // A video's still picture is never the whole video.
+    let film = try image(#"{"type":"video","url":"https://a.example/media_proxy/2/original","preview_url":"https://a.example/media_proxy/2/small","remote_url":"https://b.example/2.mp4"}"#)
+    #expect(film?.source?.absoluteString == "https://b.example/2.mp4" && film?.sourcePreview == nil)
+    // Own photos have none, and only https counts.
+    #expect(try image(#"{"type":"image","url":"https://a.example/3.jpg","remote_url":"http://b.example/3.jpg"}"#)?.source == nil)
+}
