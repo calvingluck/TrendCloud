@@ -15,11 +15,12 @@ struct SourcesView: View {
 
     var body: some View {
         List {
+            if !accounts.toLogInAgain.isEmpty { again }
             ForEach(servers, id: \.self) { host in
                 Section {
                     if platforms[host] != .misskey {
                         NavigationLink(value: FeedRef(host: host)) {
-                            Label("Local timeline", systemImage: "person.3").rowLabel()
+                            Label("Local timeline", systemImage: "person.3").rowLabel().opensMore()
                         }
                         .accessibilityLabel("Local timeline, \(host)")
                     }
@@ -57,7 +58,7 @@ struct SourcesView: View {
                 }
             }
             Section {
-                NavigationLink(CloudSpeech.addServer + "…") {
+                NavigationLink {
                     AddServerView { host, platform in
                         guard !servers.contains(host) else { return }
                         servers.append(host)
@@ -65,8 +66,8 @@ struct SourcesView: View {
                         TrendStore.servers = servers
                         TrendStore.serverPlatforms = platforms
                     }
-                }
-                NavigationLink("Browse Servers", value: BrowseServersRef())
+                } label: { Text(CloudSpeech.addServer + "…").opensMore() }
+                NavigationLink(value: BrowseServersRef()) { Text("Browse Servers").opensMore() }
             } footer: {
                 Text("Trends are merged from the servers that are counted. The others are still asked for posts and for who shared a headline when the counted ones can't say.")
             }
@@ -103,12 +104,30 @@ struct SourcesView: View {
         if platforms != TrendStore.serverPlatforms { platforms = TrendStore.serverPlatforms }
     }
 
+    /// After an update that needs new permissions (CQ).
+    private var again: some View {
+        Section {
+            ForEach(accounts.toLogInAgain, id: \.self) { id in
+                let host = String(id.split(separator: "@").last ?? "")
+                Button { Task { await logIn(host) } } label: {
+                    Label(accounts.loggingIn == host ? "Logging in…" : "Log in as @\(id)", systemImage: "person.badge.plus")
+                }
+                .disabled(accounts.loggingIn != nil)
+            }
+            Button("Hide This") { accounts.forgetOldLogins() }
+        } header: {
+            Text("Log in again").font(.app(.headline)).textCase(nil).foregroundStyle(.primary)
+        } footer: {
+            Text("Notifications, mentions, boosts and favorites need permissions your logins didn't have, so this update logged them out.")
+        }
+    }
+
     private func accountRow(_ account: SavedAccount) -> some View {
-        NavigationLink(value: FeedRef(host: account.host, account: account.id)) {
+        NavigationLink(value: AccountRef(id: account.id)) {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("@" + account.username)
-                    Text("Home feed").font(.app(.caption)).foregroundStyle(.secondary)
+                    Text(account.name).font(.app(.caption)).foregroundStyle(.secondary)
                 }
             } icon: {
                 AsyncImage(url: account.avatar.flatMap(URL.init)) { $0.resizable().scaledToFill() } placeholder: {
@@ -117,8 +136,9 @@ struct SourcesView: View {
                 .frame(width: 28, height: 28)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             }
+            .opensMore()
         }
-        .accessibilityLabel("Home feed, \(account.handle)")
+        .accessibilityLabel("Account \(account.handle)")
         .swipeActions(edge: .trailing) { logOutButton(account) }
         .contextMenu { logOutButton(account) }
         .accessibilityAction(named: "Log out") { accounts.logOut(account) }

@@ -18,6 +18,7 @@ struct TrendCloudApp: App {
         }
         #endif
         FeedPositions.shared.start()
+        AccountStore.shared.endOldLogins()
         #if os(iOS)
         WatchLink.shared.activate()
         #endif
@@ -64,11 +65,13 @@ private struct PostWindow: View {
                 .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) }
                 .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }
                 .navigationDestination(for: Person.self) { ProfileView(person: $0) }
+                .navigationDestination(for: PeopleRef.self) { PeopleView(ref: $0) }
         }
             .environment(\.openPost, OpenPostAction { openWindow(value: $0) })
             .environment(\.openTag, OpenTagAction { path.append($0) })
         .environment(\.openImages, OpenImagesAction { path.append($0) })
         .environment(\.openPerson, OpenPersonAction { path.append($0) })
+        .environment(\.openPeople, OpenPeopleAction { path.append($0) })
             .postActions(actions)
             .followsTextSize()
             .frame(minWidth: 360, minHeight: 300)
@@ -150,6 +153,9 @@ struct ContentView: View {
             .navigationDestination(for: TagRef.self) { HashtagPage(tag: $0) { hide($0) } }
             .navigationDestination(for: ImagesRef.self) { ImagesPage(ref: $0) }
             .navigationDestination(for: Person.self) { ProfileView(person: $0) }
+            .navigationDestination(for: PeopleRef.self) { PeopleView(ref: $0) }
+            .navigationDestination(for: AccountRef.self) { AccountPage(ref: $0) }
+            .navigationDestination(for: ActivityRef.self) { ActivityView(ref: $0).id($0) }
             .safeAreaInset(edge: .bottom) {
                 if let item = justHidden { undoBanner(item) }
             }
@@ -172,6 +178,7 @@ struct ContentView: View {
         .environment(\.openTag, OpenTagAction { path.append($0) })
         .environment(\.openImages, OpenImagesAction { path.append($0) })
         .environment(\.openPerson, OpenPersonAction { path.append($0) })
+        .environment(\.openPeople, OpenPeopleAction { path.append($0) })
         .postActions(actions)
         .followsTextSize()
         .task {
@@ -190,6 +197,11 @@ struct ContentView: View {
             // `-openHome anna@demo.example` an account's home feed (with `-demo YES`: DemoServer).
             if let account = UserDefaults.standard.string(forKey: "openHome"), let host = account.split(separator: "@").last {
                 path.append(FeedRef(host: String(host), account: account))
+            }
+            // `-openAccount anna@demo.example` an account's page, with `-openActivity notifications` one of its feeds.
+            if let account = AccountStore.shared.accounts.first(where: { $0.id == UserDefaults.standard.string(forKey: "openAccount") }) {
+                path.append(AccountRef(id: account.id))
+                if let kind = UserDefaults.standard.string(forKey: "openActivity").flatMap(ActivityRef.Kind.init) { path.append(ActivityRef(account: account, kind: kind)) }
             }
             if let post = UserDefaults.standard.string(forKey: "openPost")?.split(separator: "/"), post.count == 2 {
                 openPost.open(PostRef(host: String(post[0]), id: String(post[1])))

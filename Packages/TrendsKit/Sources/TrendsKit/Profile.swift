@@ -88,12 +88,14 @@ public struct Profile: Decodable, Sendable {
     public let locked: Bool
     /// The author's description of the picture.
     public let avatarAlt: String?
+    /// They keep their followers and whom they follow to themselves; nil when the server doesn't say.
+    public let hidesPeople: Bool?
     /// Where they moved to.
     public let moved: Account?
 
     enum CodingKeys: String, CodingKey {
         case fields, posts = "statuses_count", following = "following_count", followers = "followers_count", locked, moved
-        case avatarAlt = "avatar_description"
+        case avatarAlt = "avatar_description", hidesPeople = "hide_collections"
     }
     public init(from decoder: Decoder) throws {
         account = try Account(from: decoder)
@@ -105,6 +107,7 @@ public struct Profile: Decodable, Sendable {
         followers = (try? c.decodeIfPresent(Int.self, forKey: .followers)) ?? 0
         locked = (try? c.decodeIfPresent(Bool.self, forKey: .locked)) ?? false
         avatarAlt = (try? c.decodeIfPresent(String.self, forKey: .avatarAlt)).flatMap { $0.isEmpty ? nil : $0 }
+        hidesPeople = try? c.decodeIfPresent(Bool.self, forKey: .hidesPeople)
         moved = try? c.decodeIfPresent(Account.self, forKey: .moved)
     }
 

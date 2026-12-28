@@ -7,7 +7,7 @@ public struct MastodonLogin: Sendable {
     /// Only what the app uses or has planned (BR): reading feeds, filters and relationships; replies with
     /// images, boosts, favorites, follows, mutes, blocks and reports.
     public static let scopes = [
-        "read:accounts", "read:filters", "read:follows", "read:search", "read:statuses",
+        "read:accounts", "read:favourites", "read:filters", "read:follows", "read:notifications", "read:search", "read:statuses",
         "write:blocks", "write:favourites", "write:follows", "write:media", "write:mutes", "write:reports", "write:statuses",
     ].joined(separator: " ")
     public static let callbackScheme = "trendcloud"

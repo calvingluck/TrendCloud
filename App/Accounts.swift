@@ -139,6 +139,7 @@ struct SavedAccount: Codable, Identifiable, Hashable {
         try save(Secret(token: token, keys: login.keys), for: account.id)
         if let i = accounts.firstIndex(where: { $0.id == account.id }) { accounts[i] = account } else { accounts.append(account) }
         saveList()
+        forgetOldLogins(account.id)
         return account
     }
 
@@ -157,6 +158,39 @@ struct SavedAccount: Codable, Identifiable, Hashable {
     private func saveList() {
         guard !Self.isDemo else { return }
         UserDefaults.standard.set(try? JSONEncoder().encode(accounts), forKey: Self.listKey)
+    }
+
+    // MARK: Logins without the newer permissions
+
+    /// 2: reads notifications and favorites (2026-12-27).
+    private static let loginVersion = 2
+    private static let againKey = "logInAgain"
+    /// Accounts an update logged out, until they're logged in again ("calvin@gluck.cc").
+    private(set) var toLogInAgain = UserDefaults.standard.stringArray(forKey: "logInAgain") ?? []
+
+    /// At launch, once: logs out accounts whose login is older than the permissions the app needs now (CQ). Their
+    /// reading positions, and the people they muted or blocked, stay for the next login.
+    func endOldLogins() {
+        let store = UserDefaults.standard
+        guard !Self.isDemo, store.integer(forKey: "loginVersion") < Self.loginVersion else { return }
+        toLogInAgain = accounts.map(\.id)
+        store.set(toLogInAgain, forKey: Self.againKey)
+        let old = accounts
+        accounts = []
+        saveList()
+        for account in old {
+            if let secret = secret(account.id) {
+                Task { try? await MastodonLogin.revoke(host: account.host, keys: secret.keys, token: secret.token) }
+            }
+            secrets[account.id] = nil
+            SecItemDelete(Self.query(account.id) as CFDictionary)
+        }
+        store.set(Self.loginVersion, forKey: "loginVersion")
+    }
+
+    func forgetOldLogins(_ id: String? = nil) {
+        toLogInAgain.removeAll { id == nil || $0 == id }
+        UserDefaults.standard.set(toLogInAgain, forKey: Self.againKey)
     }
 
     // MARK: Keychain

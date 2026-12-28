@@ -38,15 +38,51 @@ nonisolated final class DemoServer: URLProtocol {
         }
         if request.httpMethod == "DELETE" { print("DEMO", me, "DELETE", path); Self.lock.withLock { Self.made.removeAll { $0.id == url.lastPathComponent } } }
         let answer = Self.lock.withLock { url.host() != Self.host ? Self.elsewhere(url) : request.httpMethod == "DELETE" ? "{}" : request.httpMethod == "PUT" ? Self.change(url.lastPathComponent, body, me) : Self.answer(path, me: me, query: url.query() ?? "", body: body) }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!,
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: Self.link(url))!,
                             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((answer ?? "{}").utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 
+    /// Lists that go on: the next page starts where the header says.
+    private static func link(_ url: URL) -> [String: String]? {
+        let next: String? = url.query()?.contains("max_id") == true ? nil
+            : url.path().hasSuffix("/notifications") ? "500" : url.host() == "far.example" && url.path().hasSuffix("/followers") ? "7" : nil
+        return next.map { ["Link": "<https://\(url.host()!)\(url.path())?max_id=\($0)>; rel=\"next\""] }
+    }
+
+    /// What happened to anna's posts, newest first; "types[]" picks kinds.
+    private static func notifications(_ query: String, _ me: String) -> String {
+        guard me == "anna" else { return "[]" }
+        let asked = (query.removingPercentEncoding ?? "").split(separator: "&").filter { $0.hasPrefix("types[]=") }.map { String($0.dropFirst(8)) }
+        let later = query.contains("max_id")
+        let first: [(String, String, String?)] = [
+            ("follow_request", "carl", nil), ("mention", "ben", "92"), ("reblog", "dana@far.example", "90"), ("favourite", "ben", "90"), ("reblog", "ben", "90"),
+            ("follow", "dana@far.example", nil), ("follow", "ben", nil), ("follow", "carl", nil), ("poll", "carl", "97"), ("quote", "dana@far.example", "101"),
+            ("severed_relationships", "anna", nil), ("something_new", "anna", nil)]
+        let list = later ? [("reblog", "carl", "90"), ("mention", "dana@far.example", "93")] : first
+        return "[" + list.enumerated().filter { asked.isEmpty || asked.contains($0.element.0) }.map { n, one in
+            let date = ISO8601DateFormatter().string(from: began - Double(n * 60 + (later ? 90000 : 60))).replacing("Z", with: ".000Z")
+            let more = one.2.flatMap { status($0, me) }.map { #","status":\#($0)"# } ?? (one.0 == "severed_relationships" ? #","event":{"id":"1","type":"domain_block","target_name":"bad.example"}"# : "")
+            return #"{"id":"\#((later ? 400 : 600) - n)","type":"\#(one.0)","created_at":"\#(date)","account":\#(profile(one.1)!)\#(more)}"#
+        }.joined(separator: ",") + "]"
+    }
+
+    /// far.example shows who follows Dana, but not whom Dana follows.
+    private static func far(_ url: URL) -> String? {
+        func one(_ name: String) -> String { #"{"id":"far-\#(name)","acct":"\#(name)","display_name":"\#(name.capitalized)","url":"https://far.example/@\#(name)","followers_count":789,"following_count":56}"# }
+        switch url.path() {
+        case "/api/v1/accounts/lookup": return one("dana")
+        case "/api/v1/accounts/far-eva": return one("eva")
+        case "/api/v1/accounts/far-dana/followers": return "[" + (url.query()?.contains("max_id") == true ? ["gus"] : ["eva", "fay"]).map(one).joined(separator: ",") + "]"
+        default: return nil
+        }
+    }
+
     /// joinmastodon.org's list with three servers: demo.example, one without trends, one in German.
     private static func elsewhere(_ url: URL) -> String? {
         if url.host() == "quiet.example" { return "[]" }
+        if url.host() == "far.example" { return far(url) }
         // friend.example runs Friendica: a titled post, and trends that only cover the last 24 hours.
         if url.host() == "friend.example" {
             let history = #""history":[{"day":"\#(Int(Date.now.timeIntervalSince1970))","uses":"9","accounts":"8"}]"#
@@ -91,8 +127,20 @@ nonisolated final class DemoServer: URLProtocol {
         if path == "/api/v1/trends/links" { return #"[{"url":"https://news.example/river","title":"River festival opens","provider_name":"Example News","history":[{"day":"1798156800","uses":"8","accounts":"7"}]}]"# }
         if path == "/api/v1/followed_tags" { return #"[{"name":"photography"},{"name":"rivers"}]"# }
         if path == "/api/v1/accounts/verify_credentials" { return #"{"id":"\#(me)","acct":"\#(me)","source":{"privacy":"\#(me == "ben" ? "private" : "public")"}}"# }
+        if path == "/api/v1/notifications" { return notifications(query, me) }
+        if path == "/api/v1/favourites" { return "[\(status("102", me)!)]" }
+        if path.hasPrefix("/api/v1/follow_requests/") { return "{}" }
         let parts = path.split(separator: "/").map(String.init)
         switch parts.dropFirst(2).first {
+        case "accounts" where parts.last == "following": return "[\(profile("carl")!)]"
+        case "accounts" where parts.last == "followers": return "[]"
+        // anna's own posts to look through: 91 and 88 mention Dana, 89 nobody.
+        case "accounts" where parts.last == "statuses" && query.contains("exclude_reblogs") && me == "anna":
+            let from = query.split(separator: "&").first { $0.hasPrefix("max_id=") }.flatMap { Int($0.dropFirst(7)) } ?? 99
+            return "[" + (["91", "89", "88"].first { Int($0)! < from }.flatMap { status($0, me) } ?? "") + "]"
+        case "accounts" where parts.last == "statuses" && query.contains("exclude_replies") && !query.contains("limit=20") && me == "anna":
+            return query.contains("max_id") ? "[]" : #"[{"id":"95","created_at":"2026-12-24T11:00:00.000Z","content":"","account":\#(profile("anna")!),"reblog":\#(status("101", me)!)},\#(status("90", me)!)]"#
+        case "statuses" where parts.last == "reblogged_by": return "[" + ["dana@far.example", "ben", "carl"].compactMap(profile).joined(separator: ",") + "]"
         case "timelines" where query.contains("local=true"):
             let items = Dictionary(uniqueKeysWithValues: query.split(separator: "&").map { $0.split(separator: "=") }.filter { $0.count == 2 }.map { ($0[0], $0[1]) })
             // `-laterPosts 10`: three more posts, 10 seconds after the first request.
@@ -246,14 +294,17 @@ nonisolated final class DemoServer: URLProtocol {
         let mention = #"<a href=\"https://\#(host)/@carl\" class=\"u-url mention\">@<span>carl</span></a>"#
         let bio = far ? #"<p>Photos of rivers. Often with \#(mention). <a href=\"https://far.example/tags/photography\" class=\"mention hashtag\">#<span>Photography</span></a></p>"# : ""
         let fields = far ? #"{"name":"Website","value":"<a href=\"https://dana.example\">dana.example</a>","verified_at":"2026-12-23T07:52:19.496+00:00"},{"name":"Lives in","value":"Rivertown","verified_at":null}"# : ""
-        return #"{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(name.capitalized)","url":"https://\#(far ? "far.example" : host)/@\#(name)","avatar_static":"https://\#(host)/img/400x400.png","avatar_description":"Colored stripes","note":"\#(bio)","fields":[\#(fields)],"locked":\#(name == "carl"),"statuses_count":1234,"following_count":56,"followers_count":\#(name == "carl" ? 1 : 789)}"#
+        return #"{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(name.capitalized)","url":"https://\#(far ? "far.example" : host)/@\#(name)","avatar_static":"https://\#(host)/img/400x400.png","avatar_description":"Colored stripes","note":"\#(bio)","fields":[\#(fields)],"locked":\#(name == "carl"),"hide_collections":\#(name == "carl"),"statuses_count":1234,"following_count":56,"followers_count":\#(name == "carl" ? 1 : 789)}"#
     }
 
     private static func status(_ id: String, _ me: String) -> String? {
         let posts = ["101": ("dana@far.example", "A walk by the river #Photography", "public"), "102": ("carl", "Quiet morning at the desk.", "public"),
                      "103": ("dana@far.example", "Second post by Dana.", "public"), "104": ("carl", #"For followers only, and <a href=\"https://far.example/@dana\" class=\"u-url mention\">@<span>dana</span></a>."#, "private"),
                      "99": ("carl", "Soup with a tall ladle.", "public"), "98": ("carl", "A post about marmalade.", "public"),
-                     "97": ("carl", "What do you drink in the morning?", "public"), "96": ("dana@far.example", "Rivers or lakes?", "public")]
+                     "97": ("carl", "What do you drink in the morning?", "public"), "96": ("dana@far.example", "Rivers or lakes?", "public"),
+                     "93": ("dana@far.example", "Hello @anna, see you at the river.", "public"), "92": ("ben", "@anna A quiet word with you.", "direct"),
+                     "91": ("anna", "Walking with @dana today.", "public"), "90": ("anna", "My photo of the old bridge.", "public"),
+                     "89": ("anna", "Just me and the rain.", "public"), "88": ("anna", "Thanks for the map, @dana.", "public")]
         let made300 = id.hasPrefix("3") && id.count == 3 ? ("dana@far.example", "River note \(id).", "public") : nil
         guard let (acct, text, visibility) = posts[id] ?? made300, !on.contains("\(me) mute \(acct)"), !on.contains("\(me) block \(acct)") else { return nil }
         func has(_ what: String) -> Bool { on.contains("\(me) \(what) \(id)") }
@@ -267,7 +318,7 @@ nonisolated final class DemoServer: URLProtocol {
         let covered = id == "99" ? #""spoiler_text":"Dinner","sensitive":true,"# : id == "98" && !me.isEmpty ? #""filtered":[{"filter":{"title":"Marmalade","filter_action":"hide","context":["home","thread"]}}],"# : ""
         let link = acct.contains("@") ? "https://far.example/@dana/\(id)" : "https://\(host)/@\(acct)/\(id)"
         let asked = poll(id, me).map { #""poll":\#($0),"# } ?? ""
-        return #"{"id":"\#(id)",\#(covered)\#(asked)"created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(id == "104" ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
+        return #"{"id":"\#(id)",\#(covered)\#(asked)"created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(["92", "93"].contains(id) ? #"{"id":"anna","acct":"anna","url":"https://\#(host)/@anna"}"# : ["104", "91", "88"].contains(id) ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(made.count { $0.parent == id }),"reblogs_count":\#(has("reblog") ? 6 : 5),"favourites_count":\#(has("favourite") ? 3 : 2),"reblogged":\#(has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
     }
 }
 #endif

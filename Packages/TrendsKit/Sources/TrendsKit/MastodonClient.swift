@@ -174,20 +174,34 @@ public actor MastodonClient {
     }
 
     func get<T: Decodable>(_ path: String, items: [URLQueryItem]) async throws -> T {
+        try await fetch(address(path, items))
+    }
+
+    /// With the answer's Link header, which says where the next page starts.
+    func getWithLink<T: Decodable>(_ path: String, items: [URLQueryItem]) async throws -> (T, String?) {
+        let (data, http) = try await load(address(path, items))
+        return (try MastodonJSON.decoder().decode(T.self, from: data), http?.value(forHTTPHeaderField: "Link"))
+    }
+
+    private func address(_ path: String, _ items: [URLQueryItem]) throws -> URL {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = host
         parts.path = path
         if !items.isEmpty { parts.queryItems = items }
         guard let url = parts.url else { throw ClientError.badURL }
-        return try await fetch(url)
+        return url
     }
 
     /// `body` and its content type: sends it with POST (or `method`) instead of reading.
     /// `file`: sends that instead, telling how much has gone out.
     private func fetch<T: Decodable>(_ url: URL, method: String = "GET", body: (Data, String)? = nil, file: (URL, @Sendable (Double) -> Void)? = nil,
                                      headers: [String: String] = [:]) async throws -> T {
+        try MastodonJSON.decoder().decode(T.self, from: try await load(url, method: method, body: body, file: file, headers: headers).0)
+    }
 
+    private func load(_ url: URL, method: String = "GET", body: (Data, String)? = nil, file: (URL, @Sendable (Double) -> Void)? = nil,
+                      headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse?) {
         // Requests asked for together go out one by one: each checks again after waiting, and a
         // cancelled one (scrolled away) doesn't hold up the others.
         while let next = lastRequest.map({ $0 + minimumSpacing }), next > .now {
@@ -223,7 +237,7 @@ public actor MastodonClient {
         if let remaining = http?.value(forHTTPHeaderField: "X-RateLimit-Remaining").flatMap(Int.init), remaining < 30 {
             minimumSpacing = .seconds(5)
         }
-        return try MastodonJSON.decoder().decode(T.self, from: data)
+        return (data, http)
     }
 }
 

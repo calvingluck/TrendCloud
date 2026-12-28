@@ -79,7 +79,7 @@ public struct TrendLink: Decodable, Sendable {
     }
 }
 
-public struct Account: Decodable, Sendable {
+public struct Account: Decodable, Sendable, Hashable {
     public let id: String
     public let acct: String
     public let bot: Bool?
@@ -500,7 +500,7 @@ enum PostText {
     }
 
     /// People open inside the app too: "@anna" → trendcloud://person?url=https://….
-    private static func person(_ profile: URL) -> URL? {
+    static func person(_ profile: URL) -> URL? {
         URL(string: "trendcloud://person")?.appending(queryItems: [URLQueryItem(name: "url", value: profile.absoluteString)])
     }
 

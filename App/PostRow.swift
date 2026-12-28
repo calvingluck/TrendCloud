@@ -216,6 +216,9 @@ struct PostRow: View {
                 .modifier(NameButton(on: full) { openPerson.open(post.person) })
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("post")) } action: { nameArea = $0 }
+            if status.visibility == "direct" {
+                Label("Private mention", systemImage: "envelope").font(.app(.caption)).foregroundStyle(.secondary)
+            }
             if status.isReply {
                 Label(CloudSpeech.replyLine(post.repliedTo), systemImage: "arrowshape.turn.up.left")
                     .font(.app(.caption)).foregroundStyle(.secondary)

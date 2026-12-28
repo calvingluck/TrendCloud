@@ -8,7 +8,7 @@ struct FeedRef: Hashable {
     /// "calvin@gluck.cc" for a home feed.
     var account: String?
 
-    var title: String { account == nil ? "Local timeline" : "Home" }
+    var title: String { account == nil ? "Local timeline" : "Timeline" }
     var subtitle: String { account.map { "@" + $0 } ?? host }
     /// Mastodon's name for where a filter applies.
     var context: String { account == nil ? "public" : "home" }

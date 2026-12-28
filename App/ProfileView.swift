@@ -110,6 +110,8 @@ struct ProfileView: View {
         List {
             if let profile = model.profile {
                 header(profile).padding(.vertical, 6)
+                people("\(profile.following.formatted()) following", "Following", .following(by: profile.account.id), profile, profile.following)
+                people(count(profile.followers, "follower"), "Followers", .followers(of: profile.account.id), profile, profile.followers)
                 if !model.pinned.isEmpty {
                     Section("Pinned") { ForEach(model.pinned, id: \.id) { row($0) } }
                 }
@@ -206,7 +208,7 @@ struct ProfileView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text("\(count(p.posts, "post")) · \(p.following.formatted()) following · \(count(p.followers, "follower"))")
+            Text(count(p.posts, "post"))
                 .font(.app(.subheadline)).foregroundStyle(.secondary)
             FollowButton(person: person, locked: p.locked)
             standing
@@ -219,6 +221,12 @@ struct ProfileView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func people(_ text: String, _ title: String, _ list: PeopleList, _ p: Profile, _ count: Int) -> some View {
+        NavigationLink(value: PeopleRef(title: title, person: person, list: list, name: p.account.name, hidden: p.hidesPeople == true, count: count)) {
+            Text(text).opensMore()
+        }
     }
 
     private func count(_ n: Int, _ noun: String) -> String { "\(n.formatted()) \(noun)\(n == 1 ? "" : "s")" }
