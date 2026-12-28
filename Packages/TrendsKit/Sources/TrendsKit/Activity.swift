@@ -72,6 +72,8 @@ public struct ActivityEntry: Sendable, Identifiable {
     public let notification: ServerNotification
     /// Everyone loaded so far, newest first.
     public private(set) var people: [Account]
+    /// Every notification in it.
+    public private(set) var ids: [String]
     public var kind: ServerNotification.Kind { notification.kind }
     public var date: Date { notification.date }
     public var status: Status? { notification.status }
@@ -86,10 +88,11 @@ public struct ActivityEntry: Sendable, Identifiable {
             default: one.id
             }
             if let i = places[key] {
+                out[i].ids.append(one.id)
                 if let who = one.account, !out[i].people.contains(where: { $0.id == who.id }) { out[i].people.append(who) }
             } else {
                 places[key] = out.count
-                out.append(ActivityEntry(id: key, notification: one, people: one.account.map { [$0] } ?? []))
+                out.append(ActivityEntry(id: key, notification: one, people: one.account.map { [$0] } ?? [], ids: [one.id]))
             }
         }
         return out

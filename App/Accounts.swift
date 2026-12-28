@@ -150,6 +150,7 @@ struct SavedAccount: Codable, Identifiable, Hashable {
         secrets[account.id] = nil
         SecItemDelete(Self.query(account.id) as CFDictionary)
         PostStates.shared.forget(account: account.id)
+        Unread.shared.forget(account)
         if defaultID == account.id { defaultID = nil }
         FeedPositions.shared.forget(FeedRef(host: account.host, account: account.id))
         if let old { Task { try? await MastodonLogin.revoke(host: account.host, keys: old.keys, token: old.token) } }

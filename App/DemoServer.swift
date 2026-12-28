@@ -58,6 +58,9 @@ nonisolated final class DemoServer: URLProtocol {
         return next.map { ["Link": "<https://\(url.host()!)\(url.path())?max_id=\($0)>; rel=\"next\""] }
     }
 
+    /// Read up to here: anna has four unread notifications (600-597).
+    nonisolated(unsafe) private static var bookmarks = ["anna": "596"]
+
     /// What happened to anna's posts, newest first; "types[]" picks kinds.
     private static func notifications(_ query: String, _ me: String) -> String {
         guard me == "anna" else { return "[]" }
@@ -134,6 +137,10 @@ nonisolated final class DemoServer: URLProtocol {
         if path == "/api/v1/trends/links" { return #"[{"url":"https://news.example/river","title":"River festival opens","provider_name":"Example News","history":[{"day":"1798156800","uses":"8","accounts":"7"}]}]"# }
         if path == "/api/v1/followed_tags" { return #"[{"name":"photography"},{"name":"rivers"}]"# }
         if path == "/api/v1/accounts/verify_credentials" { return #"{"id":"\#(me)","acct":"\#(me)","source":{"privacy":"\#(me == "ben" ? "private" : "public")"}}"# }
+        if path == "/api/v1/markers" {
+            if let new = (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: [String: String]])?["notifications"]?["last_read_id"] { bookmarks[me] = new }
+            return bookmarks[me].map { #"{"notifications":{"last_read_id":"\#($0)","version":1}}"# } ?? "{}"
+        }
         if path == "/api/v1/notifications" { return notifications(query, me) }
         if path == "/api/v1/favourites" { return "[\(status("102", me)!)]" }
         if path.hasPrefix("/api/v1/follow_requests/") { return "{}" }

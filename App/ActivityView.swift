@@ -20,6 +20,9 @@ enum ActivitySide: String { case sent, received }
     /// Follow requests answered here, by the notification's ID.
     private(set) var answers: [String: Bool] = [:]
     private(set) var answering: Set<String> = []
+    /// Entries that were unread when they were loaded: gray until the page is left or refreshed (CZ).
+    private(set) var unread: Set<String> = []
+    @ObservationIgnored private var viewed: Set<String> = []
 
     @ObservationIgnored private var all: [ServerNotification] = []
     @ObservationIgnored private var next: String?
@@ -47,11 +50,20 @@ enum ActivitySide: String { case sent, received }
         defer { loading = false; loads += 1 }
         do {
             if side == .received || ref.kind == .notifications {
+                async let marks: Void = fresh ? Unread.shared.sync(ref.account, now: loads > 0) : ()
                 let page = try await client.notifications(ref.kind.received, maxID: fresh ? nil : next)
+                await marks
                 all = fresh ? page.items : all + page.items
                 next = page.next
                 atEnd = page.next == nil
-                entries = ActivityEntry.entries(all)
+                if ref.kind == .notifications { Unread.shared.note(all, end: atEnd, ref.account) }
+                let entries = ActivityEntry.entries(all)
+                if fresh { unread = []; viewed = [] }
+                for entry in entries where Unread.shared.isUnread(entry, ref.account) {
+                    // More of an entry that was already looked at.
+                    if viewed.contains(entry.id) { Unread.shared.see(entry.ids, ref.account) } else { unread.insert(entry.id) }
+                }
+                self.entries = entries
             } else if ref.kind == .favorites {
                 let page = try await client.favorites(maxID: fresh ? nil : next)
                 add(page.items, fresh: fresh)
@@ -70,6 +82,12 @@ enum ActivitySide: String { case sent, received }
         } catch {
             problem = "Couldn't load this from \(ref.account.host)."
         }
+    }
+
+    /// It was on the screen for a moment.
+    func view(_ entry: ActivityEntry) {
+        viewed.insert(entry.id)
+        Unread.shared.see(entries.first { $0.id == entry.id }?.ids ?? entry.ids, ref.account)
     }
 
     private func look(fresh: Bool) async throws {
@@ -184,7 +202,17 @@ struct ActivityView: View {
     }
 
     @ViewBuilder private func rows(_ model: ActivityModel) -> some View {
-        ForEach(model.entries.filter { !hides($0) }) { ActivityRow(entry: $0, account: ref.account, model: model).postDivider() }
+        ForEach(model.entries.filter { !hides($0) }) { entry in
+            let unread = model.unread.contains(entry.id)
+            ActivityRow(entry: entry, account: ref.account, model: model)
+                .postDivider()
+                .listRowBackground(unread ? Color.gray.opacity(0.22) : nil)
+                // Again after a refresh, when the row stays on the screen.
+                .task(id: "\(entry.ids[0]) \(unread)") {
+                    guard unread, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                    model.view(entry)
+                }
+        }
         ForEach(model.posts.filter { !hides($0) }, id: \.id) { PostRow(post: listed($0.shown), context: "notifications").postDivider() }
         if let problem = model.problem {
             Text(problem).foregroundStyle(.secondary)
@@ -238,6 +266,8 @@ private struct ActivityRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
+                    // The gray background, for VoiceOver.
+                    if model.unread.contains(entry.id) { Color.clear.frame(height: 1).accessibilityElement().accessibilityLabel("Unread") }
                     Text(entry.line(reader: account.userID)).font(.app(.subheadline).weight(.semibold))
                         .environment(\.openURL, OpenURLAction(handler: open))
                     Text(entry.date.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))

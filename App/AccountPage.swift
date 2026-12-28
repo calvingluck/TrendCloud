@@ -9,6 +9,7 @@ struct AccountPage: View {
     let ref: AccountRef
     private let accounts = AccountStore.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     @State private var loggingOut = false
 
     var body: some View {
@@ -16,7 +17,21 @@ struct AccountPage: View {
             if let account = accounts.accounts.first(where: { $0.id == ref.id }) {
                 Section {
                     ForEach(ActivityRef.Kind.allCases, id: \.self) { kind in
-                        NavigationLink(value: ActivityRef(account: account, kind: kind)) { Label(kind.title, systemImage: kind.symbol).rowLabel().opensMore() }
+                        let count = Unread.shared.count(kind, account)
+                        NavigationLink(value: ActivityRef(account: account, kind: kind)) {
+                            HStack {
+                                Label(kind.title, systemImage: kind.symbol).rowLabel()
+                                if let count {
+                                    Spacer(minLength: 8)
+                                    Text(count).font(.app(.subheadline).weight(.semibold)).monospacedDigit()
+                                        .padding(.horizontal, 9).padding(.vertical, 2)
+                                        .background(Color.gray.opacity(0.22), in: .capsule)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .opensMore()
+                        }
+                        .accessibilityValue(count.map { "\($0) unread" } ?? "")
                     }
                     NavigationLink(value: FeedRef(host: account.host, account: account.id)) {
                         Label("Timeline", systemImage: "list.bullet.rectangle").rowLabel().opensMore()
@@ -36,10 +51,19 @@ struct AccountPage: View {
             }
         }
         .navigationTitle("@" + ref.id)
+        .onAppear(perform: sync)
+        .onChange(of: phase) { if phase == .active { sync() } }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .textSizeButtons()
+    }
+}
+
+extension AccountPage {
+    private func sync() {
+        guard let account = accounts.accounts.first(where: { $0.id == ref.id }) else { return }
+        Task { await Unread.shared.sync(account) }
     }
 }
 
