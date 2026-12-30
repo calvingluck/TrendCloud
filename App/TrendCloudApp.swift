@@ -19,6 +19,7 @@ struct TrendCloudApp: App {
         #endif
         FeedPositions.shared.start()
         AccountStore.shared.endOldLogins()
+        Alerts.shared.launch()
         #if os(iOS)
         WatchLink.shared.activate()
         #endif
@@ -32,6 +33,8 @@ struct TrendCloudApp: App {
         }
         #if os(macOS)
         .commands { PostCommands(); TextSizeCommands() }
+        #else
+        .backgroundTask(.appRefresh(Alerts.task)) { await Alerts.shared.background() }
         #endif
         #if os(macOS)
         // Each post in its own window (BK).
@@ -182,6 +185,7 @@ struct ContentView: View {
         .postActions(actions)
         .followsTextSize()
         .task {
+            Task { await Alerts.shared.start() }
             if !AccountStore.isDemo { await model.refreshIfDue() }
             #if DEBUG
             // Debug builds: `-openSettings YES` opens Settings (simulator screenshots).
@@ -213,12 +217,30 @@ struct ContentView: View {
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.refreshIfDue() } }
+            if phase == .active { Task { await model.refreshIfDue() }; Task { await Alerts.shared.start() } }
+            #if os(iOS)
+            if phase == .background { Task { await Alerts.shared.schedule() } }
+            #endif
         }
+        .onChange(of: Alerts.shared.opened, initial: true) { _, account in
+            if let account { openNotifications(of: account) }
+        }
+    }
+
+    /// A tapped alert: the account's notifications, over Sources.
+    private func openNotifications(of id: String) {
+        Alerts.shared.opened = nil
+        guard let account = AccountStore.shared.accounts.first(where: { $0.id == id }) else { return }
+        showingSettings = false
+        showsSources = true
+        path = NavigationPath()
+        path.append(AccountRef(id: id))
+        path.append(ActivityRef(account: account, kind: .notifications))
     }
 
     /// A widget's link: a word's page over the cloud or list, or the cloud itself.
     private func open(_ link: URL) {
+        if let account = Alerts.account(in: link) { return openNotifications(of: account) }
         guard link.scheme == "trendcloud", link.host() == "word" || link.host() == "cloud" else { return }
         showingSettings = false
         showsSources = false

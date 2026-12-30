@@ -15,6 +15,15 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Looking for new notifications in the background (iPhone). -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>cc.gluck.trendcloud.notifications</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>mona</string>

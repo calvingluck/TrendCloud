@@ -140,6 +140,7 @@ struct SavedAccount: Codable, Identifiable, Hashable {
         if let i = accounts.firstIndex(where: { $0.id == account.id }) { accounts[i] = account } else { accounts.append(account) }
         saveList()
         forgetOldLogins(account.id)
+        Task { await Alerts.shared.start() }
         return account
     }
 

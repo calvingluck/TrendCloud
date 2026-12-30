@@ -8,6 +8,8 @@ import TrendsKit
     private var accounts: [String: UnreadNotifications] = [:]
     /// Accounts whose server told where its bookmark is. Without it nothing is shown as unread.
     private var known: Set<String> = []
+    /// The newest notifications each server sent, for alerts.
+    @ObservationIgnored private(set) var latest: [String: [ServerNotification]] = [:]
     @ObservationIgnored private var syncing: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var synced: [String: Date] = [:]
     @ObservationIgnored private var moving: [String: Task<Void, Never>] = [:]
@@ -21,6 +23,14 @@ import TrendsKit
         guard known.contains(account.id), let all = accounts[account.id] else { return nil }
         let n = all.count(kind.received)
         return n == 0 ? nil : n.formatted() + (all.complete ? "" : "+")
+    }
+
+    func isKnown(_ account: SavedAccount) -> Bool { known.contains(account.id) }
+    func isUnread(_ id: String, _ account: SavedAccount) -> Bool { known.contains(account.id) && accounts[account.id]?.isUnread(id) ?? false }
+    /// How many of these kinds are unread, for the badge; nil when the server hasn't told yet.
+    func count(_ kinds: Set<AlertKind>, _ account: SavedAccount) -> Int? {
+        guard known.contains(account.id), let all = accounts[account.id] else { return nil }
+        return kinds.isEmpty ? 0 : all.count(kinds.flatMap(\.notifications))
     }
 
     /// Asks the server for its bookmark and the notifications after it, at most every 15 seconds.
@@ -51,7 +61,9 @@ import TrendsKit
             accounts[account.id, default: .init()].move(to: bookmark ?? all.first?.id ?? "0")
             known.insert(account.id)
             synced[account.id] = .now
+            latest[account.id] = all
             note(all, end: end, account)
+            Alerts.shared.mark()
         } catch {}   // Unread marks are an extra: the pages say what's wrong with the server themselves.
     }
 
@@ -70,7 +82,10 @@ import TrendsKit
 
     func see(_ ids: [String], _ account: SavedAccount) {
         let new = ids.filter { accounts[account.id]?.isUnread($0) ?? false }
-        if !new.isEmpty { accounts[account.id]?.see(new) }
+        if !new.isEmpty {
+            accounts[account.id]?.see(new)
+            Alerts.shared.mark()
+        }
         guard known.contains(account.id), accounts[account.id]?.next != nil, moving[account.id] == nil else { return }
         moving[account.id] = Task {
             try? await Task.sleep(for: .seconds(1))   // several rows at a time
@@ -95,5 +110,7 @@ import TrendsKit
         accounts[account.id] = nil
         known.remove(account.id)
         synced[account.id] = nil
+        latest[account.id] = nil
+        Alerts.shared.forget(account)
     }
 }

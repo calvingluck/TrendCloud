@@ -87,6 +87,8 @@ struct SettingsView: View {
                     }
                 }
 
+                if !AccountStore.shared.accounts.isEmpty { AlertSettings() }
+
                 Section {
                     Picker("Order", selection: $feedOrder) {
                         Text("Newest first").tag(FeedOrder.newestFirst)

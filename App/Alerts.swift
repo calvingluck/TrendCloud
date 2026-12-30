@@ -1,0 +1,249 @@
+#if os(iOS)
+import BackgroundTasks
+import UIKit
+#else
+import AppKit
+#endif
+import Observation
+import SwiftUI
+import TrendsKit
+import UserNotifications
+
+/// Alerts and the badge for the logged-in accounts' notifications (DD, on by default). The app asks the servers
+/// itself: every 5 minutes on the Mac while it runs, and on the iPhone whenever iOS lets it. No server of ours is involved.
+@Observable final class Alerts: NSObject {
+    static let shared = Alerts()
+    nonisolated static let task = "cc.gluck.trendcloud.notifications"
+    private static let store = UserDefaults.standard
+
+    /// Settings › Notifications.
+    var isOn: Bool = store.object(forKey: "alerts") as? Bool ?? true {
+        didSet {
+            guard isOn != oldValue else { return }
+            Self.store.set(isOn, forKey: "alerts")
+            if isOn {
+                last = [:]   // only what comes from now on
+                Task { await start() }
+            } else {
+                center.removeAllDeliveredNotifications()
+                #if os(iOS)
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.task)
+                #endif
+                mark()
+            }
+        }
+    }
+    private(set) var kinds = Set(AlertKind.allCases.filter { store.object(forKey: "alerts." + $0.rawValue) as? Bool ?? true })
+    func set(_ kind: AlertKind, _ on: Bool) {
+        if on { kinds.insert(kind) } else { kinds.remove(kind) }
+        Self.store.set(on, forKey: "alerts." + kind.rawValue)
+        mark()
+    }
+    /// The person said no when the system asked, or switched alerts off in the system's settings.
+    private(set) var isDenied = false
+    /// The account whose alert was tapped; the main screen opens its notifications.
+    var opened: String?
+
+    @ObservationIgnored private let center = UNUserNotificationCenter.current()
+    @ObservationIgnored private var checking: Task<Void, Never>?
+    @ObservationIgnored private var marking: Task<Void, Never>?
+    /// The newest notification each account was checked up to.
+    @ObservationIgnored private var last = store.dictionary(forKey: "alerts.last") as? [String: String] ?? [:] {
+        didSet { if !AccountStore.isDemo { Self.store.set(last, forKey: "alerts.last") } }
+    }
+    /// Unread notifications when an account's server last answered, for the badge.
+    @ObservationIgnored private var counts = store.dictionary(forKey: "alerts.counts") as? [String: Int] ?? [:] {
+        didSet { if counts != oldValue, !AccountStore.isDemo { Self.store.set(counts, forKey: "alerts.counts") } }
+    }
+
+    /// Debug builds: `-alertsTest YES` with `-demo YES` shows anna's four unread ones a few seconds after launch.
+    private static let isTest: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "alertsTest") == "YES"
+        #else
+        return false
+        #endif
+    }()
+    private var works: Bool { isOn && (!AccountStore.isDemo || Self.isTest) }
+
+    /// At launch, before the system hands over a tapped alert.
+    func launch() {
+        center.delegate = self
+        #if os(macOS)
+        Task {
+            while true {
+                try? await Task.sleep(for: .seconds(10))
+                await check()
+                try? await Task.sleep(for: .seconds(290))
+            }
+        }
+        #endif
+    }
+
+    /// The app came to the front, or someone logged in. The system's question comes only once there's an account.
+    func start() async {
+        guard works, !AccountStore.shared.accounts.isEmpty else { return }
+        if await center.notificationSettings().authorizationStatus == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
+        }
+        isDenied = await center.notificationSettings().authorizationStatus == .denied
+        if Self.isTest { last = ["anna@demo.example": "596"]; try? await Task.sleep(for: .seconds(3)) }
+        await check()
+    }
+
+    /// Asks every account's server for what's new.
+    func check() async {
+        if let checking { return await checking.value }
+        let run = Task {
+            guard works else { return }
+            await withTaskGroup(of: Void.self) { group in
+                for account in AccountStore.shared.accounts { group.addTask { await self.check(account) } }
+            }
+            mark()
+            await marking?.value   // before iOS puts the app to sleep again
+        }
+        checking = run
+        await run.value
+        checking = nil
+    }
+
+    private func check(_ account: SavedAccount) async {
+        await Unread.shared.sync(account, now: true)
+        guard isOn, AccountStore.shared.accounts.contains(account), let all = Unread.shared.latest[account.id],
+              let newest = ServerAlert.newest(all) else { return }
+        let from = last[account.id]
+        last[account.id] = String(max(UInt64(newest) ?? 0, UInt64(from ?? "") ?? 0))
+        // The first look only finds out where to start.
+        guard let from else { return }
+        let alerts = ServerAlert.alerts(for: all, after: from, kinds: kinds, reader: account.userID) { Unread.shared.isUnread($0, account) }
+        for (n, alert) in alerts.enumerated() {
+            let content = UNMutableNotificationContent()
+            content.title = alert.title
+            if AccountStore.shared.accounts.count > 1 { content.subtitle = account.handle }
+            content.body = alert.body
+            content.threadIdentifier = account.id
+            content.userInfo = ["account": account.id, "ids": alert.ids]
+            if n == alerts.count - 1 { content.sound = .default }   // one sound for all
+            try? await center.add(UNNotificationRequest(identifier: account.id + "/" + (alert.ids.first ?? newest), content: content, trigger: nil))
+        }
+    }
+
+    /// Something was read, here or elsewhere: the badge follows, and alerts for it go away.
+    func mark() {
+        guard !AccountStore.isDemo || Self.isTest else { return }
+        marking?.cancel()
+        marking = Task {
+            let accounts = AccountStore.shared.accounts
+            for account in accounts {
+                if let n = Unread.shared.count(kinds, account) { counts[account.id] = n }
+            }
+            counts = counts.filter { one in accounts.contains { $0.id == one.key } }
+            try? await center.setBadgeCount(isOn ? counts.values.reduce(0, +) : 0)
+            guard !Task.isCancelled else { return }
+            let read = await center.deliveredNotifications().filter { one in
+                let info = one.request.content.userInfo
+                guard let id = info["account"] as? String, let ids = info["ids"] as? [String] else { return false }
+                guard let account = accounts.first(where: { $0.id == id }) else { return true }   // logged out
+                return Unread.shared.isKnown(account) && !ids.contains { Unread.shared.isUnread($0, account) }
+            }.map(\.request.identifier)
+            if !read.isEmpty { center.removeDeliveredNotifications(withIdentifiers: read) }
+        }
+    }
+
+    func forget(_ account: SavedAccount) {
+        last[account.id] = nil
+        counts[account.id] = nil
+        mark()
+    }
+
+    /// Where the system lets the person allow alerts again.
+    func openSystemSettings() {
+        #if os(iOS)
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+        #else
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
+        #endif
+    }
+
+    #if os(iOS)
+    /// Asks iOS to wake the app in 15 minutes or later. iOS decides when, by how often the app is used.
+    func schedule() async {
+        guard works, !AccountStore.isDemo, !AccountStore.shared.accounts.isEmpty else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.task)
+        request.earliestBeginDate = .now + 15 * 60
+        try? await BGTaskScheduler.shared.submitTaskRequest(request)
+    }
+
+    func background() async {
+        await schedule()
+        await check()
+    }
+    #endif
+
+    /// `trendcloud://notifications?account=calvin@gluck.cc`, how a click on the Mac also brings back a closed window.
+    static func account(in link: URL) -> String? {
+        guard link.scheme == "trendcloud", link.host() == "notifications" else { return nil }
+        return URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "account" }?.value
+    }
+
+    private func open(_ account: String) {
+        #if os(iOS)
+        opened = account
+        #else
+        var link = URLComponents(string: "trendcloud://notifications")!
+        link.queryItems = [URLQueryItem(name: "account", value: account)]
+        NSWorkspace.shared.open([link.url!], withApplicationAt: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
+        #endif
+    }
+}
+
+extension Alerts: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        #if os(iOS)
+        // Nobody needs a banner over the app itself; they wait in Notification Center.
+        completionHandler(UserDefaults.standard.string(forKey: "alertsTest") == "YES" ? [.banner, .list] : [.list])
+        #else
+        completionHandler([.banner, .list, .sound])
+        #endif
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let account = response.notification.request.content.userInfo["account"] as? String {
+            Task { @MainActor in Alerts.shared.open(account) }
+        }
+        completionHandler()
+    }
+}
+
+/// Settings › Notifications.
+struct AlertSettings: View {
+    private let alerts = Alerts.shared
+
+    var body: some View {
+        Section {
+            Toggle("Show notifications", isOn: Binding(get: { alerts.isOn }, set: { alerts.isOn = $0 }))
+            if alerts.isOn {
+                if alerts.isDenied {
+                    Text("Notifications are switched off for Trend Cloud in the system's settings.").foregroundStyle(.secondary)
+                    Button("Open System Settings") { alerts.openSystemSettings() }
+                }
+                ForEach(AlertKind.allCases, id: \.self) { kind in
+                    Toggle(kind.title, isOn: Binding(get: { alerts.kinds.contains(kind) }, set: { alerts.set(kind, $0) }))
+                }
+            }
+        } header: {
+            Text("Notifications")
+        } footer: {
+            Text(Self.note)
+        }
+    }
+
+    #if os(iOS)
+    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come minutes or hours late."
+    #else
+    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, every 5 minutes while it's open."
+    #endif
+}
