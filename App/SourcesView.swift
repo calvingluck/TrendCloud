@@ -5,6 +5,7 @@ import TrendsKit
 /// counts its trends. Each Mastodon server also has its logged-in accounts and "Add account".
 struct SourcesView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var phase
     @State private var servers = TrendStore.servers
     @State private var disabled = TrendStore.disabledServers
     @State private var platforms = TrendStore.serverPlatforms
@@ -94,8 +95,15 @@ struct SourcesView: View {
         #endif
         // Browse Servers may add some. On the Mac this page doesn't appear anew when going back to it.
         .onAppear(perform: reload)
+        // The unread counts, also after logging in; each account's server is asked at most every 15 seconds.
+        .task(id: accounts.accounts) { sync() }
+        .onChange(of: phase) { if phase == .active { sync() } }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in reload() }
         .onDisappear { Task { await model.refreshIfSettingsChanged() } }
+    }
+
+    private func sync() {
+        for account in accounts.accounts { Task { await Unread.shared.sync(account) } }
     }
 
     private func reload() {
@@ -123,22 +131,30 @@ struct SourcesView: View {
     }
 
     private func accountRow(_ account: SavedAccount) -> some View {
-        NavigationLink(value: AccountRef(id: account.id)) {
-            Label {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("@" + account.username)
-                    Text(account.name).font(.app(.caption)).foregroundStyle(.secondary)
+        let count = Unread.shared.count(.notifications, account)
+        return NavigationLink(value: AccountRef(id: account.id)) {
+            HStack {
+                Label {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("@" + account.username)
+                        Text(account.name).font(.app(.caption)).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    AsyncImage(url: account.avatar.flatMap(URL.init)) { $0.resizable().scaledToFill() } placeholder: {
+                        Image(systemName: "person.crop.circle").resizable()
+                    }
+                    .frame(width: 28, height: 28)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
-            } icon: {
-                AsyncImage(url: account.avatar.flatMap(URL.init)) { $0.resizable().scaledToFill() } placeholder: {
-                    Image(systemName: "person.crop.circle").resizable()
+                if let count {
+                    Spacer(minLength: 8)
+                    UnreadCount(count: count)
                 }
-                .frame(width: 28, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
             }
             .opensMore()
         }
         .accessibilityLabel("Account \(account.handle)")
+        .accessibilityValue(count.map { "\($0) unread" } ?? "")
         .swipeActions(edge: .trailing) { logOutButton(account) }
         .contextMenu { logOutButton(account) }
         .accessibilityAction(named: "Log out") { accounts.logOut(account) }

@@ -26,10 +26,7 @@ struct AccountPage: View {
                                 Label(kind.title, systemImage: kind.symbol).rowLabel()
                                 if let count {
                                     Spacer(minLength: 8)
-                                    Text(count).font(.app(.subheadline).weight(.semibold)).monospacedDigit()
-                                        .padding(.horizontal, 9).padding(.vertical, 2)
-                                        .background(Color.gray.opacity(0.22), in: .capsule)
-                                        .accessibilityHidden(true)
+                                    UnreadCount(count: count)
                                 }
                             }
                             .opensMore()
@@ -64,6 +61,18 @@ extension AccountPage {
     private func sync() {
         guard let account = accounts.accounts.first(where: { $0.id == ref.id }) else { return }
         Task { await Unread.shared.sync(account) }
+    }
+}
+
+/// How many notifications are unread, at the end of a row; VoiceOver hears it as the row's value.
+struct UnreadCount: View {
+    let count: String
+    var body: some View {
+        Text(count).font(.app(.subheadline).weight(.semibold)).monospacedDigit()
+            .padding(.horizontal, 9).padding(.vertical, 2)
+            .background(Color.gray.opacity(0.22), in: .capsule)
+            .fixedSize()   // a long name gives way, not the number
+            .accessibilityHidden(true)
     }
 }
 
