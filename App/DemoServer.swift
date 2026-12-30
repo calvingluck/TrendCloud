@@ -167,7 +167,7 @@ nonisolated final class DemoServer: URLProtocol {
             return "[" + ids.suffix(page > 0 && items["max_id"] != nil ? page : 40).reversed().compactMap { status("\($0)", me) }.joined(separator: ",") + "]"
         case "timelines":
             return query.contains("max_id") || query.contains("min_id") ? "[]"
-                : "[" + (made.filter { $0.parent.isEmpty }.reversed().map { voted($0, me) } + ["104", "103", "102", "101", "99", "98", "97", "96"].compactMap { status($0, me) }).joined(separator: ",") + "]"
+                : "[" + (made.filter { $0.parent.isEmpty }.reversed().map { voted($0, me) } + ["104", "103", "102", "101", "99", "98", "97", "96", "94"].compactMap { status($0, me) }).joined(separator: ",") + "]"
         case "statuses" where parts.count == 4: return made.first { $0.id == parts[3] }.map { voted($0, me) } ?? status(parts[3], me)
         case "statuses" where parts.last == "source":
             guard let one = made.first(where: { $0.id == parts[3] }), let s = try? JSONSerialization.jsonObject(with: Data(one.json.utf8)) as? [String: Any] else { return nil }
@@ -316,6 +316,7 @@ nonisolated final class DemoServer: URLProtocol {
                      "103": ("dana@far.example", "Second post by Dana.", "public"), "104": ("carl", #"For followers only, and <a href=\"https://far.example/@dana\" class=\"u-url mention\">@<span>dana</span></a>."#, "private"),
                      "99": ("carl", "Soup with a tall ladle.", "public"), "98": ("carl", "A post about marmalade.", "public"),
                      "97": ("carl", "What do you drink in the morning?", "public"), "96": ("dana@far.example", "Rivers or lakes?", "public"),
+                     "94": ("weather", "Rain until noon.", "public"),   // a bot
                      "93": ("dana@far.example", "Hello @anna, see you at the river.", "public"), "92": ("ben", "@anna A quiet word with you.", "direct"),
                      "91": ("anna", "Walking with @dana today.", "public"), "90": ("anna", "My photo of the old bridge.", "public"),
                      "89": ("anna", "Just me and the rain.", "public"), "88": ("anna", "Thanks for the map, @dana.", "public")]
@@ -340,7 +341,7 @@ nonisolated final class DemoServer: URLProtocol {
         // `-bigCounts YES`: popular, already boosted posts among 300-382, whose buttons are wide.
         let big = !UserDefaults.standard.bool(forKey: "bigCounts") || !id.hasPrefix("3") ? nil : [(52, 1025, 967), (10, 764, 536), (3, 35, 82), (12_345, 123_456, 98_765)][Int(id)! % 4]
         let asked = poll(id, me).map { #""poll":\#($0),"# } ?? ""
-        return #"{"id":"\#(id)","language":\#(language),\#(covered)\#(asked)"created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(["92", "93"].contains(id) ? #"{"id":"anna","acct":"anna","url":"https://\#(host)/@anna"}"# : ["104", "91", "88"].contains(id) ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(big?.0 ?? made.count { $0.parent == id }),"reblogs_count":\#(big?.1 ?? (has("reblog") ? 6 : 5)),"favourites_count":\#(big?.2 ?? (has("favourite") ? 3 : 2)),"reblogged":\#(big != nil || has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
+        return #"{"id":"\#(id)","language":\#(language),\#(covered)\#(asked)"created_at":"2026-12-24T10:00:00.000Z","tags":[\#(id == "101" ? #"{"name":"photography"}"# : "")],"content":"<p>\#(text)</p>","mentions":[\#(["92", "93"].contains(id) ? #"{"id":"anna","acct":"anna","url":"https://\#(host)/@anna"}"# : ["104", "91", "88"].contains(id) ? #"{"id":"dana@far.example","acct":"dana@far.example","url":"https://far.example/@dana"}"# : "")],"url":"\#(link)","visibility":"\#(visibility)","media_attachments":[\#(media.joined(separator: ","))],"replies_count":\#(big?.0 ?? made.count { $0.parent == id }),"reblogs_count":\#(big?.1 ?? (has("reblog") ? 6 : 5)),"favourites_count":\#(big?.2 ?? (has("favourite") ? 3 : 2)),"reblogged":\#(big != nil || has("reblog")),"favourited":\#(has("favourite")),"account":{"id":"\#(acct)","bot":\#(acct == "weather"),"acct":"\#(acct)","display_name":"\#(acct.split(separator: "@")[0].capitalized)","url":"https://\#(acct.contains("@") ? "far.example" : host)/@\#(acct.split(separator: "@")[0])"}}"#
     }
 }
 #endif

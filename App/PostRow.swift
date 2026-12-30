@@ -190,6 +190,15 @@ struct PostRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The author's name, with "Automated" after it for accounts marked as bots: the ones "Posts from Bots" hides.
+    /// One text, so it wraps like a long name.
+    private var authorName: Text {
+        let name = Text(status.account.name)
+        guard status.account.bot == true else { return name }
+        let mark = Text("\(Image(systemName: "cpu"))\u{A0}Automated").font(.app(.caption)).foregroundStyle(.secondary)
+        return Text("\(name)  \(mark)")
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             if !followedTags.isEmpty {
@@ -197,7 +206,7 @@ struct PostRow: View {
                     .font(.app(.caption)).foregroundStyle(.secondary)
             }
             if let boostedBy {
-                Label("Boosted by \(boostedBy.name)", systemImage: "arrow.2.squarepath")
+                Label("Boosted by \(boostedBy.name)" + (boostedBy.bot == true ? " · Automated" : ""), systemImage: "arrow.2.squarepath")
                     .font(.app(.caption)).foregroundStyle(.secondary)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("post")) } action: { boosterArea = $0 }
             }
@@ -209,7 +218,8 @@ struct PostRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(status.account.name).font(.app(.subheadline).weight(.semibold))
+                    authorName.font(.app(.subheadline).weight(.semibold))
+                        .accessibilityLabel(status.account.bot == true ? "\(status.account.name), automated account" : status.account.name)
                     Text(full ? post.author : "\(post.author) · \(status.createdAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
                         .font(.app(.caption)).foregroundStyle(.secondary)
                 }
