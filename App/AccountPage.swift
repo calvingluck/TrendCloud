@@ -4,7 +4,7 @@ import TrendsKit
 /// A logged-in account's page in Sources.
 nonisolated struct AccountRef: Hashable, Sendable { var id: String }
 
-/// Notifications, mentions, boosts and favorites of an account, its timeline and its profile.
+/// An account's timeline, its notifications, mentions, boosts and favorites, and its profile.
 struct AccountPage: View {
     let ref: AccountRef
     private let accounts = AccountStore.shared
@@ -16,6 +16,9 @@ struct AccountPage: View {
         List {
             if let account = accounts.accounts.first(where: { $0.id == ref.id }) {
                 Section {
+                    NavigationLink(value: FeedRef(host: account.host, account: account.id)) {
+                        Label("Timeline", systemImage: "list.bullet.rectangle").rowLabel().opensMore()
+                    }
                     ForEach(ActivityRef.Kind.allCases, id: \.self) { kind in
                         let count = Unread.shared.count(kind, account)
                         NavigationLink(value: ActivityRef(account: account, kind: kind)) {
@@ -32,9 +35,6 @@ struct AccountPage: View {
                             .opensMore()
                         }
                         .accessibilityValue(count.map { "\($0) unread" } ?? "")
-                    }
-                    NavigationLink(value: FeedRef(host: account.host, account: account.id)) {
-                        Label("Timeline", systemImage: "list.bullet.rectangle").rowLabel().opensMore()
                     }
                     NavigationLink(value: Person(server: account.host, id: account.userID, handle: account.handle, account: account.id)) {
                         Label("Profile", systemImage: "person.crop.circle").rowLabel().opensMore()

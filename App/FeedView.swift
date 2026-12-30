@@ -32,7 +32,22 @@ struct FeedRef: Hashable {
     var scrollTarget: String?
 
     /// What Settings leaves out.
-    var filter: FeedFilter { didSet { if filter != oldValue { rebuild() } } }
+    var filter: FeedFilter {
+        didSet {
+            guard filter != oldValue else { return }
+            barren = 0
+            loads += 1   // a new spinner row, in case it's on screen now
+            rebuild()
+        }
+    }
+    /// The languages of the loaded posts; "" when a post gives none.
+    private(set) var languages: Set<String> = []
+    /// Loads in a row that brought nothing to show. After a few, going on waits for "Keep Looking": a rare language
+    /// would otherwise ask the server for page after page.
+    private var barren = 0
+    var waits: Bool { barren >= 5 }
+    /// How far the feed was looked through.
+    var lookedTo: Date? { (order == .newestFirst ? posts.min(by: Self.older) : posts.max(by: Self.older))?.createdAt }
     /// Home feeds: the followed hashtags that brought a post by someone the reader doesn't follow, by post ID.
     private(set) var followedTags: [String: [String]] = [:]
     /// Something is loaded, even if Settings leaves all of it out.
@@ -64,6 +79,7 @@ struct FeedRef: Hashable {
     /// Newest first: the latest page. Oldest first (BP): from the last read post, or 24 hours back;
     /// the latest page when that's nearly everything (quiet servers, or all read).
     func start() async {
+        barren = 0
         await run {
             guard self.order == .oldestFirst else {
                 self.tags = nil   // they may have changed since
@@ -77,7 +93,7 @@ struct FeedRef: Hashable {
             if page.count < self.pageSize / 2 {   // the latest page has them all
                 self.posts = try await self.page()
                 self.atEnd = true
-                self.rebuild()
+                await self.settle()
                 self.scrollTarget = saved.flatMap { saved in
                     self.entries.first { $0.replies.contains { $0.id == saved } }?.id
                         ?? ReadPosition.place(of: saved, in: self.entries.map(\.id)) ?? self.entries.last?.id
@@ -94,6 +110,7 @@ struct FeedRef: Hashable {
     /// `again`: also at the end, which stays the end meanwhile.
     func more(again: Bool = false) async {
         guard !loading, again || !atEnd else { return }
+        let before = entries.count, tries = loads
         await run {
             let page = self.order == .newestFirst
                 ? try await self.page(maxID: self.oldestID)
@@ -101,11 +118,18 @@ struct FeedRef: Hashable {
             self.atEnd = page.isEmpty
             self.posts += page
         }
+        // A filter changed meanwhile starts counting again.
+        if loads == tries + 1 { barren = entries.count > before ? 0 : barren + 1 }
+    }
+
+    func keepLooking() async {
+        barren = 0
+        await more()
     }
 
     /// Looks for new posts: a fresh first page, or more at the bottom when the order is oldest first.
     func refresh() async {
-        if order == .newestFirst || posts.isEmpty { await start() } else { atEnd = false; await more() }
+        if order == .newestFirst || posts.isEmpty { await start() } else { atEnd = false; barren = 0; await more() }
     }
 
     func earlier() async {
@@ -123,7 +147,7 @@ struct FeedRef: Hashable {
             self.posts = try await self.page()
             self.atEnd = true
             self.hasEarlier = true
-            self.rebuild()
+            await self.settle()
             self.scrollTarget = self.entries.last?.id
         }
     }
@@ -163,12 +187,20 @@ struct FeedRef: Hashable {
         return a.createdAt < b.createdAt
     }
 
+    /// Lists what was loaded. Posts to leave out for their followed hashtag are worked out first, or they'd show for a moment.
+    private func settle() async {
+        if !filter.followedTags { await explain() }
+        rebuild()
+    }
+
     private func rebuild() {
         // Posts the reader's own filters leave out, unless they're to be shown.
         let all = filter.reveals.muted
-        entries = FeedThreads.entries(posts.filter { all || !$0.isHidden(in: feed.context) },
+        let found = Set(posts.map(FeedFilter.language))
+        if found != languages { languages = found }
+        entries = FeedThreads.entries(posts.filter { (all || !$0.isHidden(in: feed.context)) && filter.speaks($0) },
                                       loaded: all ? replies : replies.mapValues { $0.filter { !$0.isHidden(in: "thread") } }, order: order)
-            .filter { filter.keeps($0.status) }
+            .filter { filter.keeps($0.status) && (filter.followedTags || followedTags[$0.id] == nil) }
     }
 
     /// Works out which posts are only here because of a followed hashtag: one request for the hashtags, one
@@ -186,7 +218,10 @@ struct FeedRef: Hashable {
             let names = tags.names(in: post)
             if !names.isEmpty { found[post.id] = names }
         }
-        if found != followedTags { followedTags = found }
+        if found != followedTags {
+            followedTags = found
+            if !filter.followedTags { rebuild() }   // switched off while this was asked
+        }
         #if DEBUG
         // Debug builds: `-printFollowedTags YES` with `-openHome`.
         if UserDefaults.standard.string(forKey: "printFollowedTags") == "YES" {
@@ -203,8 +238,8 @@ struct FeedRef: Hashable {
         do {
             try await load()
             problem = nil
-            rebuild()
-            Task { await explain() }
+            await settle()
+            if filter.followedTags { Task { await explain() } }
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch ClientError.http(let code) where [401, 403, 422].contains(code) {
@@ -235,12 +270,17 @@ struct FeedView: View {
     @AppStorage private var replies: Bool
     @AppStorage private var quotes: Bool
     @AppStorage private var boosts: Bool
+    @AppStorage private var followedTags: Bool
+    @AppStorage private var bots: Bool
     @AppStorage private var warnings: Bool
     @AppStorage private var sensitive: Bool
     @AppStorage private var muted: Bool
+    /// "de,fr", for this feed only; empty: every language.
+    @AppStorage private var languages: String
+    private var chosen: Set<String> { FeedMenu.set(languages) }
     private var filter: FeedFilter {
-        showsAll ? .everything : FeedFilter(replies: replies, quotes: quotes, boosts: boosts,
-                                            reveals: .init(warnings: warnings, sensitive: sensitive, muted: muted))
+        showsAll ? .everything : FeedFilter(replies: replies, quotes: quotes, boosts: boosts, followedTags: followedTags, bots: bots,
+                                            reveals: .init(warnings: warnings, sensitive: sensitive, muted: muted), languages: chosen)
     }
     @Environment(PostActions.self) private var actions
     @State private var model: FeedModel?
@@ -287,9 +327,12 @@ struct FeedView: View {
         _replies = AppStorage(wrappedValue: true, TrendStore.feedKey("replies", home: home), store: store)
         _quotes = AppStorage(wrappedValue: true, TrendStore.feedKey("quotes", home: home), store: store)
         _boosts = AppStorage(wrappedValue: true, TrendStore.feedKey("boosts", home: home), store: store)
+        _followedTags = AppStorage(wrappedValue: true, TrendStore.feedKey("followedTags", home: home), store: store)
+        _bots = AppStorage(wrappedValue: true, TrendStore.feedKey("bots", home: home), store: store)
         _warnings = AppStorage(wrappedValue: false, TrendStore.feedKey("warnings", home: home), store: store)
         _sensitive = AppStorage(wrappedValue: false, TrendStore.feedKey("sensitive", home: home), store: store)
         _muted = AppStorage(wrappedValue: false, TrendStore.feedKey("muted", home: home), store: store)
+        _languages = AppStorage(wrappedValue: "", "feedLanguages." + (feed.account ?? feed.host), store: store)
     }
 
     var body: some View {
@@ -319,7 +362,7 @@ struct FeedView: View {
             Spacer()
             Toggle("Show all posts", isOn: $showsAll)
                 .toggleStyle(.checkbox)
-                .help("Shows everything in this feed, with nothing covered: subjects / warnings, sensitive images, muted words, and what Settings leaves out. Until the feed is closed.")
+                .help("Shows everything in this feed, with nothing covered: subjects / warnings, sensitive images, muted words, other languages, and what Settings leaves out. Until the feed is closed.")
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -391,14 +434,14 @@ struct FeedView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text(feed.title).font(.app(.headline))
-                    Text(feed.subtitle).font(.app(.caption)).foregroundStyle(.secondary)
+                    Text(subtitle).font(.app(.caption)).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
         }
         #else
-        .navigationSubtitle(feed.subtitle)
+        .navigationSubtitle(subtitle)
         #endif
         .toolbar {
             if order == .oldestFirst {
@@ -407,8 +450,10 @@ struct FeedView: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Refresh", systemImage: "arrow.clockwise") { Task { await model?.refresh() } }
-                    .disabled(model?.loading ?? true)
+                FeedMenu(replies: $replies, boosts: feed.account == nil ? nil : $boosts, quotes: $quotes,
+                         followedTags: feed.account == nil ? nil : $followedTags, bots: $bots, warnings: $warnings,
+                         sensitive: $sensitive, muted: $muted, languages: $languages, found: model?.languages ?? [], showsAll: showsAll,
+                         loading: model?.loading ?? true) { Task { await model?.refresh() } }
             }
         }
         .toolbar { ToolbarItem(placement: .primaryAction) { NewPostButton() } }
@@ -454,6 +499,11 @@ struct FeedView: View {
             positions.pretend(String(p[0]), feed: feed)
         }
         #endif
+    }
+
+    /// "English, German · gluck.cc": the languages the feed is limited to come first, as long names are cut off.
+    private var subtitle: String {
+        filter.languages.isEmpty ? feed.subtitle : FeedMenu.sorted(filter.languages).map(FeedMenu.name).joined(separator: ", ") + " · " + feed.subtitle
     }
 
     private func open() async {
@@ -539,6 +589,15 @@ struct FeedView: View {
         if let problem = model.problem {
             Text(problem).foregroundStyle(.secondary)
             Button("Try Again") { Task { if model.entries.isEmpty { await model.refresh() } else { await model.more() } } }
+        } else if !model.atEnd, model.waits, !model.loading {
+            VStack(alignment: .leading, spacing: 8) {
+                if let date = model.lookedTo {
+                    Text("Nothing more to show in the posts \(order == .newestFirst ? "back to" : "up to") \(date.formatted(date: .abbreviated, time: .shortened)). The \u{201C}…\u{201D} menu says what's left out.")
+                        .foregroundStyle(.secondary)
+                }
+                Button("Keep Looking") { Task { await model.keepLooking() } }.buttonStyle(.bordered)
+            }
+            .padding(.vertical, 6)
         } else if !model.atEnd {
             ProgressView()
                 .frame(maxWidth: .infinity)
@@ -547,7 +606,7 @@ struct FeedView: View {
                 .id("more \(model.loads)")
                 .onAppear { if model.hasPosts { Task { await model.more() } } }
         } else if model.entries.isEmpty {
-            Text("No posts yet.").foregroundStyle(.secondary)
+            Text(model.hasPosts ? "Nothing to show. The \u{201C}…\u{201D} menu says what's left out." : "No posts yet.").foregroundStyle(.secondary)
         } else if order == .oldestFirst {
             VStack(spacing: 2) {
                 Text("You're up to date.")
@@ -572,6 +631,122 @@ struct FeedView: View {
 
     private func listed(_ status: Status) -> ListedPost {
         PostStates.shared.current(ListedPost(status: status, server: feed.host, account: AccountStore.shared.reader(host: feed.host, account: feed.account)?.id))
+    }
+}
+
+/// The "…" menu of a feed (user, 2026-12-30): what it shows, its languages, and Refresh. The Show / Hide switches are the
+/// ones in Settings, for all home feeds or all local timelines; the languages are the feed's own.
+struct FeedMenu: View {
+    @Binding var replies: Bool
+    /// None in local timelines.
+    var boosts: Binding<Bool>?
+    @Binding var quotes: Bool
+    /// None in local timelines.
+    var followedTags: Binding<Bool>?
+    @Binding var bots: Bool
+    @Binding var warnings: Bool
+    @Binding var sensitive: Bool
+    @Binding var muted: Bool
+    @Binding var languages: String
+    let found: Set<String>
+    /// "Show all posts" is on (Mac), which overrules the rest.
+    let showsAll: Bool
+    let loading: Bool
+    let refresh: () -> Void
+
+    @State private var picksLanguages = false
+
+    var body: some View {
+        // The switches aren't in a submenu: iOS leaves one after every tap.
+        Menu("Timeline options", systemImage: "ellipsis") {
+            Section("Show / Hide") {
+                Group {
+                    Toggle("Replies", isOn: $replies)
+                    if let boosts { Toggle("Boosts", isOn: boosts) }
+                    Toggle("Quote Posts", isOn: $quotes)
+                    if let followedTags { Toggle("Followed Hashtags", isOn: followedTags) }
+                    Toggle("Posts from Bots", isOn: $bots)
+                    Toggle("Subject / warnings", isOn: $warnings)
+                    Toggle("Sensitive content", isOn: $sensitive)
+                    Toggle("Muted words", isOn: $muted)
+                }
+                .staysOpen()   // several in one go
+            }
+            .disabled(showsAll)
+            Button { picksLanguages = true } label: {
+                Label("Languages…", systemImage: "globe")
+                if !languages.isEmpty { Text(Self.sorted(Self.set(languages)).map(Self.name).joined(separator: ", ")) }
+            }
+            .disabled(showsAll)
+            Divider()
+            Button("Refresh", systemImage: "arrow.clockwise", action: refresh).disabled(loading)
+        }
+        .sheet(isPresented: $picksLanguages) { FeedLanguagesView(languages: $languages, found: found) }
+    }
+
+    static func saved(_ codes: Set<String>) -> String { codes.sorted().map { $0.isEmpty ? none : $0 }.joined(separator: ",") }
+    /// How "no language given" is saved.
+    private static let none = "none"
+    static func set(_ saved: String) -> Set<String> { Set(saved.split(separator: ",").map { $0 == none ? "" : String($0) }) }
+    static func name(_ code: String) -> String { code.isEmpty ? "No Language Given" : Languages.name(code) }
+    /// By name, "No Language Given" last.
+    static func sorted(_ codes: Set<String>) -> [String] {
+        codes.sorted { $0.isEmpty != $1.isEmpty ? $1.isEmpty : name($0).localizedCaseInsensitiveCompare(name($1)) == .orderedAscending }
+    }
+}
+
+/// The languages a feed is limited to, as its posts' authors gave them.
+struct FeedLanguagesView: View {
+    @Binding var languages: String
+    let found: Set<String>
+    @Environment(\.dismiss) private var dismiss
+    /// The languages listed first, as they were on opening: rows don't move while picking.
+    @State private var near: [String] = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("All Languages", isOn: Binding(get: { languages.isEmpty }, set: { if $0 { languages = "" } }))
+                        .disabled(languages.isEmpty)
+                } footer: {
+                    Text("Pick one or more languages to see only posts in them. The language is the one the author chose for the post. Replies below a post are always shown.")
+                }
+                Section("Languages") { ForEach(near, id: \.self, content: toggle) }
+                Section("More Languages") { ForEach(PostLanguages.others.filter { !near.contains($0) }, id: \.self, content: toggle) }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Languages")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        #if os(macOS)
+        .frame(minWidth: 380, minHeight: 480)
+        #endif
+        .onAppear { near = FeedMenu.sorted(found.union(FeedMenu.set(languages)).union(PostLanguages.near).union([""])) }
+    }
+
+    private func toggle(_ code: String) -> some View {
+        Toggle(FeedMenu.name(code), isOn: Binding(
+            get: { FeedMenu.set(languages).contains(code) },
+            set: { on in
+                var next = FeedMenu.set(languages)
+                if on { next.insert(code) } else { next.remove(code) }
+                languages = FeedMenu.saved(next)
+            }))
+    }
+}
+
+private extension View {
+    /// A tap in a menu leaves it open; the Mac's menus always close.
+    func staysOpen() -> some View {
+        #if os(macOS)
+        self
+        #else
+        menuActionDismissBehavior(.disabled)
+        #endif
     }
 }
 

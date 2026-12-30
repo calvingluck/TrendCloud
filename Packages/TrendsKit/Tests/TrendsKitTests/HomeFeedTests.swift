@@ -43,10 +43,27 @@ private func post(_ id: String, by author: String = "x", _ content: String = "",
     #expect(kept(FeedFilter(replies: false)) == ["1", "3", "4"])
     #expect(kept(FeedFilter(quotes: false)) == ["1", "2", "4"])
     #expect(kept(FeedFilter(boosts: false)) == ["1", "2", "3"])
+    let robot = #"{"id":"r","acct":"r","bot":true}"#, own = #"{"id":"8","created_at":"2026-12-24T12:00:00.000Z","content":"","account":\#(robot)"#
+    let bot = try MastodonJSON.decoder().decode(Status.self, from: Data((own + "}").utf8)), picked = try post("7", extra: #","reblog":\#(own)}"#)
+    #expect([bot, picked].filter(FeedFilter(bots: false).keeps).map(\.id) == ["7"] && FeedFilter().keeps(bot))
     // What's covered doesn't change what's listed.
     #expect(kept(.everything) == ["1", "2", "3", "4"] && !FeedFilter().reveals.muted && FeedFilter.everything.reveals.muted)
     let blurred = try post("5", extra: #","filtered":[{"filter":{"title":"Spiders","filter_action":"blur","context":["home"]}}]"#)
     #expect(blurred.blurs(in: "home") == ["Spiders"] && blurred.blurs(in: "public").isEmpty && blurred.warnings(in: "home").isEmpty)
+}
+
+@Test func feedLanguages() throws {
+    let german = try post("1", extra: #","language":"de""#), brazilian = try post("2", extra: #","language":"pt-BR""#), unknown = try post("3")
+    // A boost has the language of the post inside.
+    let boost = try post("4", extra: #","language":"en","reblog":{"id":"9","created_at":"2026-12-24T12:00:00.000Z","content":"","language":"de","account":{"id":"y","acct":"y"}}"#)
+    let answer = try post("5", extra: #","language":"de","in_reply_to_id":"2","in_reply_to_account_id":"x""#)
+    let all = [german, brazilian, unknown, boost, answer]
+    func kept(_ l: Set<String>) -> [String] { all.filter(FeedFilter(languages: l).speaks).map(\.id) }
+    #expect(kept([]) == ["1", "2", "3", "4", "5"] && kept(["de"]) == ["1", "4", "5"])
+    #expect(kept(["pt", "de"]) == ["1", "2", "4", "5"] && kept([""]) == ["3"] && kept(["cy"]).isEmpty)
+    #expect(FeedFilter.everything.languages.isEmpty)
+    // A German reply to a post in another language is listed by itself.
+    #expect(FeedThreads.entries(all.filter(FeedFilter(languages: ["de"]).speaks), loaded: [:], order: .oldestFirst).map(\.id) == ["1", "4", "5"])
 }
 
 @Test func arrowsGoOnePostAtATime() {

@@ -25,6 +25,9 @@ struct SettingsView: View {
     @AppStorage(TrendStore.feedKey("replies", home: true), store: group) private var homeReplies = true
     @AppStorage(TrendStore.feedKey("quotes", home: true), store: group) private var homeQuotes = true
     @AppStorage(TrendStore.feedKey("boosts", home: true), store: group) private var homeBoosts = true
+    @AppStorage(TrendStore.feedKey("followedTags", home: true), store: group) private var homeFollowedTags = true
+    @AppStorage(TrendStore.feedKey("bots", home: true), store: group) private var homeBots = true
+    @AppStorage(TrendStore.feedKey("bots", home: false), store: group) private var localBots = true
     @AppStorage(TrendStore.feedKey("replies", home: false), store: group) private var localReplies = true
     @AppStorage(TrendStore.feedKey("quotes", home: false), store: group) private var localQuotes = true
     @AppStorage(TrendStore.feedKey("warnings", home: true), store: group) private var homeWarnings = false
@@ -109,16 +112,19 @@ struct SettingsView: View {
                     Toggle("Boosts", isOn: $homeBoosts)
                     Toggle("Replies", isOn: $homeReplies)
                     Toggle("Quote posts", isOn: $homeQuotes)
+                    Toggle("Followed hashtags", isOn: $homeFollowedTags)
+                    Toggle("Posts from bots", isOn: $homeBots)
                     reveals($homeWarnings, $homeSensitive, $homeMuted)
                 } header: {
                     Text("Include in Home Feeds")
                 } footer: {
-                    Text(Self.revealsNote)
+                    Text("Followed hashtags are posts by people you don't follow, there because of a hashtag you do. " + Self.revealsNote)
                 }
 
                 Section {
                     Toggle("Replies", isOn: $localReplies)
                     Toggle("Quote posts", isOn: $localQuotes)
+                    Toggle("Posts from bots", isOn: $localBots)
                     reveals($localWarnings, $localSensitive, $localMuted)
                 } header: {
                     Text("Include in Local Timelines")

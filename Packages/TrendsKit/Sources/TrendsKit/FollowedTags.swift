@@ -38,16 +38,23 @@ public struct FollowedTags: Sendable, Equatable {
     }
 }
 
-/// Which posts a feed lists, and what it doesn't cover (Settings › Include in home feeds, Include in local timelines). Replies below
+/// Which posts a feed lists, and what it doesn't cover (Settings › Include in home feeds, Include in local timelines, and
+/// the feed's "…" menu). Replies below
 /// the post they answer stay either way.
 public struct FeedFilter: Sendable, Equatable {
     public var replies = true
     public var quotes = true
     public var boosts = true
+    /// Home feeds: posts that are only there because of a followed hashtag.
+    public var followedTags = true
+    /// Posts and boosts by accounts marked as automated. A bot's post boosted by a person stays.
+    public var bots = true
     /// What shows without a tap (user, 2026-12-25). Off: the post is listed with that part covered.
     public var reveals = Reveals()
-    public init(replies: Bool = true, quotes: Bool = true, boosts: Bool = true, reveals: Reveals = Reveals()) {
-        self.replies = replies; self.quotes = quotes; self.boosts = boosts; self.reveals = reveals
+    /// Only posts whose author picked one of these languages ("de"); empty: every language.
+    public var languages: Set<String> = []
+    public init(replies: Bool = true, quotes: Bool = true, boosts: Bool = true, followedTags: Bool = true, bots: Bool = true, reveals: Reveals = Reveals(), languages: Set<String> = []) {
+        self.replies = replies; self.quotes = quotes; self.boosts = boosts; self.followedTags = followedTags; self.bots = bots; self.reveals = reveals; self.languages = languages
     }
 
     /// Everything, nothing covered ("Show all posts").
@@ -64,8 +71,16 @@ public struct FeedFilter: Sendable, Equatable {
         }
     }
 
+    /// The language of a post, or of the post it boosts, without its region ("pt" for "pt-BR"); "" when none is given.
+    public static func language(of post: Status) -> String {
+        post.shown.language?.split(whereSeparator: { "-_".contains($0) }).first?.lowercased() ?? ""
+    }
+    /// Asked before replies go below the posts they answer, so a reply isn't lost with a post in another language.
+    public func speaks(_ post: Status) -> Bool { languages.isEmpty || languages.contains(Self.language(of: post)) }
+
     public func keeps(_ post: Status) -> Bool {
         if post.isBoost, !boosts { return false }
+        if post.account.bot == true, !bots { return false }
         // A boosted reply was picked by the one who boosted it.
         if !post.isBoost, post.isReply, !replies { return false }
         return quotes || !post.shown.isQuote

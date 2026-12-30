@@ -52,7 +52,7 @@ public struct TrendStore: Sendable {
         set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: "hiddenNames") }
     }
 
-    /// Settings › Include in home feeds, Include in local timelines. `what`: "replies", "quotes" or "boosts" (on unless
+    /// Settings › Include in home feeds, Include in local timelines. `what`: "replies", "quotes", "boosts", "followedTags" or "bots" (on unless
     /// switched off), "warnings", "sensitive" or "muted" (off: covered until tapped).
     public static func feedKey(_ what: String, home: Bool) -> String { (home ? "homeFeed." : "localFeed.") + what }
 
