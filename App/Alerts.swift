@@ -281,7 +281,7 @@ struct AlertSettings: View {
     }
 
     #if os(iOS)
-    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come hours late, or not until you open the app."
+    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come hours late. If you swipe the app away in the app switcher, none come until you open it again."
     #else
     private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, every 5 minutes while it's open."
     #endif
