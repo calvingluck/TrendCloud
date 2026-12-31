@@ -87,6 +87,9 @@ import UserNotifications
     /// The app came to the front, or someone logged in. The system's question comes only once there's an account.
     func start() async {
         guard works, !AccountStore.shared.accounts.isEmpty else { return }
+        #if os(iOS)
+        await schedule()   // not only on leaving: an app swiped away at once may never get to ask
+        #endif
         if await center.notificationSettings().authorizationStatus == .notDetermined {
             _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
         }
@@ -281,7 +284,7 @@ struct AlertSettings: View {
     }
 
     #if os(iOS)
-    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come hours late. If you swipe the app away in the app switcher, none come until you open it again."
+    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come hours late, or not until you open the app."
     #else
     private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, every 5 minutes while it's open."
     #endif

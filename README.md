@@ -53,7 +53,7 @@ The Sources view has the local timeline of each server you've added. Logging in 
 
 Trend Cloud has no server of its own that could send you notifications the moment something happens. The app asks your Mastodon servers itself:
 
-- **iPhone and iPad:** while the app is closed, iOS decides when it may check. Notifications can come hours late. Don't swipe the app away in the app switcher: iOS then stops the checks until you open it again. Opening it always checks right away.
+- **iPhone and iPad:** while the app is closed, iOS decides when it may check. Notifications can come hours late, or not until you open the app. Opening it always checks right away.
 - **Mac:** the app checks every 5 minutes while it's running.
 
 If you need to know right away, keep notifications switched on in another Mastodon app as well.
