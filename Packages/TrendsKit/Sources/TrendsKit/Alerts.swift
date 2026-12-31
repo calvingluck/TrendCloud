@@ -34,6 +34,18 @@ public struct ServerAlert: Sendable, Equatable {
     public let body: String
     /// The notifications it stands for, newest first.
     public let ids: [String]
+    /// When it happened: the newest one's time, or the oldest one's when the alert only counts them.
+    public let date: Date
+    private var isCount = false
+
+    /// "8:09 AM", for alerts that come late: the system shows when it got them ("1m ago") and lets no app change
+    /// that. Nil within 2 minutes; the day comes along when it's another one.
+    public func time(now: Date = .now, calendar: Calendar = .current, locale: Locale = .current) -> String? {
+        guard now.timeIntervalSince(date) >= 120 else { return nil }
+        var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        if !calendar.isDate(date, inSameDayAs: now) { style = style.month(.abbreviated).day() }
+        return (isCount ? "Since " : "") + date.formatted(style)
+    }
 
     /// With more than this at once, one alert says how many there are.
     public static let most = 5
@@ -46,9 +58,9 @@ public struct ServerAlert: Sendable, Equatable {
         let new = all.filter { one in (UInt64(one.id) ?? 0) > last && kinds.contains(AlertKind(one.kind)) && isUnread(one.id) }
         let entries = ActivityEntry.entries(new)
         if entries.count > most {
-            return [ServerAlert(title: "\(new.count.formatted()) new notifications", body: "", ids: new.map(\.id))]
+            return [ServerAlert(title: "\(new.count.formatted()) new notifications", body: "", ids: new.map(\.id), date: new.last?.date ?? .now, isCount: true)]
         }
-        return entries.reversed().map { ServerAlert(title: title($0, reader: reader), body: body($0.status), ids: $0.ids) }
+        return entries.reversed().map { ServerAlert(title: title($0, reader: reader), body: body($0.status), ids: $0.ids, date: $0.date) }
     }
 
     /// The newest ID, where the next look starts.

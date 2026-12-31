@@ -31,6 +31,20 @@ private let every = Set(AlertKind.allCases)
     #expect(alerts.map(\.title) == ["8 new notifications"] && alerts[0].ids.count == 8)
 }
 
+@Test func lateAlertsSayWhenItHappened() throws {
+    var utc = Calendar(identifier: .gregorian); utc.timeZone = .gmt
+    let us = Locale(identifier: "en_US"), sent = try Date("2026-12-30T10:00:00Z", strategy: .iso8601)
+    func time(_ n: Int, after seconds: Double) throws -> String? {
+        let all = try (1...n).reversed().map { try one($0 + 10, "mention", post: "\($0)") }
+        return ServerAlert.alerts(for: all, after: "10", kinds: every, reader: "me") { _ in true }[0]
+            .time(now: sent + seconds, calendar: utc, locale: us)?.replacing("\u{202F}", with: " ")
+    }
+    #expect(try time(1, after: 60) == nil)
+    #expect(try time(1, after: 3 * 3600) == "10:00 AM")
+    #expect(try time(8, after: 3 * 3600) == "Since 10:00 AM")
+    #expect(try time(1, after: 20 * 3600)?.hasPrefix("Dec 30") == true)
+}
+
 @Test func everyKindHasASwitch() {
     #expect(AlertKind.allCases.flatMap(\.notifications).count == ServerNotification.Kind.allCases.count)
 }
