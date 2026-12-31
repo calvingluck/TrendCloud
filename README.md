@@ -47,6 +47,16 @@ The Sources view has the local timeline of each server you've added. Logging in 
 - write threads and polls, add photos or a video with alt text, save drafts, and edit or delete your posts
 - follow, mute, block and report
 - use several accounts, and choose which one to act with
+- see your notifications, with the number of unread ones for each account
+
+### Notifications can be late on iPhone and iPad
+
+Trend Cloud has no server of its own that could send you notifications the moment something happens. The app asks your Mastodon servers itself:
+
+- **iPhone and iPad:** while the app is closed, iOS decides when it may check. Notifications can come hours late, or not until you open the app. Opening it always checks right away.
+- **Mac:** the app checks every 5 minutes while it's running.
+
+If you need to know right away, keep notifications switched on in another Mastodon app as well.
 
 <table>
 <tr><td>Sources, dark mode</td></tr>

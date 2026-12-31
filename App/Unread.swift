@@ -25,6 +25,8 @@ import TrendsKit
         return n == 0 ? nil : n.formatted() + (all.complete ? "" : "+")
     }
 
+    /// When the account's server last answered.
+    func answered(_ account: SavedAccount) -> Date? { synced[account.id] }
     func isKnown(_ account: SavedAccount) -> Bool { known.contains(account.id) }
     func isUnread(_ id: String, _ account: SavedAccount) -> Bool { known.contains(account.id) && accounts[account.id]?.isUnread(id) ?? false }
     /// How many of these kinds are unread, for the badge; nil when the server hasn't told yet.

@@ -56,6 +56,10 @@ import UserNotifications
         didSet { if counts != oldValue, !AccountStore.isDemo { Self.store.set(counts, forKey: "alerts.counts") } }
     }
 
+    /// Alerts handed to the system, and those it didn't take, since launch.
+    @ObservationIgnored private var shown = 0
+    @ObservationIgnored private var refused = 0
+
     /// Debug builds: `-alertsTest YES` with `-demo YES` shows anna's four unread ones a few seconds after launch.
     private static let isTest: Bool = {
         #if DEBUG
@@ -88,6 +92,10 @@ import UserNotifications
         }
         isDenied = await center.notificationSettings().authorizationStatus == .denied
         if Self.isTest { last = ["anna@demo.example": "596"]; try? await Task.sleep(for: .seconds(3)) }
+        #if DEBUG && os(iOS)
+        // `-alertsBackground YES` with `-alertsTest YES`: as if iOS had woken the app.
+        if Self.isTest, UserDefaults.standard.string(forKey: "alertsBackground") == "YES" { return await background() }
+        #endif
         await check()
     }
 
@@ -124,7 +132,10 @@ import UserNotifications
             content.threadIdentifier = account.id
             content.userInfo = ["account": account.id, "ids": alert.ids]
             if n == alerts.count - 1 { content.sound = .default }   // one sound for all
-            try? await center.add(UNNotificationRequest(identifier: account.id + "/" + (alert.ids.first ?? newest), content: content, trigger: nil))
+            do {
+                try await center.add(UNNotificationRequest(identifier: account.id + "/" + (alert.ids.first ?? newest), content: content, trigger: nil))
+                shown += 1
+            } catch { refused += 1 }
         }
     }
 
@@ -168,15 +179,40 @@ import UserNotifications
     #if os(iOS)
     /// Asks iOS to wake the app in 15 minutes or later. iOS decides when, by how often the app is used.
     func schedule() async {
-        guard works, !AccountStore.isDemo, !AccountStore.shared.accounts.isEmpty else { return }
+        guard works, !AccountStore.shared.accounts.isEmpty else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.task)
         request.earliestBeginDate = .now + 15 * 60
-        try? await BGTaskScheduler.shared.submitTaskRequest(request)
+        do {
+            try await BGTaskScheduler.shared.submitTaskRequest(request)
+            log.asked = .now
+            log.refusal = nil
+        } catch {
+            log.refusal = "\(error.localizedDescription) (\((error as NSError).code))"
+        }
     }
 
     func background() async {
+        log.checked = .now
+        log.result = nil
         await schedule()
+        let start = Date.now, before = (shown: shown, refused: refused)
         await check()
+        let silent = AccountStore.shared.accounts.filter { (Unread.shared.answered($0) ?? .distantPast) < start }.count
+        log.result = .init(shown: shown - before.shown, refused: refused - before.refused, silent: silent)
+    }
+
+    /// What became of the checks in the background, for Settings (DF): iOS alone decides when they run.
+    struct Log: Codable {
+        /// When iOS last accepted the request to wake the app, or why it didn't.
+        var asked: Date?
+        var refusal: String?
+        /// When iOS last woke the app; without a result the check didn't get to its end.
+        var checked: Date?
+        var result: Result?
+        struct Result: Codable { var shown, refused, silent: Int }
+    }
+    private(set) var log = store.data(forKey: "alerts.log").flatMap { try? JSONDecoder().decode(Log.self, from: $0) } ?? Log() {
+        didSet { Self.store.set(try? JSONEncoder().encode(log), forKey: "alerts.log") }
     }
     #endif
 
@@ -233,6 +269,9 @@ struct AlertSettings: View {
                 ForEach(AlertKind.allCases, id: \.self) { kind in
                     Toggle(kind.title, isOn: Binding(get: { alerts.kinds.contains(kind) }, set: { alerts.set(kind, $0) }))
                 }
+                #if os(iOS)
+                BackgroundChecks(log: alerts.log)
+                #endif
             }
         } header: {
             Text("Notifications")
@@ -242,8 +281,58 @@ struct AlertSettings: View {
     }
 
     #if os(iOS)
-    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come minutes or hours late."
+    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come hours late, or not until you open the app."
     #else
     private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, every 5 minutes while it's open."
     #endif
 }
+
+#if os(iOS)
+/// When the app last checked while it was closed, and what kept it from checking or alerting (DF).
+private struct BackgroundChecks: View {
+    let log: Alerts.Log
+    @Environment(\.scenePhase) private var scenePhase   // back from the system's settings: look again
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Last checked in the background: \(log.checked.map(Self.time) ?? "Never")")
+            ForEach(details, id: \.self) { Text($0).font(.app(.footnote)).foregroundStyle(.secondary) }
+        }
+        .accessibilityElement(children: .combine)
+        .id(scenePhase)
+    }
+
+    private var details: [String] {
+        var all: [String] = []
+        if log.checked != nil {
+            if let result = log.result {
+                all.append(result.shown == 1 ? "1 notification shown" : "\(result.shown) notifications shown")
+                if result.refused > 0 { all.append("\(result.refused) couldn't be shown") }
+                if result.silent > 0 { all.append(result.silent == 1 ? "No answer for 1 account" : "No answer for \(result.silent) accounts") }
+            } else {
+                all.append("The check didn't finish.")
+            }
+        }
+        switch UIApplication.shared.backgroundRefreshStatus {
+        case .denied: all.append("Background App Refresh is switched off for Trend Cloud in the system's settings.")
+        case .restricted: all.append("Background App Refresh isn't allowed on this device.")
+        default: break
+        }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { all.append("Low Power Mode is on, so iOS may not let the app check.") }
+        if let refusal = log.refusal {
+            all.append("iOS didn't accept the last request to check: \(refusal)")
+        } else if let asked = log.asked {
+            all.append("Last asked iOS for a check: \(Self.time(asked))")
+        }
+        return all
+    }
+
+    private static func time(_ date: Date) -> String {
+        let style = DateFormatter()
+        style.dateStyle = .medium
+        style.timeStyle = .short
+        style.doesRelativeDateFormatting = true
+        return style.string(from: date)
+    }
+}
+#endif
