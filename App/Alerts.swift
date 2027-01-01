@@ -21,8 +21,9 @@ import UserNotifications
         didSet {
             guard isOn != oldValue else { return }
             Self.store.set(isOn, forKey: "alerts")
+            shareLogins()
             if isOn {
-                last = [:]   // only what comes from now on
+                ledger.set([:])   // only what comes from now on
                 Task { await start() }
             } else {
                 center.removeAllDeliveredNotifications()
@@ -37,6 +38,7 @@ import UserNotifications
     func set(_ kind: AlertKind, _ on: Bool) {
         if on { kinds.insert(kind) } else { kinds.remove(kind) }
         Self.store.set(on, forKey: "alerts." + kind.rawValue)
+        shareLogins()
         mark()
     }
     /// The person said no when the system asked, or switched alerts off in the system's settings.
@@ -48,9 +50,12 @@ import UserNotifications
     @ObservationIgnored private var checking: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<Void, Never>?
     /// The newest notification each account was checked up to.
-    @ObservationIgnored private var last = store.dictionary(forKey: "alerts.last") as? [String: String] ?? [:] {
-        didSet { if !AccountStore.isDemo { Self.store.set(last, forKey: "alerts.last") } }
-    }
+    @ObservationIgnored private let ledger = {
+        guard !AccountStore.isDemo else { return AlertLedger(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)) }
+        let ledger = AlertLedger(directory: TrendStore.shared().directory)
+        ledger.adopt(store.dictionary(forKey: "alerts.last") as? [String: String] ?? [:])
+        return ledger
+    }()
     /// Unread notifications when an account's server last answered, for the badge.
     @ObservationIgnored private var counts = store.dictionary(forKey: "alerts.counts") as? [String: Int] ?? [:] {
         didSet { if counts != oldValue, !AccountStore.isDemo { Self.store.set(counts, forKey: "alerts.counts") } }
@@ -86,6 +91,7 @@ import UserNotifications
 
     /// The app came to the front, or someone logged in. The system's question comes only once there's an account.
     func start() async {
+        shareLogins()
         guard works, !AccountStore.shared.accounts.isEmpty else { return }
         #if os(iOS)
         await schedule()   // not only on leaving: an app swiped away at once may never get to ask
@@ -94,10 +100,12 @@ import UserNotifications
             _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
         }
         isDenied = await center.notificationSettings().authorizationStatus == .denied
-        if Self.isTest { last = ["anna@demo.example": "596"]; try? await Task.sleep(for: .seconds(3)) }
+        if Self.isTest { ledger.set(["anna@demo.example": "596"]); try? await Task.sleep(for: .seconds(3)) }
         #if DEBUG && os(iOS)
         // `-alertsBackground YES` with `-alertsTest YES`: as if iOS had woken the app.
         if Self.isTest, UserDefaults.standard.string(forKey: "alertsBackground") == "YES" { return await background() }
+        // `-alertsWidget YES`: as if iOS had updated the widget.
+        if Self.isTest, UserDefaults.standard.string(forKey: "alertsWidget") == "YES" { return await WidgetAlerts.check(ledger, pause: 0) }
         #endif
         await check()
     }
@@ -107,6 +115,7 @@ import UserNotifications
         if let checking { return await checking.value }
         let run = Task {
             guard works else { return }
+            _ = ledger.begin()
             await withTaskGroup(of: Void.self) { group in
                 for account in AccountStore.shared.accounts { group.addTask { await self.check(account) } }
             }
@@ -122,24 +131,12 @@ import UserNotifications
         await Unread.shared.sync(account, now: true)
         guard isOn, AccountStore.shared.accounts.contains(account), let all = Unread.shared.latest[account.id],
               let newest = ServerAlert.newest(all) else { return }
-        let from = last[account.id]
-        last[account.id] = String(max(UInt64(newest) ?? 0, UInt64(from ?? "") ?? 0))
-        // The first look only finds out where to start.
-        guard let from else { return }
+        // Nothing on the first look, which only finds out where to start, or when the widget was faster.
+        guard let from = ledger.claim(account.id, newest: newest) else { return }
         let alerts = ServerAlert.alerts(for: all, after: from, kinds: kinds, reader: account.userID) { Unread.shared.isUnread($0, account) }
-        for (n, alert) in alerts.enumerated() {
-            let content = UNMutableNotificationContent()
-            content.title = alert.title
-            content.subtitle = [alert.time(), AccountStore.shared.accounts.count > 1 ? account.handle : nil].compactMap(\.self).joined(separator: " · ")
-            content.body = alert.body
-            content.threadIdentifier = account.id
-            content.userInfo = ["account": account.id, "ids": alert.ids]
-            if n == alerts.count - 1 { content.sound = .default }   // one sound for all
-            do {
-                try await center.add(UNNotificationRequest(identifier: account.id + "/" + (alert.ids.first ?? newest), content: content, trigger: nil))
-                shown += 1
-            } catch { refused += 1 }
-        }
+        let done = await AlertPoster.post(alerts, account: account.id, handle: AccountStore.shared.accounts.count > 1 ? account.handle : nil)
+        shown += done.shown
+        refused += done.refused
     }
 
     /// Something was read, here or elsewhere: the badge follows, and alerts for it go away.
@@ -165,10 +162,28 @@ import UserNotifications
     }
 
     func forget(_ account: SavedAccount) {
-        last[account.id] = nil
+        ledger.forget(account.id)
         counts[account.id] = nil
+        shareLogins()
         mark()
     }
+
+    /// Keeps the widget's copy of the logins like the app's: none while alerts are off.
+    private func shareLogins() {
+        #if os(iOS)
+        guard !AccountStore.isDemo || Self.isTest else { return }
+        let accounts = AccountStore.shared.accounts
+        let logins = accounts.compactMap { one in
+            AccountStore.shared.token(of: one).map { WidgetLogins.Login(id: one.id, handle: one.handle, host: one.host, userID: one.userID, token: $0) }
+        }
+        // The Keychain can't be read before the first unlock after a restart.
+        guard logins.count == accounts.count || UIApplication.shared.isProtectedDataAvailable else { return }
+        let new = isOn && !logins.isEmpty ? WidgetLogins(logins: logins, kinds: Set(kinds.map(\.rawValue))) : nil
+        if new != WidgetLogins.load() { WidgetLogins.save(new) }
+        #endif
+    }
+    /// The widget's last check, for Settings.
+    var widgetCheck: AlertLedger.WidgetCheck? { ledger.widget }
 
     /// Where the system lets the person allow alerts again.
     func openSystemSettings() {
@@ -274,6 +289,7 @@ struct AlertSettings: View {
                 }
                 #if os(iOS)
                 BackgroundChecks(log: alerts.log)
+                WidgetChecks(last: alerts.widgetCheck)
                 #endif
             }
         } header: {
@@ -284,7 +300,7 @@ struct AlertSettings: View {
     }
 
     #if os(iOS)
-    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come hours late, or not until you open the app. Swiping the app away in the app switcher can stop them until you open it again."
+    private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, whenever iOS lets it, so notifications can come hours late, or not until you open the app. Swiping the app away in the app switcher can stop them until you open it again. With the Trend Cloud widget on your Home Screen, the widget checks too."
     #else
     private static let note = "For all your accounts, with the number of unread ones on the app's icon. Trend Cloud asks your servers itself, every 5 minutes while it's open."
     #endif
@@ -309,9 +325,7 @@ private struct BackgroundChecks: View {
         var all: [String] = []
         if log.checked != nil {
             if let result = log.result {
-                all.append(result.shown == 1 ? "1 notification shown" : "\(result.shown) notifications shown")
-                if result.refused > 0 { all.append("\(result.refused) couldn't be shown") }
-                if result.silent > 0 { all.append(result.silent == 1 ? "No answer for 1 account" : "No answer for \(result.silent) accounts") }
+                all += Self.lines(shown: result.shown, refused: result.refused, silent: result.silent)
             } else {
                 all.append("The check didn't finish.")
             }
@@ -330,12 +344,38 @@ private struct BackgroundChecks: View {
         return all
     }
 
-    private static func time(_ date: Date) -> String {
+    static func lines(shown: Int, refused: Int, silent: Int) -> [String] {
+        var all = [shown == 1 ? "1 notification shown" : "\(shown) notifications shown"]
+        if refused > 0 { all.append("\(refused) couldn't be shown") }
+        if silent > 0 { all.append(silent == 1 ? "No answer for 1 account" : "No answer for \(silent) accounts") }
+        return all
+    }
+
+    static func time(_ date: Date) -> String {
         let style = DateFormatter()
         style.dateStyle = .medium
         style.timeStyle = .short
         style.doesRelativeDateFormatting = true
         return style.string(from: date)
+    }
+}
+
+/// When the widget last checked (DE).
+private struct WidgetChecks: View {
+    let last: AlertLedger.WidgetCheck?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Last checked by the widget: \(last.map { BackgroundChecks.time($0.date) } ?? "Never")")
+            ForEach(details, id: \.self) { Text($0).font(.app(.footnote)).foregroundStyle(.secondary) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var details: [String] {
+        guard let last else { return [] }
+        guard let shown = last.shown else { return ["The check didn't finish."] }
+        return BackgroundChecks.lines(shown: shown, refused: last.refused ?? 0, silent: last.silent ?? 0)
     }
 }
 #endif

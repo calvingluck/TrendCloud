@@ -109,6 +109,9 @@ struct SavedAccount: Codable, Identifiable, Hashable {
         return nil
     }
 
+    /// For the widget's copy.
+    func token(of account: SavedAccount) -> String? { secret(account.id)?.token }
+
     func client(host: String, account: String?, timeout: TimeInterval = 20) -> MastodonClient {
         let token = reader(host: host, account: account).flatMap { secret($0.id)?.token }
         return MastodonClient(host: host, token: token, timeout: timeout)

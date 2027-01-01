@@ -2,7 +2,7 @@ import SwiftUI
 import TrendsKit
 import WidgetKit
 
-/// Widgets only read what the app saved in the App Group; they never fetch (decision).
+/// Widgets show what the app saved in the App Group, or the trend lists they fetched themselves (AJ).
 struct Entry: TimelineEntry {
     var date: Date
     var snapshot: TrendSnapshot?
@@ -19,7 +19,13 @@ struct Provider: TimelineProvider {
     /// old: no posts, no lookups, no guessing; the capitals the app saved are reused. The spell
     /// checker reads Title Case headlines the way the app does (AY).
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<Entry>) -> Void) {
+        #if os(iOS)
+        let isPreview = context.isPreview
+        #endif
         Task {
+            #if os(iOS)
+            if !isPreview { await WidgetAlerts.check() }   // DE
+            #endif
             let store = TrendStore.shared()
             var snapshot = store.newestSnapshot()
             if snapshot == nil || Date.now.timeIntervalSince(snapshot!.date) >= 30 * 60 {
