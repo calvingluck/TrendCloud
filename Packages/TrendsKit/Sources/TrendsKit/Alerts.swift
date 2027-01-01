@@ -78,6 +78,8 @@ public struct ServerAlert: Sendable, Equatable {
         default: "\(people[0]), \(people[1]) and \(people.count - 2) other\(people.count == 3 ? "" : "s")"
         }
         switch entry.kind {
+        // The important words first: the system cuts off long titles (DI).
+        case .mention where entry.status?.visibility == "direct": return "Private mention from " + who
         case .boost: return who + " boosted your post"
         case .favorite: return who + " favorited your post"
         case .follow: return who + " followed you"
